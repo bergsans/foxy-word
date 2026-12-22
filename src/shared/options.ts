@@ -25,6 +25,7 @@ export interface Settings {
   smartcase: boolean;
   swedishkeys: boolean;
   clock: boolean;
+  fullscreen: boolean;
   fox: boolean;
   model: string;
   shell: string;
@@ -91,6 +92,10 @@ export const OPTIONS: OptionDef[] = [
   {
     name: 'clock', type: 'bool', default: true, group: 'Utseende',
     label: 'Klocka', help: 'Visar klockan i statusraden, bra i helskärm.',
+  },
+  {
+    name: 'fullscreen', aliases: ['fu'], type: 'bool', default: true, group: 'Utseende',
+    label: 'Helskärm', help: 'Programmet startar i helskärm. F11 växlar tillfälligt.',
   },
   {
     name: 'quiet', type: 'bool', default: true, group: 'Skrivande',

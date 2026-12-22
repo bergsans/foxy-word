@@ -101,6 +101,7 @@ export interface FoxyApi {
   describe(state: { title: string; path?: string; dirty: boolean; format?: Format }): void;
   /** Whether the system's own window buttons should show. */
   frame(visible: boolean, colours: { paper: string; ink: string }): void;
+  fullScreen(on?: boolean): void;
   closeWindow(): void;
   /** Asks about unsaved changes. */
   askToSave(title: string): Promise<'save' | 'discard' | 'cancel'>;
@@ -127,6 +128,7 @@ export interface FoxyApi {
   foxAsk(model: string, question: FoxQuestion): void;
   foxHush(id: number): void;
 
+  on(event: 'fullscreen', listener: (on: boolean) => void): () => void;
   on(event: 'command', listener: (id: string) => void): () => void;
   on(event: 'close', listener: () => void): () => void;
   on(event: 'open', listener: (path: string) => void): () => void;

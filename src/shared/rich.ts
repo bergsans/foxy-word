@@ -27,7 +27,10 @@ export interface Span {
   readonly value: string;
 }
 
-export type ParaStyle = 'body' | 'title' | 'subtitle' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'quote' | 'code';
+export type ParaStyle =
+  | 'body' | 'title' | 'subtitle' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'quote' | 'code'
+  /** A line that holds a table or some other block that is not text. */
+  | 'block';
 export type Align = 'left' | 'center' | 'right' | 'justify';
 
 export interface Para {
@@ -56,6 +59,7 @@ export interface Slice extends Rich {
 }
 
 export const BODY: Para = Object.freeze({ style: 'body' });
+export const BLOCK: Para = Object.freeze({ style: 'block' });
 /** Stands in for pictures, tables and other things that are one unit. */
 export const OBJECT = '\ufffc';
 /** A line break inside a paragraph (Shift+Enter). */
@@ -70,9 +74,23 @@ export const samePara = (a: Para, b: Para): boolean =>
   (a.style === b.style && a.list === b.list && (a.level ?? 0) === (b.level ?? 0) && a.align === b.align &&
     a.first === b.first && a.styleId === b.styleId && a.numId === b.numId && a.rest === b.rest);
 
+/**
+ * Whether a paragraph starts with an indent: ordinary text right after ordinary text,
+ * as in a book. `length` gives the number of characters on a line.
+ */
+export function startsWithIndent(lines: readonly Para[], length: (index: number) => number, index: number, style: 'indent' | 'space'): boolean {
+  const para = lines[index];
+  if (para.first !== undefined) return para.first;
+  if (style !== 'indent' || index === 0) return false;
+  return [index - 1, index].every((i) => {
+    const { style: name, list, align } = lines[i];
+    return name === 'body' && !list && align !== 'center' && align !== 'right' && length(i) > 0;
+  });
+}
+
 /** What the paragraph after this one becomes when you press Enter at its end. */
 export function nextPara(para: Para): Para {
-  if (isHeading(para)) return BODY;
+  if (isHeading(para) || para.style === 'block') return BODY;
   if (para.styleId || para.rest || para.first !== undefined) {
     // Direct formatting such as page breaks and borders should not be repeated.
     const { style, list, level, align, numId, styleId } = para;
@@ -334,6 +352,10 @@ function followLines(
     const lastIsEmpty = text.line(text.lines).length === 0;
     const rest = b.number > a.number ? lines[b.number - 1] : current;
 
+    if (!nothingBefore && current.rest?.includes('<w:sectPr')) {
+      // A section break belongs to the end of the paragraph, so the first half lets go of it.
+      out[out.length - 1] = tidyPara({ ...current, rest: current.rest.replace(/<w:sectPr\b.*<\/w:sectPr>|<w:sectPr\b[^>]*\/>/s, '') });
+    }
     if (nothingBefore && !(nothingAfter && firstIsEmpty)) {
       // Whole lines were put in above.
       out[out.length - 1] = firstIsEmpty && !brought ? nextPara(current) : (brought?.[0] ?? nextPara(current));

@@ -1,11 +1,11 @@
 // Formatted text in the editor: the state, undo, and how it is drawn.
 import { invertedEffects } from '@codemirror/commands';
-import { Annotation, EditorState, Facet, RangeSet, StateEffect, StateField, type Extension, type Range, type Text, type Transaction } from '@codemirror/state';
+import { Annotation, EditorState, Facet, RangeSet, StateEffect, StateField, type Extension, type Range, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { DocMeta, DocObject } from '../../shared/document';
 import {
   addSpan, applyPatch, BODY, clearSpans, covered, cut, follow, inherited, isHeading, isPlain, mapPatch, marksAt, OBJECT,
-  PAGE_BREAK, patchOf, plain, samePara, SOFT_BREAK, tidyPara,
+  PAGE_BREAK, patchOf, plain, samePara, SOFT_BREAK, startsWithIndent, tidyPara,
   type Inserted, type Mark, type Para, type Patch, type Rich, type Slice, type Span,
 } from '../../shared/rich';
 import { fontStack } from '../fonts';
@@ -270,15 +270,6 @@ export function markers(lines: readonly Para[]): (string | undefined)[] {
   return out;
 }
 
-/** Whether a paragraph starts with an indent: ordinary text right after ordinary text, as in a book. */
-export function startsIndented(lines: readonly Para[], doc: Text, index: number, style: DocMeta['paragraphs']): boolean {
-  const para = lines[index];
-  if (para.first !== undefined) return para.first;
-  if (style !== 'indent' || para.style !== 'body' || para.list || para.align === 'center' || para.align === 'right') return false;
-  const above = lines[index - 1];
-  return !!above && above.style === 'body' && !above.list && above.align !== 'center' && above.align !== 'right' && doc.line(index).length > 0;
-}
-
 // ---------------------------------------------------------------- drawing
 
 class BreakWidget extends WidgetType {
@@ -385,7 +376,7 @@ function build(view: EditorView): DecorationSet {
       if (para.level) attributes.style = `--level:${para.level}`;
       if (para.level && !para.list) classes.push('p-indented');
       if (para.align && para.align !== 'left') classes.push(`p-${para.align}`);
-      if (startsIndented(rich.lines, doc, line.number - 1, meta.paragraphs)) classes.push('p-first');
+      if (startsWithIndent(rich.lines, (i) => doc.line(i + 1).length, line.number - 1, meta.paragraphs)) classes.push('p-first');
       if (meta.paragraphs === 'space' && !para.list && !isHeading(para)) classes.push('p-spaced');
       out.push(Decoration.line({ class: classes.join(' '), attributes }).range(line.from));
 

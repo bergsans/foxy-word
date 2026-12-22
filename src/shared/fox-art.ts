@@ -1,105 +1,88 @@
-// The fox: a sitting figure made of triangles. His face is the nib of a pen, with
-// the slit down his nose and the tip in ink, and his tail is a brush that draws the
-// line at the bottom of the window. The same points make the app icon.
+// The fox, in flat, warm shapes. He sits beside the text and reads along, and he has
+// a face that looks straight at you for the icon and for the conversation.
+// Colours are CSS variables, so that he sits just as well on dark paper.
 
-type Point = [x: number, y: number];
-const MIDDLE = 356;
-const points: Record<string, Point> = {};
-const pair = (name: string, x: number, y: number) => {
-  points[`${name}L`] = [MIDDLE - x, y];
-  points[`${name}R`] = [MIDDLE + x, y];
-};
-const point = (name: string, x: number, y: number) => (points[name] = [MIDDLE + x, y]);
-
-// Head
-pair('tip', 68, 8); pair('ear', 82, 98); pair('crown', 27, 64); pair('root', 55, 80); point('top', 0, 58);
-pair('cheek', 106, 140);
-pair('outer', 63, 117); pair('lid', 44, 104); pair('under', 41, 127); pair('inner', 24, 124);
-point('hole', 0, 140); pair('muzzle', 30, 160); pair('jaw', 56, 174); pair('nose', 13, 210); point('nib', 0, 236);
-// Chest and front legs
-pair('shoulder', 72, 284); pair('bib', 36, 246); point('collar', 0, 270); point('chest', 0, 334);
-pair('elbow', 54, 404); point('belly', 0, 420); pair('paw', 50, 560); pair('toe', 9, 560); pair('wrist', 28, 486);
-// Haunch
-point('back', 114, 372); point('hip', 142, 464); point('heel', 134, 560); point('foot', 62, 560); point('knee', 80, 476); point('shin', 96, 524);
-point('flank', -108, 376); point('rump', -130, 452);
-// Tail
-point('t1', -176, 398); point('t2', -240, 414); point('t3', -296, 470); point('t4', -330, 520); point('brush', -376, 560);
-point('g1', -268, 560); point('g2', -176, 560); point('g3', -84, 560); point('m1', -166, 484); point('m2', -226, 498); point('m3', -282, 520);
-
-/** `a-b-c` is a run of lines. A name ending in * is drawn on both sides of the face. */
-const HEAD = `tip*-ear*-cheek*-jaw*-nose*-nib tip*-crown*-top noseL-noseR
- tip*-root*-ear* root*-crown* top-inner* crown*-inner* crown*-lid*-root*-outer*-ear* cheek*-outer*
- outer*-lid*-inner*-under*-outer* cheek*-under*-muzzle*-cheek* inner*-muzzle* inner*-hole-muzzle* muzzle*-jaw* muzzle*-nose* hole-nib`;
-const BODY = `jaw*-shoulder*-bib*-jaw* bib*-collar-chest-bib* shoulder*-chest-elbow*-shoulder* chest-belly-elbow*
- elbow*-paw*-toe*-belly elbow*-wrist*-paw* toe*-wrist*-belly
- shoulderR-back-hip-heel-foot-knee-back-elbowR-knee-hip-shin-heel knee-shin-foot
- shoulderL-flank-elbowL-rump-flank-t1-t2-t3-t4-brush-g1-g2-g3-elbowL rump-g3-m1-rump-t1-m1-t2-m2-t3-m3-t4 m1-m2-m3-brush m3-g1-m2-g2-m1`;
-
-function lines(source: string): string {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  const draw = (a: string, b: string) => {
-    if (!points[a] || !points[b]) throw new Error(`No such point: ${a} ${b}`);
-    const key = [a, b].sort().join();
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push(`M${points[a].join(' ')}L${points[b].join(' ')}`);
-  };
-  for (const run of source.trim().split(/\s+/)) {
-    for (const side of run.includes('*') ? ['L', 'R'] : ['']) {
-      const names = run.split('-').map((name) => name.replace('*', side));
-      names.slice(1).forEach((name, i) => draw(names[i], name));
-    }
-  }
-  return out.join('');
+export interface FoxColours {
+  fur: string;
+  deep: string;
+  cream: string;
+  /** The chest, a shade darker so that the chin stands out. */
+  chest: string;
+  dark: string;
 }
-const shape = (names: string): string => `M${names.split(' ').map((name) => points[name].join(' ')).join('L')}Z`;
-
-const HEAD_LINES = lines(HEAD);
-const ALL_LINES = lines(`${HEAD} ${BODY}`);
-const EYES = shape('outerL lidL innerL underL') + shape('outerR lidR innerR underR');
-const NIB = shape('noseL noseR nib');
-const HEAD_SHAPE = shape('tipL earL cheekL jawL noseL nib noseR jawR cheekR earR tipR crownR top crownL');
-const FIGURE_SHAPE = shape(
-  'tipL earL cheekL jawL shoulderL flank t1 t2 t3 t4 brush g3 pawL toeL belly toeR pawR foot heel hip back shoulderR jawR cheekR earR tipR crownR top crownL',
-);
+const FROM_THEME: FoxColours = { fur: 'var(--fox-fur)', deep: 'var(--fox-deep)', cream: 'var(--fox-cream)', chest: 'var(--fox-chest)', dark: 'var(--fox-dark)' };
+const DAYLIGHT: FoxColours = { fur: '#c8703a', deep: '#a9572a', cream: '#fbf0d5', chest: '#ecd5a6', dark: '#46291a' };
 
 const svg = (viewBox: string, body: string, className: string) =>
   `<svg class="fox ${className}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
+const fill = (d: string, colour: string, more = '') => `<path d="${d}" fill="${colour}"${more}/>`;
+/** Both kinds of eyes are always there. Styles decide which ones show. */
+const eyes = (open: string, shut: string, c: FoxColours) =>
+  `<g class="fox-awake">${fill(open, c.dark)}</g><path class="fox-asleep" d="${shut}" fill="none" stroke="${c.dark}" stroke-width="3.2" stroke-linecap="round"/>`;
+const mirrored = (inner: string) => `${inner}<g transform="translate(260 0) scale(-1 1)">${inner}</g>`;
 
-/** Lines, and on top of them the sparks that run along every thread while he thinks. */
-const threads = (d: string) => `<path class="fox-lines" d="${d}"/><path class="fox-sparks" d="${d}"/>`;
-const face = `<path class="fox-eyes" d="${EYES}"/><path class="fox-nib" d="${NIB}"/>`;
+/** Sitting in profile with his tail around his feet. */
+export function foxFigure(className = '', c: FoxColours = FROM_THEME): string {
+  return svg('20 6 200 268', [
+    `<g class="fox-ear">${fill('M112 60C118 40 128 26 141 18 147 36 146 58 138 78Z', c.deep)}</g>`,
+    fill('M92 96C100 92 128 92 142 104 172 128 206 170 212 222 214 244 206 262 190 266L104 266C90 262 84 240 84 214 84 186 90 166 96 146 90 132 88 112 92 96Z', c.fur),
+    fill('M92 122C104 126 112 132 114 142 116 166 112 192 116 222 118 240 122 256 128 266L104 266C90 262 84 240 84 214 84 186 90 166 95 146 91 138 90 130 92 122Z', c.chest),
+    '<g class="fox-head">',
+    fill('M26 122C44 116 62 108 76 92 84 82 88 74 92 66 94 44 98 26 108 10 122 24 130 44 130 66 140 78 146 94 144 110 140 130 122 142 104 142 84 142 60 138 42 132 34 130 26 128 26 122Z', c.fur),
+    fill('M26 122C44 120 64 116 82 112 98 110 112 116 120 128 124 134 122 138 118 140 114 142 108 142 104 142 84 142 60 138 42 132 34 130 26 128 26 122Z', c.cream),
+    fill('M108 24C116 34 120 46 120 60 112 60 106 62 101 66 102 50 104 36 108 24Z', c.dark),
+    fill('M24 122C25 117 31 115 36 117 38 121 35 126 30 127 26 127 23 125 24 122Z', c.dark),
+    eyes('M78 101C83 95 91 95 96 99 91 104 84 105 78 101Z', 'M77 99C83 104 91 104 97 98', c),
+    '</g>',
+    fill('M212 206C226 232 220 262 188 270 150 278 96 276 58 262 48 258 40 252 34 244 48 244 62 240 76 236 104 228 136 226 160 236 184 244 204 232 212 206Z', c.deep),
+    fill('M34 244C48 244 62 240 76 236 82 234 88 233 94 232 90 238 96 242 90 248 96 252 90 258 94 263 96 266 92 269 88 269 78 268 68 266 58 262 48 258 40 252 34 244Z', c.cream),
+  ].join(''), `fox-figure ${className}`);
+}
 
-/** The whole fox. Everything inside his outline can be clicked. */
-export const foxFigure = (className = ''): string =>
-  svg('-24 0 526 564', `<path class="fox-shape" d="${FIGURE_SHAPE}"/>${threads(ALL_LINES)}${face}`, `fox-figure ${className}`);
+const chest = (c: FoxColours) =>
+  fill('M96 128C74 160 62 200 66 236 68 256 78 268 96 270H164C182 268 192 256 194 236 198 200 186 160 164 128Z', c.fur) +
+  fill('M100 136C96 170 104 214 130 246 156 214 164 170 160 136Z', c.chest);
+const face = (c: FoxColours) => [
+  mirrored(fill('M66 92C54 66 50 40 54 12 76 20 96 38 108 62Z', c.fur) + fill('M69 76C63 58 60 44 61 28 74 36 86 48 94 62Z', c.dark)),
+  fill('M130 52C166 52 196 70 206 104 188 110 176 122 164 138 152 154 142 166 130 172 118 166 108 154 96 138 84 122 72 110 54 104 64 70 94 52 130 52Z', c.fur),
+  mirrored(fill('M54 104C80 104 102 112 114 130 122 144 126 158 130 172 118 166 108 154 96 138 84 122 72 110 54 104Z', c.cream)),
+  fill('M120 160C124 156 136 156 140 160 140 167 135 172 130 174 125 172 120 167 120 160Z', c.dark),
+  mirrored(eyes('M83 99C89 90 101 91 106 100 99 107 90 107 83 99Z', 'M84 98C90 104 99 104 105 99', c)),
+].join('');
 
-export const foxHead = (className = ''): string =>
-  svg('240 0 232 244', `<path class="fox-shape" d="${HEAD_SHAPE}"/>${threads(HEAD_LINES)}${face}`, `fox-head ${className}`);
+/** Only the face, looking at you. */
+export const foxFace = (className = '', c: FoxColours = FROM_THEME): string => svg('48 8 164 170', face(c), `fox-face ${className}`);
+
+/** The app icon: the fox in an Acme window, with its tag line, its box and its scroll bar. */
+export function foxIcon(size: number, plate = true): string {
+  const small = size <= 32;
+  const c = DAYLIGHT;
+  const paint = { paper: '#fffbdc', tag: '#d9ecdf', bar: '#a39a4a', ink: '#46291a' };
+  // macOS wants air around the plate and a shadow under it. Elsewhere it fills the square.
+  const { at, side, round } = plate ? { at: 100, side: 824, round: 185 } : { at: 16, side: 992, round: 150 };
+  const strip = Math.round(side * 0.13);
+  const tag = Math.round(side * 0.16);
+  const edge = Math.max(8, Math.round((1024 / size) * 0.75));
+  const [left, top] = [at + strip, at + tag];
+  const scale = (side / 824) * 3.78;
+  const id = `p${size}${plate ? 'm' : 'x'}`;
+  const box = tag * 0.42;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
+<style>.fox-asleep{display:none}</style>
+<defs><clipPath id="${id}"><rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}"/></clipPath>
+<filter id="${id}s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="11" stdDeviation="13" flood-color="#000" flood-opacity=".3"/></filter></defs>
+<rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}" fill="${paint.paper}"${plate ? ` filter="url(#${id}s)"` : ''}/>
+<g clip-path="url(#${id})">
+<rect x="${at}" y="${at}" width="${side}" height="${side}" fill="${paint.paper}"/>
+<g transform="translate(${left + (side - strip) / 2} ${top + side * 0.075}) scale(${scale}) translate(-130 -12)">${chest(c)}${face(c)}</g>
+<rect x="${at}" y="${top}" width="${strip}" height="${side}" fill="${paint.bar}"/>
+<rect x="${at}" y="${top + side * 0.2}" width="${strip - edge}" height="${side * 0.27}" fill="${paint.paper}"/>
+<rect x="${at}" y="${at}" width="${side}" height="${tag}" fill="${paint.tag}"/>
+<path d="M${at} ${top}H${at + side}M${left} ${top}V${at + side}" stroke="${paint.bar}" stroke-width="${edge}"/>
+<rect x="${left + side * 0.055}" y="${at + (tag - box) / 2}" width="${box}" height="${box}" fill="${c.fur}"/>
+${small ? '' : `<path d="M${left + side * 0.055 + box * 1.7} ${at + tag / 2}H${left + side * 0.5}M${left + side * 0.56} ${at + tag / 2}H${left + side * 0.66}" stroke="${paint.ink}" stroke-width="${box * 0.3}" opacity=".62"/>`}
+</g></svg>`;
+}
 
 /** One line of text can be a fox too. */
 export const FOX_IN_TEXT = '-^^,--,~';
-
-/** The app icon: the fox in an Acme window, with its scroll bar on the left. */
-export function foxIcon(size: number, plate = true): string {
-  const small = size <= 48;
-  const bold = small ? 11 : size <= 96 ? 8 : 6.4;
-  const drawn = small
-    ? lines('tip*-ear*-cheek*-jaw*-nose*-nib tip*-crown*-top hole-nib inner*-hole')
-    : lines(`tip*-ear*-cheek*-jaw*-nose*-nib tip*-crown*-top tip*-root*-ear* root*-crown* crown*-lid* cheek*-outer*
-        cheek*-muzzle*-nose* inner*-hole-muzzle* top-inner* hole-nib`);
-  const [paper, bar, ink, fox] = ['#fffde2', '#a39a4a', '#33291a', '#c9562a'];
-  // macOS wants air around the plate; other systems want it to fill the square.
-  const box = plate ? { at: 100, side: 824, round: 186 } : { at: 24, side: 976, round: 120 };
-  const { at, side, round } = box;
-  const strip = side * 0.155;
-  const scale = (side / 824) * 2.72;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-<defs><clipPath id="plate"><rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}"/></clipPath></defs>
-<g clip-path="url(#plate)"><rect x="${at}" y="${at}" width="${side}" height="${side}" fill="${paper}"/>
-<rect x="${at}" y="${at}" width="${strip}" height="${side}" fill="${bar}"/><rect x="${at}" y="${at + side * 0.3}" width="${strip - 8}" height="${side * 0.3}" fill="${paper}"/></g>
-<g transform="translate(${at + strip + (side - strip) / 2} ${at + side / 2}) scale(${scale}) translate(${-MIDDLE} -122)" stroke-linejoin="round" stroke-linecap="round">
-<path d="${EYES}" fill="${ink}" stroke="${ink}" stroke-width="${small ? 5 : 1}"/><path d="${drawn}" fill="none" stroke="${ink}" stroke-width="${bold}"/>
-<path d="${NIB}" fill="${fox}" stroke="${fox}" stroke-width="${bold}"/></g></svg>`;
-}

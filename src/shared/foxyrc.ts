@@ -108,6 +108,7 @@ export const STARTER_RC = `" Inställningar för Foxy Word. Samma språk som en 
 " set focus=paragraph          " tona ned allt utom stycket du är i
 " set typewriter               " håll raden mitt på skärmen
 " set norelativenumber
+" set nofullscreen             " starta i ett fönster
 
 " Egna tangenter:
 " imap jj <Esc>

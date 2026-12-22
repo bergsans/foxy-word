@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { readDocx } from '../src/renderer/formats/docx-read';
+import { writeDocx, obfuscate } from '../src/renderer/formats/docx-write';
+import { newMeta, type RichDocument } from '../src/shared/document';
+import { BODY, OBJECT, type Span } from '../src/shared/rich';
+
+const open = (name: string) => new Uint8Array(readFileSync(`test/fixtures/${name}.docx`));
+const xml = (file: Uint8Array, part = 'word/document.xml') => new TextDecoder().decode(unzipSync(file)[part]);
+/** Everything that can be compared after a trip through a file. Ids of objects are given out anew. */
+const model = (doc: RichDocument) => ({
+  text: doc.text,
+  lines: doc.lines,
+  spans: doc.spans.map((s) => (s.mark === 'object' || s.mark === 'anchor' ? { ...s, value: doc.meta.objects[s.value].xml } : s)),
+  meta: { font: doc.meta.font, size: doc.meta.size, paragraphs: doc.meta.paragraphs },
+});
+const marked = (doc: RichDocument) => doc.spans.map((s) => `${s.mark}:${doc.text.slice(s.from, s.to)}`);
+
+describe.each(['pandoc', 'js', 'libre'])('a file from another program (%s)', (name) => {
+  const file = open(name);
+  const doc = readDocx(file);
+  it('is the same after being opened and saved', () => {
+    expect(model(readDocx(writeDocx(doc)))).toEqual(model(doc));
+  });
+  it('keeps every other part of the file byte for byte', () => {
+    const before = unzipSync(file);
+    const after = unzipSync(writeDocx(doc));
+    const touched = ['word/document.xml', '[Content_Types].xml', 'word/_rels/document.xml.rels'];
+    for (const [part, data] of Object.entries(before)) {
+      if (part.endsWith('/') || touched.includes(part)) continue;
+      expect(after[part], part).toEqual(data);
+    }
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).filter((p) => !p.endsWith('/')).sort());
+  });
+  it('keeps footnotes, pictures, tables, comments and sections', () => {
+    const [before, after] = [xml(file), xml(writeDocx(doc))];
+    for (const tag of ['w:tbl', 'w:drawing', 'w:footnoteReference', 'w:sectPr', 'w:commentReference', 'w:del', 'w:ins', 'w:bookmarkStart', 'm:oMath', 'w:fldChar', 'w:headerReference', 'w:hyperlink'])
+      expect(after.split(`<${tag}`).length, tag).toBe(before.split(`<${tag}`).length);
+  });
+});
+
+describe('what the reader understands', () => {
+  it('files from docx-js', () => {
+    const doc = readDocx(open('js'));
+    expect(doc.meta).toMatchObject({ font: 'Georgia', size: 11.5, paragraphs: 'indent' });
+    expect(doc.lines[0].style).toBe('h1');
+    expect(doc.text).toContain('Text med fet och röd kapitäl samt infogat slut.');
+    expect(marked(doc)).toEqual(expect.arrayContaining(['bold:fet', 'color: och röd kapitäl', 'ins:infogat', 'link:en länk']));
+    expect(doc.lines.filter((p) => p.list).map((p) => p.level ?? 0)).toEqual([0, 1, 0]);
+    const objects = Object.values(doc.meta.objects);
+    expect(objects.find((o) => o.kind === 'table')?.rows).toEqual([['A', 'B'], ['C', 'D']]);
+    expect(objects.find((o) => o.kind === 'image')).toMatchObject({ label: 'En räv', width: 112.5, height: 67.5 });
+  });
+  it('files from pandoc', () => {
+    const doc = readDocx(open('pandoc'));
+    expect(doc.lines.find((_, i) => doc.text.split('\n')[i] === 'En titel')?.style).toBe('title');
+    expect(marked(doc)).toEqual(expect.arrayContaining(['bold:fetstil', 'italic:kursiv', 'code:kod', 'strike:struket', 'link:länk']));
+    expect(Object.values(doc.meta.objects).map((o) => o.kind)).toEqual(expect.arrayContaining(['note', 'formula', 'table', 'image']));
+  });
+});
+
+describe('editing somebody else’s file', () => {
+  const edit = (name: string, change: (doc: RichDocument) => Partial<RichDocument>) => {
+    const doc = readDocx(open(name));
+    return writeDocx({ ...doc, ...change(doc) });
+  };
+  it('adds the styles that are missing, and only those', () => {
+    const file = edit('js', (doc) => ({ lines: doc.lines.map((p, i) => (i === 1 ? { style: 'quote' } : i === 2 ? { style: 'h1' } : p)) }));
+    expect(xml(file, 'word/styles.xml')).toContain('w:name w:val="Quote"');
+    expect(xml(file, 'word/styles.xml').match(/w:styleId="Heading1"/g)).toHaveLength(1);
+    expect(readDocx(file).lines.slice(0, 3).map((p) => p.style)).toEqual(['h1', 'quote', 'h1']);
+  });
+  it('adds a list without disturbing the ones that are there', () => {
+    const file = edit('js', (doc) => ({ lines: doc.lines.map((p, i) => (i === 1 || i === 2 ? { style: 'body', list: 'number' } : p)) }));
+    const numbering = xml(file, 'word/numbering.xml');
+    expect(numbering.lastIndexOf('<w:abstractNum ')).toBeLessThan(numbering.search(/<w:num /));
+    expect(readDocx(file).lines.slice(1, 6).map((p) => p.list)).toEqual(['number', 'number', 'number', 'number', 'number']);
+    expect(new Set(readDocx(file).lines.slice(1, 6).map((p) => p.numId)).size).toBe(2);
+  });
+  it('changes the typeface through the document’s ordinary style', () => {
+    const file = edit('js', (doc) => ({ meta: { ...doc.meta, font: 'Literata', size: 13 } }));
+    expect(readDocx(file).meta).toMatchObject({ font: 'Literata', size: 13 });
+  });
+  it('drops half a field when the other half is gone', () => {
+    const doc = readDocx(open('pandoc'));
+    const begin = doc.spans.find((s) => s.mark === 'anchor' && /fldCharType="begin"/.test(doc.meta.objects[s.value].xml));
+    const file = writeDocx({ ...doc, spans: doc.spans.filter((s) => s !== begin) });
+    const after = xml(file);
+    expect((after.match(/fldCharType="begin"/g) ?? []).length).toBe((after.match(/fldCharType="end"/g) ?? []).length);
+  });
+});
+
+describe('a new file', () => {
+  const span = (text: string, word: string, mark: Span['mark'], value = ''): Span => ({ from: text.indexOf(word), to: text.indexOf(word) + word.length, mark, value });
+  it('comes back as it was', () => {
+    const text = 'Titel\nEtt “stycke” med <tecken> & annat.\nNästa\tmed tabb\u2028och radbrytning.\n\nEfter tomrad\nett\ntvå\nInut\nslut\fny sida';
+    const doc: RichDocument = {
+      text,
+      lines: [{ style: 'title' }, BODY, BODY, BODY, BODY, { style: 'body', list: 'bullet' }, { style: 'body', list: 'bullet', level: 1 }, { style: 'body', level: 1, align: 'right' }, { style: 'code' }],
+      spans: [span(text, 'stycke', 'bold'), span(text, 'tabb', 'font', 'EB Garamond'), span(text, 'annat', 'size', '20'), span(text, 'tomrad', 'link', 'https://a.se/?x=1&y=2'), span(text, 'Efter', 'color', 'ff0000')].sort((a, b) => a.from - b.from),
+      meta: newMeta('Literata', 'indent'),
+    };
+    const back = readDocx(writeDocx(doc));
+    expect(back.text).toBe(text);
+    expect(back.spans).toEqual(doc.spans);
+    expect(back.lines.map(({ numId: _, ...p }) => p)).toEqual(doc.lines);
+    expect(back.meta).toMatchObject({ font: 'Literata', size: 12, paragraphs: 'indent' });
+    // Saving it again, now as a file that was opened, changes nothing.
+    expect(model(readDocx(writeDocx(back)))).toEqual(model(back));
+  });
+  it('an empty one is still a document', () => {
+    const file = writeDocx({ text: '', lines: [BODY], spans: [], meta: newMeta('Literata', 'space') });
+    expect(readDocx(file)).toMatchObject({ text: '', meta: { paragraphs: 'space' } });
+  });
+  it('leaves out characters that XML cannot hold', () => {
+    const file = writeDocx({ text: 'a\u0001b\ud800c', lines: [BODY], spans: [], meta: newMeta('Go', 'indent') });
+    expect(readDocx(file).text).toBe('abc');
+  });
+  it('tables and pictures can be moved, and stay whole', () => {
+    const doc = readDocx(open('js'));
+    const at = doc.text.split('\n').indexOf(OBJECT);
+    expect(at).toBeGreaterThan(0);
+    expect(xml(writeDocx(doc))).toMatch(/<\/w:p><w:tbl>/);
+  });
+  it('scrambles typefaces the way Word does', () => {
+    const data = Uint8Array.from({ length: 40 }, (_, i) => i);
+    const guid = '00112233-4455-6677-8899-AABBCCDDEEFF';
+    expect(obfuscate(obfuscate(data, guid), guid)).toEqual(data);
+    expect(obfuscate(data, guid)[0]).toBe(0xff);
+    expect(obfuscate(data, guid)[32]).toBe(32);
+  });
+});
+
+describe('files that are not what they seem', () => {
+  it('says so in plain words', () => {
+    expect(() => readDocx(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toThrow(/gamla formatet/);
+    expect(() => readDocx(new Uint8Array([1, 2, 3]))).toThrow(/går inte att läsa/);
+  });
+});

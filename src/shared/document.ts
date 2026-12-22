@@ -25,7 +25,13 @@ export interface DocMeta {
   /** Points. */
   size: number;
   paragraphs: 'indent' | 'space';
+  /** Space after each paragraph, in points. */
+  gap?: number;
+  /** How far the first line goes in, in twentieths of a point. */
+  firstLine?: number;
   objects: Readonly<Record<string, DocObject>>;
+  /** The typeface and size the file came with, to tell whether they have been changed. */
+  original?: { font: string; size: number };
   /** The file it was read from, unzipped. Everything we do not touch is saved back unchanged. */
   parts?: Readonly<Record<string, Uint8Array>>;
 }
@@ -36,5 +42,5 @@ export interface RichDocument extends Rich {
 }
 
 export const newMeta = (font: string, paragraphs: DocMeta['paragraphs']): DocMeta => ({
-  font, size: 12, paragraphs, objects: {},
+  font, size: 12, paragraphs, gap: paragraphs === 'space' ? 8 : 0, objects: {},
 });
