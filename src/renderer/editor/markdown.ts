@@ -11,7 +11,7 @@ import type { BlockStyle, Formatter, InlineStyle } from './format';
 import type { TextRange } from './richtext';
 
 /** The settings block that many tools put between `---` lines at the top of a file. */
-const frontmatter: MarkdownConfig = {
+export const frontmatter: MarkdownConfig = {
   defineNodes: [{ name: 'Frontmatter', block: true, style: t.meta }],
   parseBlock: [
     {
