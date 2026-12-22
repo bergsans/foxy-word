@@ -21,6 +21,7 @@ import {
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
 import { fromHtml, toHtml } from './formats/html';
 import { installCapsLock } from './keys';
+import { Clips, type Clip } from './ui/clips';
 import { h, ICONS } from './ui/dom';
 import { Companion, FoxWindow } from './ui/fox';
 import { MENU_KEYS, TagLine } from './ui/menu';
@@ -71,6 +72,7 @@ export class App {
   private readonly companion = new Companion(() => this.act('fox'));
   private readonly start: StartPage;
   private readonly tree: Tree;
+  private readonly clips = new Clips({ choose: (clip) => this.useClip(clip), current: () => registerText(), leave: () => this.focus(), paste: () => this.doc && press(this.doc.view, 'p') });
   private readonly fox: FoxWindow;
   private readonly sheet = document.getElementById('paper')!;
 
@@ -93,6 +95,7 @@ export class App {
       h('div.strip'),
       this.tree.dom,
       h('div.middle', null, this.menu.dom, h('nav.corner', null, corner('files', ICONS.panel, 'e', 'Visa filer (mellanslag e)'), corner('menu', ICONS.menu, '', 'Meny (mellanslag)')), this.page, this.companion.dom, this.output.dom, this.start.dom),
+      this.clips.dom,
       this.status.dom);
     setUpVim(this.vimHost(), MENU_KEYS);
     installCapsLock(this.mac, () => this.settings.capslock === 'escape', () => this.api.capsOff());
@@ -103,6 +106,7 @@ export class App {
     const info: StartInfo = await this.api.start();
     this.rcPath = info.rcPath;
     this.useRc(info.rc);
+    void this.takeClipboard();
     if (info.file) this.show(info.file);
     else this.start.show(info.recent, info.drafts);
     this.describe();
@@ -202,6 +206,14 @@ export class App {
     attachVim(view, this.status.command, (message, lasting) => this.status.say(message, lasting));
     this.scroll.attach(view.scrollDOM);
     view.scrollDOM.addEventListener('mousemove', () => this.stir(), { passive: true });
+    // Cmd+C and Cmd+X go through the browser. Vim should know about them too.
+    for (const event of ['copy', 'cut'] as const) view.contentDOM.addEventListener(event, () => {
+      const slice = selectedSlice(view);
+      if (!slice.text) return;
+      if (!isPlain(slice)) remember(slice);
+      fillRegister(slice.text);
+      this.clips.add(slice);
+    }, true);
     this.words = countWords(state.doc.toString());
     this.rhythm.reset(this.words);
     this.settle();
@@ -422,7 +434,6 @@ export class App {
     const writing = mode === 'insert' || mode === 'replace';
     document.body.dataset.mode = mode.split(' ')[0];
     if (!writing) this.stir(true);
-    this.companion.writing = writing;
     const { main } = view.state.selection;
     const selected = !main.empty && mode.startsWith('visual') ? countWords(view.state.sliceDoc(main.from, main.to)) : undefined;
     this.status.update({ mode, name: doc.name, dirty: doc.dirty, pending, words: this.words, selected }, this.rhythm);
@@ -504,6 +515,8 @@ export class App {
         return this.status.say(`Fokus: ${labelOf('focus', next)}`);
       }
       case 'fullscreen': return this.api.fullScreen();
+      case 'larger': case 'smaller': return this.resize(id === 'larger' ? 1 : -1);
+      case 'clips': return this.clips.toggle();
       case 'zoom-in': return this.zoom(1);
       case 'zoom-out': return this.zoom(-1);
       case 'zoom-reset': return this.change('fontsize', findOption('fontsize')!.default);
@@ -569,6 +582,19 @@ export class App {
     const option = findOption('fontsize') as { min: number; max: number };
     this.change('fontsize', Math.max(option.min, Math.min(option.max, this.settings.fontsize + by)));
   }
+  /** `+` and `-`: marked text in DOC gets another size, and otherwise it is only what you see. */
+  private resize(by: 1 | -1): void {
+    const view = this.doc?.view;
+    const main = view?.state.selection.main;
+    if (!view || !main || main.empty || !isRich(view.state) || !modeOf(view).startsWith('visual')) return this.zoom(by);
+    const { size } = view.state.field(metaField);
+    const now = Number(activeMarks(view.state).find((m) => m.mark === 'size')?.value ?? size);
+    const steps = [6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 42, 48, 60, 72, 96];
+    const next = by > 0 ? steps.find((step) => step > now) : steps.findLast((step) => step < now);
+    if (!next) return;
+    setMark(view, [{ from: main.from, to: main.to }], 'size', next === size ? '' : String(next));
+    this.status.say(`${next} punkter`);
+  }
   private search(view: EditorView): void {
     leaveInsert(view);
     if (modeOf(view) !== 'normal') press(view, '<Esc>');
@@ -577,12 +603,22 @@ export class App {
 
   private copy(view: EditorView): void {
     const slice = selectedSlice(view);
-    if (slice.text) this.copied(slice);
+    if (!slice.text) return;
+    this.copied(slice);
+    fillRegister(slice.text);
   }
-  private copied(slice: { text: string } & Partial<Slice>): void {
+  /** Everything that is copied and cut goes to the computer's own clipboard, whichever way it was done. */
+  private copied(slice: Clip, kept = true): void {
     const { doc } = this;
     const rich = doc && slice.lines && slice.spans && !isPlain(slice as Slice);
+    if (rich) remember(slice as Slice);
     this.api.writeClipboard({ text: slice.text, html: rich ? toHtml(slice as Slice, doc.view.state.field(metaField, false)) : undefined });
+    this.clips.add(slice, kept);
+  }
+  /** Something from the box of copies becomes what `p` puts in, here and in other programs. */
+  private useClip(clip: Clip): void {
+    fillRegister(clip.text);
+    this.copied(clip);
   }
   private async paste(view: EditorView): Promise<void> {
     const { text, html } = await this.api.readClipboard();
@@ -750,7 +786,7 @@ export class App {
     return {
       settings: () => this.settings,
       act: (id) => this.act(id),
-      copied: (slice) => this.copied(slice),
+      copied: (slice, kept) => this.copied(slice, kept),
       changed: () => this.refresh(),
       command: {
         write: (name, force) => this.write(name, force),
@@ -793,7 +829,7 @@ export class App {
     api.on('command', (id) => this.act(id, 'system'));
     api.on('open', (path) => void this.open(path));
     api.on('rc', (text) => text !== this.rc && this.useRc(text));
-    api.on('fullscreen', (on) => document.body.classList.toggle('is-fullscreen', on));
+    api.on('fullscreen', (on) => document.body.classList.toggle('is-framed', this.mac && !on));
     api.on('close', () => void this.mayLeave().then((yes) => yes && api.closeWindow()));
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.settle());
     window.addEventListener('keydown', (event) => {
@@ -806,16 +842,21 @@ export class App {
     this.page.addEventListener('mousedown', () => !this.menu.isOpen || this.menu.hide());
   }
 
-  /** What was copied in another program is there for `p`. */
+  /** What was copied in another program is there for `p`, in Vim's first register. */
   private async takeClipboard(): Promise<void> {
     if (this.settings.clipboard !== 'unnamed') return;
     const { text, html } = await this.api.readClipboard();
-    if (!text || text === registerText()) return;
+    const plain = text.replace(/\r\n?/g, '\n');
+    if (!plain || plain.replace(/\n$/, '') === registerText().replace(/\n$/, '')) return;
     const slice = html ? fromHtml(html) : undefined;
     if (slice?.text && !isPlain(slice)) {
       remember(slice);
       fillRegister(slice.text);
-    } else fillRegister(text.replace(/\r\n?/g, '\n'));
+      this.clips.add(slice);
+    } else {
+      fillRegister(plain);
+      this.clips.add({ text: plain });
+    }
   }
 
   /** For `:` from the system's menu. */

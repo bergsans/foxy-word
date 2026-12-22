@@ -34,7 +34,7 @@ export const HELP: HelpEntry[] = [
   { id: 'redo', group: 'Komma igång', title: 'Göra om det du ångrat', keys: ['<C-r>', '<Mod-S-z>'], words: 'gör om redo ångra ångringen framåt' },
   { id: 'commandline', group: 'Komma igång', title: 'Skriva ett kommando', keys: [':'], more: 'Kolon öppnar kommandoraden längst ned. Retur kör kommandot, Esc stänger, och pil upp tar fram det förra.', words: 'kolon kommandorad ex kommando' },
   { id: 'cancel', group: 'Komma igång', title: 'Avbryta ett halvt kommando', keys: ['<Esc>'], more: 'Esc tar dig alltid tillbaka till normalläge. Tryck hellre en gång för mycket än en för lite.', words: 'fastnat avbryt hjälp konstigt läge kommer inte ut stäng' },
-  { id: 'swedish', group: 'Komma igång', title: 'Svenska tangenter', keys: ['ö', 'ä', '-'], more: 'I normalläge går ö till stycket ovanför och ä till stycket under. Bindestreck söker, eftersom / kräver Skift. Slå av med :set noswedishkeys.', words: 'svenskt tangentbord å ä ö hakparentes klammer mac layout' },
+  { id: 'swedish', group: 'Komma igång', title: 'Svenska tangenter', keys: ['ö', 'ä', 'Ö', 'Ä'], more: 'I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget. Slå av med :set noswedishkeys.', words: 'svenskt tangentbord å ä ö hakparentes klammer mac layout' },
 
   // ---------------------------------------------------------------- Lägen
   { id: 'insert', group: 'Lägen', title: 'Börja skriva vid markören', keys: ['i', 'a'], more: 'i skriver före tecknet du står på, a skriver efter det. Du kan också klicka i texten: då hamnar du i skrivläge precis där.', words: 'skrivläge insert infoga skriva text mata in' },
@@ -71,11 +71,12 @@ export const HELP: HelpEntry[] = [
   { id: 'change-paragraph', group: 'Ändra text', title: 'Skriva om stycket', keys: ['cip', 'cc'], words: 'byt ut ändra stycke rad' },
   { id: 'change-quotes', group: 'Ändra text', title: 'Byta ut det som står inom parentes eller citattecken', keys: ['ci(', 'ci"'], more: 'Fungerar med raka citattecken och med alla sorters parenteser.', words: 'inuti inom citattecken parentes ändra' },
   { id: 'replace-char', group: 'Ändra text', title: 'Byta ett tecken', keys: ['ra'], more: 'r och sedan det nya tecknet.', words: 'ersätta en bokstav rätta stavfel' },
-  { id: 'copy', group: 'Ändra text', title: 'Kopiera', keys: ['yiw', 'yy', '<Mod-c>'], more: 'y kopierar det du pekar ut: yiw ordet, yis meningen, yap stycket, yy raden. Formateringen följer med.', words: 'kopiera yank urklipp copy' },
-  { id: 'paste', group: 'Ändra text', title: 'Klistra in', keys: ['p', 'P', '<Mod-v>'], more: 'p klistrar in efter markören och P före.', words: 'klistra in paste sätt in urklipp' },
+  { id: 'copy', group: 'Ändra text', title: 'Kopiera', keys: ['yiw', 'yy', '<Mod-c>'], more: 'y kopierar det du pekar ut: yiw ordet, yis meningen, yap stycket, yy raden. Det hamnar i datorns vanliga urklipp, med formateringen.', words: 'kopiera yank urklipp copy' },
+  { id: 'paste', group: 'Ändra text', title: 'Klistra in', keys: ['p', 'P', '<Mod-v>'], more: 'p klistrar in efter markören och P före. Det som ligger i datorns urklipp är alltid det som klistras in.', words: 'klistra in paste sätt in urklipp' },
   { id: 'cut', group: 'Ändra text', title: 'Klippa ut', keys: ['dd', 'diw', '<Mod-x>'], more: 'Allt du raderar med d hamnar i urklipp. Klistra in det med p.', words: 'klipp ut cut flytta' },
   { id: 'move-paragraph', group: 'Ändra text', title: 'Flytta ett stycke', keys: ['dd', 'p'], more: 'Klipp ut stycket med dd, gå dit du vill ha det och tryck p.', words: 'flytta stycke rad upp ner byta plats ordning' },
   { id: 'swap', group: 'Ändra text', title: 'Byta plats på två tecken eller rader', keys: ['xp', 'ddp'], more: 'xp byter plats på två bokstäver, ddp flyttar ned raden ett steg.', words: 'kasta om bokstäver byta plats' },
+  { id: 'clips', group: 'Ändra text', title: 'Se det du har kopierat', keys: ['<Space>y'], more: 'Visar en ruta med det du senast kopierat och klippt ut. Klicka på något, eller tryck dess siffra, så är det det som p klistrar in.', words: 'urklipp historik kopieringar buffert ruta lista clipboard tidigare kopierat' },
   { id: 'registers', group: 'Ändra text', title: 'Spara flera urklipp', keys: ['"ayy', '"ap'], more: 'Citattecken och en bokstav väljer register. "ayy kopierar raden till a, och "ap klistrar in den.', words: 'register flera urklipp lådor' },
   { id: 'join', group: 'Ändra text', title: 'Slå ihop med raden under', keys: ['J'], words: 'sammanfoga förena rader stycken ta bort radbrytning' },
   { id: 'case', group: 'Ändra text', title: 'Stora och små bokstäver', keys: ['~', 'gUiw', 'guiw'], more: '~ byter på ett tecken, gUiw gör ordet till versaler och guiw till gemener.', words: 'versaler gemener stor bokstav liten bokstav' },
@@ -90,8 +91,8 @@ export const HELP: HelpEntry[] = [
   { id: 'reselect', group: 'Markera', title: 'Markera samma sak igen', keys: ['gv'], words: 'förra markeringen' },
 
   // ---------------------------------------------------------------- Formatera
-  { id: 'bold', group: 'Formatera', title: 'Fetstil', keys: ['<Space>biw', '<Mod-b>'], more: 'Mellanslag, b och sedan vad: biw ordet, bis meningen, bb hela stycket. Med markerad text räcker mellanslag b. Samma kommando tar bort fetstilen.', words: 'fet fetstil fetstilt bold tjock halvfet stark' },
-  { id: 'italic', group: 'Formatera', title: 'Kursivt', keys: ['<Space>iiw', '<Mod-i>'], more: 'Mellanslag, i och sedan vad, till exempel iiw för ordet.', words: 'kursiv kursivera italic luta sned' },
+  { id: 'bold', group: 'Formatera', title: 'Fetstil', keys: ['<Space>biw', 'B', '<Mod-b>'], more: 'Mellanslag, b och sedan vad: biw ordet, bis meningen, bb hela stycket. I markerad text räcker det med B, alltså Skift och b. Samma tangenter tar bort fetstilen.', words: 'fet fetstil fetstilt bold tjock halvfet stark' },
+  { id: 'italic', group: 'Formatera', title: 'Kursivt', keys: ['<Space>iiw', 'I', '<Mod-i>'], more: 'Mellanslag, i och sedan vad, till exempel iiw för ordet. I markerad text räcker det med I, alltså Skift och i.', words: 'kursiv kursivera italic luta sned' },
   { id: 'underline', group: 'Formatera', title: 'Understruket', keys: ['<Space>uiw', '<Mod-u>'], words: 'stryka under understrykning underline' },
   { id: 'strike', group: 'Formatera', title: 'Genomstruket', keys: ['<Space>siw'], words: 'stryka över överstrykning genomstruken strikethrough' },
   { id: 'highlight', group: 'Formatera', title: 'Överstrykningspenna', keys: ['<Space>hiw'], words: 'markera gult highlight färgpenna framhäva' },
@@ -101,7 +102,7 @@ export const HELP: HelpEntry[] = [
   { id: 'body', group: 'Formatera', title: 'Vanlig brödtext', keys: ['<Space>0'], words: 'ta bort rubrik normal brödtext vanlig' },
   { id: 'quote', group: 'Formatera', title: 'Citat', keys: ['<Space>q'], more: 'Du kan också börja raden med > och mellanslag.', words: 'blockcitat citera indraget' },
   { id: 'font', group: 'Formatera', title: 'Byta typsnitt', keys: ['<Space>f'], more: 'Med markerad text i DOC gäller valet bara den, annars hela dokumentet. I MD ändras bara hur det ser ut på skärmen.', words: 'typsnitt font teckensnitt stil bokstäver garamond courier' },
-  { id: 'font-size', group: 'Formatera', title: 'Ändra textens storlek i dokumentet', keys: ['<Space>f'], more: 'Storleken väljs i samma lista som typsnittet. Vill du bara se texten större på skärmen använder du Cmd eller Ctrl och plus.', words: 'storlek punkter större mindre teckenstorlek', only: 'docx' },
+  { id: 'font-size', group: 'Formatera', title: 'Ändra textens storlek i dokumentet', keys: ['+', '-', '<Space>f'], more: 'Markera text och tryck + eller -. Hela dokumentets storlek väljs i samma lista som typsnittet, med mellanslag f.', words: 'storlek punkter större mindre teckenstorlek', only: 'docx' },
   { id: 'align', group: 'Formatera', title: 'Vänster, centrerat, höger eller raka kanter', keys: ['<Space>al', '<Space>ac', '<Space>ar', '<Space>aj'], words: 'justera centrera högerställ marginaljustera raka kanter mitten', only: 'docx' },
   { id: 'link', group: 'Formatera', title: 'Länk', keys: ['[text](adress)'], more: 'Skrivs så i MD. I DOC följer länkar med när du klistrar in text.', words: 'länka webbadress url hyperlänk' },
 
@@ -116,7 +117,7 @@ export const HELP: HelpEntry[] = [
   { id: 'typography', group: 'Stycken', title: 'Typografiska citattecken och tankstreck', keys: [], more: 'Raka citattecken, två bindestreck och tre punkter blir typografiska medan du skriver. Backsteg direkt efter tar tillbaka det. Slå av med :set notypography.', words: 'citattecken tankstreck ellips tre punkter raka automatisk rättning' },
 
   // ---------------------------------------------------------------- Sök
-  { id: 'search', group: 'Sök och ersätt', title: 'Söka', keys: ['/räv<CR>', '<Mod-f>'], more: 'n går till nästa träff och N till den förra. På svenskt tangentbord fungerar bindestreck som /.', words: 'hitta leta sök find ord i texten' },
+  { id: 'search', group: 'Sök och ersätt', title: 'Söka', keys: ['/räv<CR>', '<Mod-f>'], more: 'n går till nästa träff och N till den förra.', words: 'hitta leta sök find ord i texten' },
   { id: 'search-word', group: 'Sök och ersätt', title: 'Söka efter ordet du står på', keys: ['*', '#'], more: '* söker framåt och # bakåt.', words: 'samma ord nästa förekomst' },
   { id: 'clear-search', group: 'Sök och ersätt', title: 'Släcka sökträffarna', keys: ['<Esc>', ':noh<CR>'], words: 'ta bort gul markering sökning' },
   { id: 'substitute', group: 'Sök och ersätt', title: 'Ersätta överallt', keys: [':%s/gammalt/nytt/g<CR>'], more: 'Lägg till c på slutet, alltså gc, så frågar programmet vid varje träff.', words: 'byt ut alla ersätt sök och ersätt replace' },
@@ -142,11 +143,12 @@ export const HELP: HelpEntry[] = [
   { id: 'foxyrc', group: 'Utseende', title: 'Inställningsfilen foxyrc', keys: [':e $FOXYRC<CR>'], more: 'Samma språk som en vimrc: set-rader och egna tangenter med nmap, imap och vmap. Ändringar gäller så fort du sparar.', words: 'konfigurationsfil vimrc dotfiles egna tangenter mappa om nmap imap' },
   { id: 'map', group: 'Utseende', title: 'Göra egna tangenter', keys: [':nmap Q :wq<CR>'], more: 'Lägg raden i foxyrc för att behålla den. nmap gäller normalläge, imap skrivläge och vmap markerad text.', words: 'mappa tangent genväg egen kortkommando ändra tangent' },
   { id: 'theme', group: 'Utseende', title: 'Byta tema', keys: ['<Space>t', ':set theme=ember<CR>'], more: 'Mellanslag t går till nästa. Teman: acme (ljust), ember (varmt mörkt), slate (blågrått) och auto.', words: 'mörkt läge ljust läge färger tema dark mode bakgrund' },
-  { id: 'zoom', group: 'Utseende', title: 'Större eller mindre text på skärmen', keys: ['<Mod-+>', '<Mod-->', ':set fontsize=22<CR>'], more: 'Ändrar bara hur det ser ut för dig, inte dokumentet.', words: 'zooma större text mindre text förstora läsa bättre' },
+  { id: 'zoom', group: 'Utseende', title: 'Större eller mindre text på skärmen', keys: ['+', '-', '<Mod-+>', '<Mod-->'], more: 'Plus och minus i normalläge. Ändrar bara hur det ser ut för dig, inte dokumentet.', words: 'zooma större text mindre text förstora läsa bättre' },
   { id: 'fullscreen', group: 'Utseende', title: 'Helskärm', keys: ['<F11>', '<Space>F'], more: 'Programmet startar i helskärm. Lägg ”set nofullscreen” i foxyrc om det ska starta i ett fönster.', words: 'fullskärm fönster lämna helskärm fullscreen' },
   { id: 'focus', group: 'Utseende', title: 'Tona ned allt utom det du skriver på', keys: ['<Space>z', ':set focus=sentence<CR>'], more: 'Mellanslag z växlar mellan stycke, mening och av.', words: 'fokus koncentration distraktionsfritt zen dimma' },
   { id: 'typewriter', group: 'Utseende', title: 'Hålla raden mitt på skärmen', keys: [':set typewriter<CR>'], words: 'skrivmaskinsläge centrera rad' },
   { id: 'line-numbers', group: 'Utseende', title: 'Radnummer', keys: [':set nonumber<CR>', ':set norelativenumber<CR>'], more: 'Numren räknas från raden du står på, så att du ser att 5j går fem rader ned. De göms medan du skriver.', words: 'relativa radnummer dölja visa siffror i marginalen' },
+  { id: 'cursorline', group: 'Utseende', title: 'Bandet på raden där du är', keys: [':set nocursorline<CR>'], more: 'Ett genomskinligt band visar raden du står på. Slå på det igen med :set cursorline.', words: 'markera raden aktuell rad rektangel band streck' },
   { id: 'quiet', group: 'Utseende', title: 'Välja vad som syns medan du skriver', keys: [':set noquiet<CR>'], more: 'Normalt göms radnummer och statusrad i skrivläge. noquiet låter dem vara kvar.', words: 'distraktionsfri gömma statusrad radnummer försvinner' },
   { id: 'line-width', group: 'Utseende', title: 'Bredare eller smalare text', keys: [':set linewidth=80<CR>', ':set lineheight=1.8<CR>'], more: 'linewidth är ungefär antalet tecken per rad, lineheight är radavståndet.', words: 'radlängd marginaler bredd radavstånd kolumn' },
   { id: 'spell', group: 'Utseende', title: 'Stavningskontroll', keys: [':set spell<CR>'], more: 'Högerklicka på ett understruket ord för förslag.', words: 'rättstavning stavfel felstavat ordlista' },

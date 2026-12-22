@@ -1,7 +1,7 @@
 // Help with staying in the text: dimming what you are not writing on, and keeping
 // the line you are on in the middle of the window.
 import { EditorState, type Extension, type Range } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { Decoration, EditorView, layer, RectangleMarker, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { Settings } from '../../shared/options';
 import { isRich } from './richtext';
 
@@ -90,4 +90,28 @@ export function typewriterScroll(on: boolean): Extension {
     ),
     EditorView.theme({ '.cm-content': { paddingTop: '42vh !important', paddingBottom: '52vh !important' } }),
   ];
+}
+
+/** A band behind the row you are on: the row on the screen, not the whole paragraph. */
+export function currentLine(on: boolean): Extension {
+  if (!on) return [];
+  return layer({
+    above: false,
+    class: 'fw-band',
+    update: (update) => update.docChanged || update.selectionSet || update.geometryChanged || update.viewportChanged,
+    markers(view) {
+      const { head, assoc } = view.state.selection.main;
+      const at = view.coordsAtPos(head, assoc < 0 ? -1 : 1) ?? view.coordsAtPos(head);
+      if (!at) return [];
+      const outer = view.scrollDOM.getBoundingClientRect();
+      const text = view.contentDOM.getBoundingClientRect();
+      const numbers = view.dom.querySelector('.fw-numbers')?.getBoundingClientRect();
+      const { defaultLineHeight, scaleX, scaleY } = view;
+      // As tall as an ordinary row, or as the letters when they are larger.
+      const height = Math.max(defaultLineHeight, (at.bottom - at.top) / scaleY);
+      const middle = ((at.top + at.bottom) / 2 - outer.top) / scaleY + view.scrollDOM.scrollTop;
+      const left = ((numbers ? numbers.right - 46 : text.left - 14) - outer.left) / scaleX;
+      return [new RectangleMarker('fw-band-row', left, middle - height / 2, (text.right - outer.left) / scaleX + 14 - left, height)];
+    },
+  });
 }

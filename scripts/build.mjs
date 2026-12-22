@@ -1,7 +1,7 @@
 // Bundles the Electron side (main, preload, the fox's own process) with esbuild
 // and the window with Vite. `--dev` starts Vite's server and Electron on top of it.
 import { spawn } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { copyFile, rm } from 'node:fs/promises';
 import { build as esbuild } from 'esbuild';
 import { build as viteBuild, createServer } from 'vite';
 import { unpackFonts } from './fonts.mjs';
@@ -25,6 +25,7 @@ await Promise.all([
   // A sandboxed preload script has to be CommonJS.
   esbuild({ ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload.cjs', format: 'cjs' }),
 ]);
+await copyFile('build/icons/256x256.png', 'dist/icon.png');
 
 if (dev) {
   const server = await createServer({ configFile: 'vite.config.ts' });

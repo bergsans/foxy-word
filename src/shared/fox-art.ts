@@ -10,6 +10,8 @@ import { pen } from './pen';
 const INK = 'var(--fox-ink,#26180f)';
 const PAPER = 'var(--fox-paper,#fffff0)';
 const FUR = 'var(--fox-fur,#e08a4c)';
+/** Against a dark page the smoke is light, though his lines are dark. */
+const SMOKE = 'var(--fox-smoke,var(--fox-ink,#26180f))';
 
 const fill = (path: string, colour: string, more = '') => `<path d="${path}" fill="${colour}"${more}/>`;
 type Stroke = [path: string, widths: number[], every?: number];
@@ -53,7 +55,8 @@ const TILDE = 'M-13 3C-10 -5 -4 -6 0 -1 4 4 10 3 13 -4';
 function draw(weight: number): string {
   const ink = (strokes: Stroke[]) => fill(strokes.map(([path, widths, every]) => pen(path, widths.map((w) => w * weight), every)).join(''), INK);
   return [
-    fill(TAIL + BODY + HEAD, PAPER), fill(BRUSH, FUR, ' class="fox-coat"'), fill(COAT, FUR, ' class="fox-coat"'),
+    // A rim of paper all the way round, for pages that are as dark as his lines.
+    clear(TAIL + BODY + HEAD, 9), fill(BRUSH, FUR, ' class="fox-coat"'), fill(COAT, FUR, ' class="fox-coat"'),
     ink(LINES), fill(SOCKS + EAR + NOSE, INK),
     // Open and closed eyes are always there. Styles decide which ones show.
     // The brow is highest next to the nose. Turn it the other way, and he becomes a villain.
@@ -65,9 +68,10 @@ function draw(weight: number): string {
     `<g transform="translate(112 62) rotate(-21) scale(.78)">${clear(CROWN, 5)}${clear(BRIM)}${fill(CROWN, INK)}${fill(BAND, PAPER)}${fill(BRIM, INK)}</g>`,
     // The stripes are pipes, since this is a Unix sort of program.
     `<g transform="translate(140 182) rotate(7) scale(.9)">${clear(TIE)}${fill(TIE, INK)}<path d="M-15 -5V8M-25 -8V11M15 -5V8M25 -8V11" stroke="${PAPER}" stroke-width="2.2" stroke-linecap="round"/>${fill(KNOT, INK, ` stroke="${PAPER}" stroke-width="1.8"`)}</g>`,
+    clear(pen('M54 166C44 172 34 175.5 20 177', [5]), 5), clear(BOWL, 5),
     ink([['M66 158C52 168 38 175 20 177', [3, 4, 5.6]]]), fill(BOWL, INK),
     `<g class="fox-smoke">${[[7, 132, 0.72, -8], [15, 111, 0.98, 8], [4, 84, 1.28, -10]].map(([x, y, scale, turn]) =>
-      `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${scale})">${ink([[TILDE, [2, 3.7, 3.7, 2], 5]])}</g>`).join('')}</g>`,
+      `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${scale})">${fill(pen(TILDE, [2, 3.7, 3.7, 2].map((w) => w * weight), 5), SMOKE)}</g>`).join('')}</g>`,
   ].join('');
 }
 

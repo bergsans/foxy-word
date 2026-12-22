@@ -33,7 +33,8 @@ export interface VimHost {
     ask(question: string): void;
     say(message: string): void;
   };
-  copied(slice: { text: string } & Partial<Slice>): void;
+  /** Copied or cut. `kept` is false for what was only taken away. */
+  copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
   changed(): void;
 }
 
@@ -287,8 +288,9 @@ function registers(): void {
       else slice = undefined;
     }
     original.call(this, name, operator, text, linewise, blockwise);
-    if (name !== '_' && (!name || name === '+' || name === '*') && (operator === 'yank' || host.settings().clipboard === 'unnamed'))
-      if (name === '+' || host.settings().clipboard === 'unnamed') host.copied(slice && !isPlain(slice) ? slice : { text });
+    // The first register and the computer's clipboard are one and the same.
+    const shared = name === '+' || name === '*' || (!name && host.settings().clipboard === 'unnamed');
+    if (shared) host.copied(slice && !isPlain(slice) ? slice : { text }, operator === 'yank');
   };
 }
 
@@ -312,6 +314,21 @@ function menu(keys: MenuKey[]): void {
     Vim.defineAction(`fox-menu-${id}`, () => host.act(id));
     Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
   }
+  // What is marked can be made bold with B and italic with I, and stays marked for the next
+  // thing. In a marked column, I still writes in front of it, and in normal mode both of them
+  // do what they always do.
+  const format = (style: InlineStyle) => function (this: Engine, cm: Cm, args: Record<string, unknown>, vimState: { visualBlock?: boolean }) {
+    if (vimState.visualBlock && style === 'italic') return void this.enterInsertMode(cm, { ...args, insertAt: 'startOfSelectedArea' }, vimState);
+    host.act(style);
+  };
+  Vim.defineAction('fox-visual-bold', format('bold') as never);
+  Vim.defineAction('fox-visual-italic', format('italic') as never);
+  Vim.mapCommand('B', 'action', 'fox-visual-bold', {}, { context: 'visual', isEdit: true });
+  Vim.mapCommand('I', 'action', 'fox-visual-italic', {}, { context: 'visual', isEdit: true });
+  Vim.defineAction('fox-larger', () => host.act('larger'));
+  Vim.defineAction('fox-smaller', () => host.act('smaller'));
+  Vim.mapCommand('+', 'action', 'fox-larger', {}, {});
+  Vim.mapCommand('-', 'action', 'fox-smaller', {}, {});
   Vim.defineAction('fox-count', () => host.act('count'));
   Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
   Vim.defineAction('fox-write-quit', () => host.act('write-quit'));
@@ -382,7 +399,7 @@ function commands(): void {
 }
 
 /** Keys that are hard to reach on a Swedish keyboard. */
-const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['-', '/'], ['_', '?'], ['¤', '$'], ['€', '$'], ['§', '`']];
+const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['¤', '$'], ['€', '$'], ['§', '`']];
 const LOOSE = ['ö', 'ä', 'å', 'Ö', 'Ä', 'Å', '§', '½', '°', '¤', '€'];
 function swedish(on: boolean): void {
   for (const [from] of SWEDISH) Vim.unmap(from, undefined as never);
@@ -459,7 +476,8 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   cm.state.statusbar = bar;
   (cm.state.vimPlugin as { updateStatus: () => void }).updateStatus = () => {
     const { dialog } = cm.state;
-    bar.replaceChildren(...(dialog ? [dialog] : []));
+    // Putting it in again would take the focus from it, and then it would close.
+    if (dialog ? dialog.parentElement !== bar : bar.firstChild) bar.replaceChildren(...(dialog ? [dialog] : []));
     host.changed();
   };
   cm.openNotification = (node: Node, options?: { duration?: number }) => {

@@ -10,6 +10,7 @@ export interface Settings {
   linewidth: number;
   number: boolean;
   relativenumber: boolean;
+  cursorline: boolean;
   quiet: boolean;
   focus: 'off' | 'paragraph' | 'sentence';
   typewriter: boolean;
@@ -92,6 +93,10 @@ export const OPTIONS: OptionDef[] = [
     label: 'Relativa radnummer', help: 'Räknar raderna från markören, så att du ser direkt att 5j går fem rader ned.',
   },
   {
+    name: 'cursorline', aliases: ['cul'], type: 'bool', default: true, group: 'Utseende',
+    label: 'Band på raden', help: 'Ett genomskinligt band visar raden du står på.',
+  },
+  {
     name: 'clock', type: 'bool', default: true, group: 'Utseende',
     label: 'Klocka', help: 'Visar klockan i statusraden, bra i helskärm.',
   },
@@ -144,7 +149,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     name: 'swedishkeys', aliases: ['swe'], type: 'bool', default: true, group: 'Tangenter',
-    label: 'Svenska tangenter', help: 'I normalläge går ö och ä till förra och nästa stycke, och bindestreck söker. Slipper Alt och Skift på svenskt tangentbord.',
+    label: 'Svenska tangenter', help: 'I normalläge går ö och ä till förra och nästa stycke, och Ö och Ä till förra och nästa mening. Slipper Alt på svenskt tangentbord.',
   },
   {
     name: 'clickinsert', aliases: ['ci'], type: 'bool', default: true, group: 'Tangenter',
@@ -157,7 +162,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     name: 'clipboard', aliases: ['cb'], type: 'choice', default: 'unnamed', group: 'Tangenter',
-    label: 'y och p delar urklipp med datorn', help: 'Det du kopierar med y kan klistras in i andra program, och tvärtom.',
+    label: 'Samma urklipp som datorn', help: 'Det du kopierar och klipper ut går att klistra in i andra program, och det som ligger i datorns urklipp är det som p klistrar in.',
     choices: [['unnamed', 'På'], ['off', 'Av']],
   },
   {

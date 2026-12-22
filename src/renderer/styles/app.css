@@ -14,12 +14,12 @@
 [data-theme='ember'] {
   color-scheme: dark;
   --paper: #35302a; --ink: #ece1c9; --soft: #b9aa8c; --faint: #85775f; --hair: #4a4238;
-  --tag: #433b32; --edge: #75674f; --select: #5e5239; --match: #7d5f2b; --accent: #eb9a68; --on-accent: #2c2620; --fur: #c8743a;
+  --tag: #433b32; --edge: #75674f; --select: #5e5239; --match: #7d5f2b; --accent: #eb9a68; --on-accent: #2c2620;
 }
 [data-theme='slate'] {
   color-scheme: dark;
   --paper: #353a45; --ink: #e2e6ee; --soft: #aab3c5; --faint: #707a90; --hair: #454c5b;
-  --tag: #40475a; --edge: #667089; --select: #4e5870; --match: #7a6338; --accent: #e59a7c; --on-accent: #2b303a; --fur: #c9774a;
+  --tag: #40475a; --edge: #667089; --select: #4e5870; --match: #7a6338; --accent: #e59a7c; --on-accent: #2b303a;
 }
 
 * { box-sizing: border-box; }
@@ -44,7 +44,7 @@ ol { list-style: none; }
 .caps kbd { font: 12.5px/1 var(--mono); border: 1px solid var(--edge); padding: 3px 6px 4px; color: var(--ink); min-width: 1.75em; text-align: center; }
 
 /* ------------------------------------------------------------ the window */
-#app { display: grid; height: 100%; grid: 'strip strip' auto 'tree middle' minmax(0, 1fr) 'bar bar' auto / auto minmax(0, 1fr); }
+#app { display: grid; height: 100%; grid: 'strip strip strip' auto 'tree middle clips' minmax(0, 1fr) 'bar bar bar' auto / auto minmax(0, 1fr) auto; }
 .strip { grid-area: strip; height: 0; -webkit-app-region: drag; }
 .is-framed .strip { height: 30px; background: var(--tag); }
 .middle { grid-area: middle; position: relative; display: flex; flex-direction: column; min-width: 0; }
@@ -110,6 +110,8 @@ body:not(.has-document) .bar { display: none; }
 .cm-editor:not(.cm-focused) .cm-fat-cursor { background: none !important; color: transparent !important; box-shadow: inset 0 0 0 1px var(--accent); }
 .cm-selectionBackground { background: var(--select) !important; }
 .cm-searchMatch { background: var(--match); }
+/* Transparent, so that it lies over any theme. */
+.fw-band-row { background: color-mix(in srgb, var(--edge) 17%, transparent); }
 .fw-dim { opacity: .28; }
 
 .r-bold { font-weight: 700; }
@@ -176,13 +178,15 @@ body:not(.has-document) .bar { display: none; }
 /* ------------------------------------------------------------ the fox */
 .fox { display: block; width: 100%; --fox-paper: var(--paper); --fox-ink: var(--ink); --fox-fur: var(--paper); }
 .fox-coat { transition: fill .35s ease; }
-.fox-asleep, .is-asleep .fox-awake { display: none; }
-.is-asleep .fox-asleep { display: inline; }
-.fox.is-painted { --fox-fur: var(--fur); }
-.companion { position: absolute; z-index: 1; right: 26px; bottom: 14px; width: clamp(92px, 9.5vw, 148px); opacity: .5; }
-.companion .fox { --fox-ink: var(--soft); }
+.fox-awake, .is-awake .fox-asleep, button:hover > .fox .fox-asleep, button:focus-visible > .fox .fox-asleep { display: none; }
+.is-awake .fox-awake, button:hover > .fox .fox-awake, button:focus-visible > .fox .fox-awake { display: inline; }
+/* A line drawing in the ink of the page, whatever the theme, with his eyes shut: content, and in
+   nobody's way. He opens them when somebody wants something. */
+.companion { position: absolute; z-index: 1; right: 26px; bottom: 14px; width: clamp(92px, 9.5vw, 148px); opacity: .34; }
+.companion .fox, .start-fox .fox, .fox-figure .fox { --fox-ink: var(--soft); }
+.start-fox, .fox-figure { opacity: .5; transition: opacity .35s ease; }
+.start-fox:hover, .start-fox:focus-visible, .fox-figure.is-awake { opacity: 1; }
 .companion:hover, .companion:focus-visible { opacity: 1; }
-.companion:hover .fox { --fox-fur: var(--fur); --fox-ink: var(--ink); }
 .is-quiet .companion { opacity: .22; }
 @container middle (max-width: 1000px) { .companion { width: 84px; } }
 @media (max-width: 860px) { .companion { display: none; } }
@@ -243,6 +247,15 @@ body:not(.has-document) .bar { display: none; }
 .tree-keys { display: flex; flex-wrap: wrap; gap: 3px 13px; padding: 9px 16px 11px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--soft); }
 .tree-keys span { display: inline-flex; gap: 5px; align-items: baseline; }
 .tree-edge { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 5; }
+
+/* ------------------------------------------------------------ what has been copied */
+.clips { grid-area: clips; width: 250px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--edge); }
+.clips-list { flex: 1; overflow: auto; outline: 0 !important; scrollbar-width: none; }
+.clip { display: grid; grid-template-columns: 1.1em 1fr; gap: 9px; width: 100%; padding: 8px 14px 9px 16px; border-bottom: 1px solid var(--hair); align-items: baseline; }
+.clip-text { font: 16px/1.35 var(--book); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.clip:hover { background: color-mix(in srgb, var(--select) 40%, transparent); }
+.clip[aria-selected='true'] { background: var(--select); }
+.clip.is-at { box-shadow: inset 3px 0 0 var(--accent); }
 
 /* ------------------------------------------------------------ what commands say */
 .out { max-height: 42%; display: flex; flex-direction: column; border-top: 1px solid var(--edge); z-index: 2; background: var(--paper); }

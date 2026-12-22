@@ -18,15 +18,12 @@ export interface FoxHost {
   closed(): void;
 }
 
-/** He sits by the text as a line drawing, with his eyes shut while you write. */
+/** He sits by the text as a line drawing with his eyes shut, and opens them when you come near. */
 export class Companion {
   readonly dom = h('button.companion', { tabIndex: -1, title: 'Fråga räven (F1)', 'aria-label': 'Fråga räven', html: fox('', 1) });
   constructor(ask: () => void) {
     this.dom.onclick = ask;
     this.dom.onmousedown = (event) => event.preventDefault();
-  }
-  set writing(on: boolean) {
-    this.dom.classList.toggle('is-asleep', on);
   }
   set visible(on: boolean) {
     this.dom.hidden = !on;
@@ -53,7 +50,7 @@ export class FoxWindow {
   private readonly list = h('div.fox-list', { tabIndex: -1 });
   private readonly answer = h('div.fox-answer', { 'aria-live': 'polite' });
   private readonly brain = h('div.fox-brain');
-  private readonly figure = h('div.fox-figure', { html: fox('is-awake is-painted', 0.9) });
+  private readonly figure = h('div.fox-figure', { html: fox('', 0.9) });
 
   constructor(private readonly host: FoxHost) {
     host.api.on('fox-state', (state) => {
@@ -89,7 +86,7 @@ export class FoxWindow {
   }
 
   private greet(): void {
-    this.figure.classList.remove('is-thinking');
+    this.figure.classList.remove('is-thinking', 'is-awake');
     this.answer.replaceChildren(
       h('p.fox-says', null, 'Fråga om en tangent eller om hur man gör något.'),
       h('p.fox-hints', null, ['Hur sparar jag som Word?', 'Vad betyder ciw?', 'Jag råkade radera allt!'].map((hint) => h('button.word', { onclick: () => { this.input.value = hint; this.ask(hint); } }, hint))));
@@ -112,7 +109,7 @@ export class FoxWindow {
     if (state && (state.state === 'awake' || state.state === 'waking')) {
       this.asked++;
       this.answer.replaceChildren(h('p.fox-says.is-soft', null, state.state === 'waking' ? 'Hm … Jag ska bara vakna.' : 'Hm …'));
-      this.figure.classList.add('is-thinking');
+      this.figure.classList.add('is-thinking', 'is-awake');
       this.host.api.foxAsk(this.host.model(), this.asked, question);
     } else this.show(answerWithoutModel(question, this.host.format()), question);
   }
@@ -124,6 +121,7 @@ export class FoxWindow {
 
   private show(reply: FoxReply, question?: string): void {
     this.figure.classList.remove('is-thinking');
+    this.figure.classList.toggle('is-awake', !!question);
     if (!reply.answered) {
       this.answer.replaceChildren(h('p.fox-says', null, pick(SORRY, question ?? '')));
       return;

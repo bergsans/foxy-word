@@ -96,7 +96,7 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
       else if (name === 'HardBreak') text += SOFT_BREAK;
       else if (name === 'QuoteMark') {
         // The > in front of the second line of a quote.
-        text = text.replace(/\s+$/, ' ');
+        text = text.replace(/[ \t]+$/, ' ');
         if (source[node.to] === ' ') pos = node.to + 1;
       } else if (name === 'HTMLTag') {
         const [, closing, tag] = /^<(\/?)([a-z0-9]+)/i.exec(slice(node)) ?? [];
@@ -250,7 +250,8 @@ export function escapeMarkdown(text: string, atStart: boolean): string {
     .replace(/`/g, '\\`')
     .replace(/(?<![\s])\*|\*(?![\s])/g, '\\*')
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '\\_')
-    .replace(/~~/g, '\\~~')
+    .replace(/~(?=\S)|(?<=\S)~/g, '\\~')
+    .replace(/\^(?=[^\s^]+\^)/g, '\\^')
     .replace(/\[(?=[^\]]*\]\()/g, '\\[')
     .replace(/<(?=[a-z/!?])/gi, '\\<')
     .replace(/&(?=#?\w+;)/g, '\\&');

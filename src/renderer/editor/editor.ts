@@ -7,7 +7,7 @@ import type { DocMeta, Format } from '../../shared/document';
 import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
 import { richClipboard } from './clipboard';
-import { focusOn, typewriterScroll } from './focus';
+import { currentLine, focusOn, typewriterScroll } from './focus';
 import { markdownMode, setConceal } from './markdown';
 import { lineNumbering } from './numbers';
 import { richText } from './richtext';
@@ -28,6 +28,7 @@ export interface Content {
 const numbers = new Compartment();
 const focus = new Compartment();
 const typewriter = new Compartment();
+const band = new Compartment();
 const spelling = new Compartment();
 
 const spellcheck = (on: boolean): Extension => EditorView.contentAttributes.of({ spellcheck: String(on), lang: 'sv', autocapitalize: 'off' });
@@ -60,6 +61,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     numbers.of(lineNumbering(settings.number, settings.relativenumber)),
     focus.of(focusOn(settings.focus)),
     typewriter.of(typewriterScroll(settings.typewriter)),
+    band.of(currentLine(settings.cursorline)),
     spelling.of(spellcheck(settings.spell)),
     EditorView.updateListener.of((update) => {
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.effects.length)) hooks.changed(update.docChanged || update.transactions.some((tr) => tr.isUserEvent('format')));
@@ -77,6 +79,7 @@ export function applySettings(view: EditorView, settings: Settings): void {
       numbers.reconfigure(lineNumbering(settings.number, settings.relativenumber)),
       focus.reconfigure(focusOn(settings.focus)),
       typewriter.reconfigure(typewriterScroll(settings.typewriter)),
+      band.reconfigure(currentLine(settings.cursorline)),
       spelling.reconfigure(spellcheck(settings.spell)),
     ],
   });

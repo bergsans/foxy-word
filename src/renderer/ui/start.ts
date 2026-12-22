@@ -54,7 +54,7 @@ export class StartPage {
           ...([['e', 'Öppna fil', 'open'], ['f', 'Mapp', 'files'], [',', 'Inställningar', 'settings'], ['?', 'Fråga räven', 'fox']] as const).map(([key, label, id]) =>
             h('button.word', { onclick: () => this.actions.act(id) }, kbd(key), label))),
       ),
-      h('button.start-fox', { title: 'Fråga räven', 'aria-label': 'Fråga räven', onclick: () => this.actions.act('fox'), html: fox('is-awake is-painted', 0.9) }),
+      h('button.start-fox', { title: 'Fråga räven', 'aria-label': 'Fråga räven', onclick: () => this.actions.act('fox'), html: fox('', 0.9) }),
     );
     this.dom.hidden = false;
     this.dom.focus();

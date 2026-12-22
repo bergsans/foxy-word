@@ -79,12 +79,12 @@ describe('writing Markdown', () => {
   it('keeps spaces outside the marks', () => {
     expect(toMarkdown({ text: 'en fet räv', lines: [{ style: 'body' }], spans: [{ from: 2, to: 7, mark: 'bold', value: '' }], meta }).text).toBe('en **fet** räv\n');
   });
-  it('nests marks that overlap', () => {
+  it('splits marks that overlap, since Markdown can only nest them', () => {
     const spans = [{ from: 0, to: 6, mark: 'bold' as const, value: '' }, { from: 3, to: 9, mark: 'italic' as const, value: '' }];
     const { text } = toMarkdown({ text: 'aa bb ccc', lines: [{ style: 'body' }], spans, meta });
     const again = read(text);
     expect(again.text).toBe('aa bb ccc');
-    expect(again.spans.map((s) => [s.mark, again.text.slice(s.from, s.to)])).toEqual([['bold', 'aa bb'], ['italic', 'bb ccc']]);
+    expect(again.spans.map((s) => [s.mark, again.text.slice(s.from, s.to)])).toEqual([['bold', 'aa bb'], ['italic', 'bb'], ['italic', 'ccc']]);
   });
   it('says what it could not take along', () => {
     const document = { text: 'mitt\nen\fsida', lines: [{ style: 'body' as const, align: 'center' as const }, { style: 'body' as const }], spans: [{ from: 0, to: 4, mark: 'font' as const, value: 'Go' }], meta };
