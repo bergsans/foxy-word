@@ -1,0 +1,52 @@
+// Starts a finished, packaged program and sees that it is alive: it writes, saves a Word file
+// and wakes the fox. `node e2e/smoke.mjs <the program> [a small GGUF model]`
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron } from 'playwright';
+
+const [program, model] = process.argv.slice(2);
+const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+await mkdir(join(home, 'config'));
+await writeFile(join(home, 'config', 'foxyrc'), `set nofullscreen\nset language=en\n${model ? `set model="${resolve(model).replace(/\\/g, '\\\\')}"\n` : ''}`);
+const app = await _electron.launch({
+  executablePath: resolve(program), args: process.platform === 'linux' ? ['--no-sandbox'] : [], timeout: 60_000,
+  env: { ...process.env, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_DEBUG: '1' },
+});
+app.process().stderr?.on('data', (data) => /fox|llama|Error/i.test(String(data)) && process.stderr.write(data));
+const page = await app.firstWindow();
+await page.waitForSelector('body.is-ready');
+console.log('starts   ', await app.evaluate(({ app: it }) => `${it.getName()} ${it.getVersion()}, packaged: ${it.isPackaged}, ${process.platform} ${process.arch}, ${it.getLocale()}`));
+assert.equal(await page.locator('.start-title').textContent(), 'What will you write?');
+
+await page.keyboard.press('d');
+await page.keyboard.press('i');
+await page.keyboard.type('# The key');
+await page.keyboard.press('Enter');
+await page.keyboard.type('Someone had stolen it.');
+await page.keyboard.press('Escape');
+const file = join(home, 'chapter.docx');
+await page.keyboard.type(`:w ${file}`);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1500);
+const said = await page.locator('.bar-message').textContent();
+assert.match(said, /chapter\.docx saved, 6 words/);
+assert.equal((await readFile(file)).toString('latin1', 0, 2), 'PK');
+console.log('saves    ', said);
+await page.screenshot({ path: 'e2e/shots/smoke.png' }).catch(() => {});
+
+if (model) {
+  await page.keyboard.press('F1');
+  await page.waitForSelector('.modal-fox');
+  await page.keyboard.type('bold');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !document.querySelector('.is-thinking'), undefined, { timeout: 170_000 });
+  const brain = await page.locator('.fox-brain').textContent();
+  assert.match(brain, /stay on your computer/, brain);
+  console.log('the fox  ', brain);
+}
+await page.evaluate(() => window.foxy.describe({ title: '', dirty: false }));
+await app.close();
+process.exit(0);

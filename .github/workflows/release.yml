@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, target: '--mac --arm64' }
-          - { os: macos-15-intel, target: '--mac --x64' }
-          - { os: windows-latest, target: '--win --x64' }
-          - { os: ubuntu-22.04, target: '--linux --x64' }
+          - { os: macos-15, target: '--mac --arm64', program: release/mac-arm64/Foxy Word.app/Contents/MacOS/Foxy Word }
+          - { os: macos-15-intel, target: '--mac --x64', program: release/mac/Foxy Word.app/Contents/MacOS/Foxy Word }
+          - { os: windows-latest, target: '--win --x64', program: release/win-unpacked/Foxy Word.exe }
+          - { os: ubuntu-22.04, target: '--linux --x64', program: release/linux-unpacked/foxy-word, screen: xvfb-run -a }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -27,6 +27,11 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run dist -- ${{ matrix.target }}
+      - name: Start it, write, save, and wake the fox with a small model
+        shell: bash
+        run: |
+          curl -sSfL -o small.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          ${{ matrix.screen }} node e2e/smoke.mjs "${{ matrix.program }}" small.gguf
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}

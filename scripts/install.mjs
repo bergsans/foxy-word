@@ -1,7 +1,7 @@
 // npm run app: builds Foxy Word for this computer and installs it here. A program that was
 // built on the same computer is trusted by macOS, so there are no warnings to click away.
 import { spawnSync } from 'node:child_process';
-import { access, cp, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,7 +26,7 @@ if (process.platform === 'win32') {
   const app = join(target, 'Foxy Word.app');
   await rm(app, { recursive: true, force: true });
   run('ditto', [join(release, folder, 'Foxy Word.app'), app]);
-  console.log(`\nFoxy Word is in ${target}. Start it from the Dock, from Spotlight or with:\n\n  open -a "Foxy Word" kapitel.md\n`);
+  console.log(`\nFoxy Word is in ${target}. Start it from the Dock, from Spotlight or with:\n\n  open -a "Foxy Word" chapter.md\n`);
 } else {
   run(process.execPath, ['scripts/pack.mjs', '--linux', 'dir']);
   const share = join(homedir(), '.local', 'share');
@@ -55,5 +55,8 @@ Categories=Office;WordProcessor;
 MimeType=text/markdown;application/vnd.openxmlformats-officedocument.wordprocessingml.document;
 StartupWMClass=Foxy Word
 `);
-  console.log(`\nFoxy Word is installed. Start it from the menu or with:\n\n  ${join(bin, 'foxy-word')} kapitel.md\n`);
+  console.log(`\nFoxy Word is installed. Start it from the menu or with:\n\n  ${join(bin, 'foxy-word')} chapter.md\n`);
+  // Ubuntu 24.04 and later stop the way that Chromium shuts in its pages, unless a helper belongs to root.
+  const strict = await readFile('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').then((said) => said.trim() === '1', () => false);
+  if (strict) console.log(`Your Linux also needs this, once for each installation:\n\n  sudo chown root:root ${join(app, 'chrome-sandbox')} && sudo chmod 4755 ${join(app, 'chrome-sandbox')}\n`);
 }
