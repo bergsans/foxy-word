@@ -52,11 +52,16 @@ const RUNNERS: Record<string, string[]> = {
   '.ps1': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'], '.bat': [], '.cmd': [],
 };
 
+interface Command {
+  file: string;
+  args: string[];
+  env?: Record<string, string>;
+}
 /** In Windows, everything goes through a console that is told to speak UTF-8. Otherwise ö comes back as something else. */
-const inConsole = (words: string[]): { file: string; args: string[] } => ({ file: 'cmd.exe', args: ['/d', '/s', '/c', `"chcp 65001>nul & ${words.join(' ')}"`] });
+const inConsole = (words: string[], env?: Command['env']): Command => ({ file: 'cmd.exe', args: ['/d', ...(env ? ['/v:on'] : []), '/s', '/c', `"chcp 65001>nul & ${words.join(' ')}"`], env });
 const quoted = (word: string): string => (/^[\w.\\/:-]+$/.test(word) ? word : `"${word}"`);
 
-async function commandOf(request: ShellRequest): Promise<{ file: string; args: string[] }> {
+async function commandOf(request: ShellRequest): Promise<Command> {
   if (request.script) {
     const script = join(scriptFolder(), basename(request.script));
     const args = request.args ?? [];
@@ -69,7 +74,9 @@ async function commandOf(request: ShellRequest): Promise<{ file: string; args: s
   const shell = request.shell || usualShell();
   const powerShell = /(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(shell);
   if (!windows) return { file: shell, args: [...(powerShell ? ['-NoProfile', '-Command'] : ['-c']), request.command] };
-  if (/(^|[\\/])cmd(\.exe)?$/i.test(shell)) return inConsole([request.command]);
+  // The language is only heard by a cmd that starts after it was chosen, and the exclamation
+  // marks let the command through the first one without being read.
+  if (/(^|[\\/])cmd(\.exe)?$/i.test(shell)) return inConsole(['cmd', '/d', '/s', '/c', '"!FOXY_COMMAND!"'], { FOXY_COMMAND: request.command });
   // Encoded, a command can have any quotation marks it likes.
   if (powerShell) return inConsole([quoted(shell), '-NoProfile', '-EncodedCommand', Buffer.from(request.command, 'utf16le').toString('base64')]);
   return { file: shell, args: ['-c', request.command] };
@@ -77,8 +84,8 @@ async function commandOf(request: ShellRequest): Promise<{ file: string; args: s
 
 export async function run(key: string, request: ShellRequest): Promise<ShellResult> {
   try {
-    const { file, args } = await commandOf(request);
-    const env = { ...process.env, ...request.env, PATH: await searchPath() };
+    const { file, args, env: more } = await commandOf(request);
+    const env = { ...process.env, ...request.env, ...more, PATH: await searchPath() };
     const cwd = request.file ? dirname(request.file) : app.getPath('home');
     return await new Promise((resolve) => {
       const child = spawn(file, args, { cwd, env, detached: !windows, windowsHide: true, windowsVerbatimArguments: /cmd(\.exe)?$/i.test(file) && args[0] === '/d' });
