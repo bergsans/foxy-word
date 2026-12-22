@@ -36,11 +36,11 @@ export interface Recent {
   opened: number;
   /** The last words of the text, to remember it by. */
   ending?: string;
-  /** How long each paragraph is, in words: what the text looks like from far away. */
-  shape?: number[];
   words?: number;
 }
 export interface StartInfo {
+  /** The language of the computer, such as `sv-SE`. */
+  system: string;
   rc: string;
   rcPath: string;
   version: string;
@@ -107,7 +107,7 @@ export interface FoxyApi {
   openWindow(path?: string): void;
   recent(): Promise<Recent[]>;
   /** What the first page shows about a file. */
-  note(path: string, about: Pick<Recent, 'ending' | 'shape' | 'words'>): void;
+  note(path: string, about: Pick<Recent, 'ending' | 'words'>): void;
 
   openFolderDialog(): Promise<string | undefined>;
   /** Folders and the files Foxy Word can open, folders first. */

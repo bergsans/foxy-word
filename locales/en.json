@@ -1,0 +1,1221 @@
+{
+  "start": {
+    "title": "What will you write?",
+    "md": "Plain text with simple marks. Opens anywhere.",
+    "docx": "A Word document. You see its shape as you write.",
+    "sample": {
+      "title": "The fox and the key",
+      "line": "Someone had *stolen* Esc.",
+      "again": "**Again.**"
+    },
+    "recent": "The ink is barely dry",
+    "drafts": "The fox held on to",
+    "discard": "discard",
+    "discardDraft": "Discard the draft “{{name}}”",
+    "open": "Open file",
+    "folder": "Folder",
+    "settings": "Settings",
+    "fox": "Ask the fox"
+  },
+  "menu": {
+    "title": "Menu",
+    "more": "More",
+    "fewer": "Fewer",
+    "items": {
+      "new": "New",
+      "files": "Files",
+      "save": "Save",
+      "clips": "Clipboard",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "highlight": "Highlight",
+      "code": "Code",
+      "clear": "Clear",
+      "h1": "Heading",
+      "h2": "Subheading",
+      "h3": "Minor heading",
+      "body": "Body text",
+      "quote": "Quote",
+      "bullet": "List",
+      "number": "Numbered",
+      "indent-style": "Indent",
+      "align-left": "Left",
+      "align-center": "Centre",
+      "align-right": "Right",
+      "align-justify": "Justify",
+      "font": "Typeface",
+      "theme": "Theme",
+      "focus": "Focus",
+      "fullscreen": "Full screen",
+      "scripts": "Scripts",
+      "settings": "Settings",
+      "fox": "The fox"
+    },
+    "targets": {
+      "word": "the word",
+      "sentence": "the sentence",
+      "paragraph": "the paragraph",
+      "rest": "the rest of the line",
+      "three": "three words",
+      "line": "the whole line"
+    },
+    "cornerFiles": "Show files (space e)",
+    "cornerMenu": "Menu (space)"
+  },
+  "status": {
+    "fox": "Ask the fox (F1)",
+    "file": "Show in the file panel",
+    "rhythm": "Words you have written, minute by minute",
+    "words_one": "{{count}} word",
+    "words_other": "{{count}} words",
+    "selected_one": "{{selected}} of {{count}} word",
+    "selected_other": "{{selected}} of {{count}} words"
+  },
+  "files": {
+    "title": "Files",
+    "up": "Up",
+    "above": "The folder above",
+    "change": "Change folder",
+    "changeHint": "{{folder}}\nClick to change folder",
+    "filter": "Filter",
+    "keys": {
+      "new": "new file",
+      "folder": "new folder",
+      "rename": "rename",
+      "trash": "bin",
+      "filter": "filter",
+      "text": "to the text"
+    },
+    "unsaved": "Not saved",
+    "none": "Nothing fits.",
+    "empty": "There are no documents here yet. Press a to start one.",
+    "unreadable": "The folder cannot be read: {{folder}}",
+    "trash": {
+      "question": "Put “{{name}}” in the bin?",
+      "detail": "You can get it back from there.",
+      "yes": "Put in the bin",
+      "no": "Keep"
+    }
+  },
+  "clips": {
+    "title": "Clipboard",
+    "choose": "chooses",
+    "paste": "pastes into the text",
+    "empty": "What you copy and cut ends up here."
+  },
+  "output": {
+    "title": "Output",
+    "stop": "Stop",
+    "insert": "Insert",
+    "copy": "Copy",
+    "running": "Running …",
+    "code": "(exit code {{code}})",
+    "empty": "Done. The command printed nothing."
+  },
+  "fox": {
+    "title": "The fox",
+    "placeholder": "How do I …",
+    "ask": "Ask",
+    "greeting": "Ask about a key, or how to do something.",
+    "hints": [
+      "How do I save as Word?",
+      "What does ciw mean?",
+      "I deleted everything!"
+    ],
+    "thinking": "Hm …",
+    "wakingUp": "Hm … Let me just wake up.",
+    "glad": [
+      "Here is how.",
+      "This one I know.",
+      "It took me a while to learn, too.",
+      "I have to look it up myself sometimes.",
+      "There you are."
+    ],
+    "sorry": [
+      "I know nothing about that. I only know this program, but I know it fairly well.",
+      "You are asking the wrong fox. I do keys and settings, nothing else.",
+      "I am only a fox in a hat that is too small. Better ask me how to do something here."
+    ],
+    "none": "Nothing in the list fits.",
+    "near": "Or perhaps:",
+    "model": {
+      "absent": "I search the words in the list. With a language model I understand whole questions. It is open, runs only on your computer, and cannot talk about anything but the program.",
+      "fetch": "Fetch it",
+      "fetchSize": "Fetch it ({{size}})",
+      "fetching": "Fetching the language model: {{done}} of {{total}}. You can write in the meantime.",
+      "cancel": "Cancel",
+      "waking": "The fox is waking up …",
+      "awake": "Your questions stay on your computer.",
+      "broken": "{{reason}} Until then I search the words in the list.",
+      "again": "Try again",
+      "unknown": "I do not know the model “{{model}}”.",
+      "missing": "The model is not there: {{path}}.",
+      "cannotStart": "The language model could not be started on this computer.",
+      "notFetched": "The model could not be fetched. {{reason}}",
+      "noRoom": "There is no room for it on the disk.",
+      "server": "The server answered {{status}}.",
+      "incomplete": "The file did not arrive whole.",
+      "offline": "Are you connected to the network?"
+    }
+  },
+  "say": {
+    "write": "Press i or click here, and write.",
+    "untitled": "Untitled",
+    "saved_one": "{{name}} saved, {{count}} word.",
+    "saved_other": "{{name}} saved, {{count}} words.",
+    "notSaved": "Could not save: {{reason}}",
+    "lost": "MD cannot carry {{what}}.",
+    "lostLooks": "typefaces, sizes and colours",
+    "lostObjects": "some objects from Word",
+    "lostPictures": "pictures",
+    "lostAlignment": "alignment",
+    "lostPageBreaks": "page breaks",
+    "pictures": "{{name}}-pictures",
+    "picture": "picture-{{number}}",
+    "exists": "{{name}} already exists. Add ! to write over it.",
+    "readOnly": "The file is read-only. Save it under another name if you change anything.",
+    "unreadable": "{{name}} cannot be read: {{reason}}",
+    "recovered": "The draft is back. Save it with :w.",
+    "unsavedQuit": "You have not saved. :wq saves and quits, :q! quits anyway.",
+    "unsavedOpen": "You have not saved. Add ! to open anyway.",
+    "theme": "Theme: {{name}}",
+    "focus": "Focus: {{name}}",
+    "plainText": "This is a plain text file. It has no formatting.",
+    "onlyDoc": "Only DOC has that. Save as .docx with :w name.docx if you need it.",
+    "indent": "New paragraphs are indented, as in a book.",
+    "blankLine": "A blank line between the paragraphs, as in a letter.",
+    "count_one": "{{words}} words, {{characters}} characters, {{paragraphs}} paragraphs. Takes {{count}} minute to read.",
+    "count_other": "{{words}} words, {{characters}} characters, {{paragraphs}} paragraphs. Takes {{count}} minutes to read.",
+    "points": "{{size}} points",
+    "pdf": "{{name}} is ready.",
+    "noPdf": "There was no PDF: {{reason}}"
+  },
+  "shell": {
+    "missing": "Type a command after !",
+    "failed": "The command failed, so the text is untouched.",
+    "late": "The text changed while the command was running, so the answer was not put in.",
+    "same": "The command changed nothing.",
+    "lines_one": "{{count}} line from {{command}}",
+    "lines_other": "{{count}} lines from {{command}}",
+    "notFound": "Cannot find {{program}} on this computer.",
+    "tooMuch": "The command printed too much and was stopped.",
+    "stopped": "The command was stopped."
+  },
+  "scripts": {
+    "all": "Run a script on the whole text",
+    "selection": "Run a script on the selection",
+    "search": "Search scripts",
+    "none": "There are no scripts here yet.",
+    "foot": "Scripts are given the text, and what they print takes its place.",
+    "folder": "Open the folder",
+    "unknown": "There is no script called {{name}}.",
+    "examples": {
+      "sort": {
+        "file": "sort",
+        "title": "Sort the lines",
+        "about": "In alphabetical order. Empty lines go away."
+      },
+      "outline": {
+        "file": "outline",
+        "title": "Show the outline",
+        "about": "Keeps only the headings of an MD file. Undo with u."
+      },
+      "pdf": {
+        "file": "pandoc-pdf",
+        "title": "Make a PDF next to the file with pandoc",
+        "about": "Good for :set aftersave=pandoc-pdf.sh. Needs pandoc to be installed.",
+        "first": "Save the file first."
+      }
+    }
+  },
+  "fonts": {
+    "title": "Typeface",
+    "document": "Typeface of the document",
+    "selection": "Typeface of the selection",
+    "search": "Search typefaces",
+    "points": "Points",
+    "about": {
+      "ET Book": "Edward Tufte’s book face, after Bembo from 1495",
+      "Literata": "A book face, made for long texts on a screen",
+      "EB Garamond": "After Claude Garamont’s types from the 16th century",
+      "IM Fell English": "English printing from the 17th century, bumps and all",
+      "Go": "By the designers of Plan 9’s Lucida",
+      "Go Mono": "The same family, with fixed width and slabs",
+      "iA Writer Quattro": "A typewriter with modern proportions",
+      "Courier Prime": "Typewriters and screenplays",
+      "Atkinson Hyperlegible": "Extra clear letters"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "on": "On",
+    "off": "Off",
+    "less": "Less",
+    "more": "More",
+    "foot": "All of it is in the file foxyrc, in the same language as a vimrc.",
+    "openFile": "Open it",
+    "groups": {
+      "look": "Appearance",
+      "writing": "Writing",
+      "keys": "Keys",
+      "fox": "The fox",
+      "scripts": "Scripts"
+    }
+  },
+  "dialog": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "none": "Nothing fits.",
+    "open": "Open",
+    "save": "Save",
+    "dontSave": "Do not save",
+    "saveAnyway": "Save anyway",
+    "wantToSave": "Do you want to save “{{name}}”?",
+    "otherwiseLost": "Otherwise your changes are lost.",
+    "changedByOthers": "{{name}} has been changed by someone else",
+    "theirsLost": "If you save now, those changes are lost.",
+    "chooseFolder": "Choose folder",
+    "choose": "Choose",
+    "documents": "Documents",
+    "allFiles": "All files",
+    "word": "Word document",
+    "noSuggestions": "No suggestions",
+    "addWord": "Add “{{word}}” to the dictionary"
+  },
+  "bar": {
+    "about": "About Foxy Word",
+    "settings": "Settings …",
+    "services": "Services",
+    "hide": "Hide Foxy Word",
+    "hideOthers": "Hide Others",
+    "showAll": "Show All",
+    "quit": "Quit Foxy Word",
+    "file": "File",
+    "new": "New Document",
+    "newWindow": "New Window",
+    "open": "Open …",
+    "recent": "Open Recent",
+    "clearRecent": "Clear Menu",
+    "showFiles": "Show Files",
+    "save": "Save",
+    "saveAs": "Save As …",
+    "pdf": "Export as PDF …",
+    "close": "Close",
+    "edit": "Edit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "find": "Find",
+    "count": "Count Words",
+    "format": "Format",
+    "bulletList": "Bulleted List",
+    "numberedList": "Numbered List",
+    "font": "Typeface …",
+    "indentStyle": "Indent or Blank Line",
+    "pageBreak": "Page Break",
+    "script": "Run Script …",
+    "view": "View",
+    "larger": "Larger Text",
+    "smaller": "Smaller Text",
+    "usualSize": "Usual Size",
+    "nextTheme": "Next Theme",
+    "window": "Window",
+    "minimize": "Minimize",
+    "zoom": "Zoom",
+    "front": "Bring All to Front",
+    "help": "Help",
+    "website": "Foxy Word on GitHub",
+    "licence": "Free software. Do what you want with it, at your own risk."
+  },
+  "error": {
+    "missing": "The file does not exist: {{path}}",
+    "folder": "That is a folder: {{path}}",
+    "tooBig": "{{name}} is too big for Foxy Word",
+    "oldWord": "That is an old Word format. Open the file in Word or LibreOffice and save it as .docx.",
+    "locked": "The file is either in the old format .doc or protected by a password. Save it as .docx in Word first.",
+    "wordTooBig": "The file is too big to open.",
+    "notWord": "The file cannot be read as a Word document ({{reason}}).",
+    "noDocument": "The document itself is missing from the file. Is it really a Word file?",
+    "exists": "The file already exists",
+    "nameExists": "{{name}} already exists.",
+    "badName": "The name cannot contain / or \\",
+    "reasons": {
+      "EACCES": "you are not allowed to write there",
+      "EPERM": "you are not allowed to write there",
+      "ENOSPC": "the disk is full",
+      "EROFS": "the disk cannot be written to",
+      "ENAMETOOLONG": "the name is too long",
+      "EISDIR": "it is a folder",
+      "EEXIST": "there is already something with that name",
+      "ENOENT": "it is not there any more",
+      "EBUSY": "another program is using the file"
+    }
+  },
+  "word": {
+    "contents": "Table of contents",
+    "columnBreak": "Column break",
+    "tableName": "Table",
+    "picture": "Picture",
+    "object": "Object",
+    "table": "The table is saved as it is. It cannot be edited here.",
+    "kept": "Saved as it is. Cannot be edited here."
+  },
+  "set": {
+    "unclear": "I do not understand “{{what}}”",
+    "notOff": "{{name}} cannot be turned off with “no”",
+    "onOrOff": "{{name}} is on or off: type {{name}} or no{{name}}",
+    "number": "{{name}} should be a number",
+    "between": "{{name}} can be between {{min}} and {{max}}",
+    "oneOf": "{{name}} can be {{choices}}",
+    "unknown": "There is no setting called “{{name}}”"
+  },
+  "vim": {
+    "copied": "{{count}} lines copied",
+    "noCommand": "There is no command :{{name}}",
+    "noMatch": "Nothing matches",
+    "notMapped": "The key is not mapped: {{keys}}",
+    "cannotMap": "Cannot map: {{keys}}",
+    "badPattern": "The pattern cannot be read: {{pattern}}",
+    "noSearch": "No earlier search",
+    "noMark": "There is no such mark",
+    "version": "Foxy Word with codemirror-vim",
+    "wrapsItself": "Lines wrap by themselves in DOC. Give a command with :set formatprg= if gq should do something else."
+  },
+  "rc": {
+    "problem": "foxyrc line {{line}}: {{problem}}",
+    "unclear": "foxyrc: I do not understand {{what}}",
+    "map": "{{command}} needs a key and what it should do",
+    "unmap": "{{command}} needs a key",
+    "unknown": "I do not recognise “{{command}}”",
+    "starter": {
+      "title": "Settings for Foxy Word. The same language as a vimrc: everything after \" is a comment.",
+      "how": "Change it here and save, or use the settings window (space and then a comma). You can ask the fox.",
+      "theme": "acme, ember, slate or auto",
+      "linewidth": "characters per line",
+      "focus": "dim everything but the paragraph you are in",
+      "typewriter": "keep the line in the middle of the screen",
+      "window": "start in a window",
+      "keys": "Your own keys:",
+      "script": "my-script.sh"
+    }
+  },
+  "keys": {
+    "Space": "space",
+    "CR": "Return",
+    "Tab": "Tab",
+    "BS": "Backspace",
+    "Shift": "Shift"
+  },
+  "time": {
+    "clock": "{{hours}}:{{minutes}}",
+    "today": "today {{time}}",
+    "yesterday": "yesterday {{time}}"
+  },
+  "compose": {
+    "verbs": {
+      "delete": "Deletes {{what}}.",
+      "change": "Deletes {{what}} and lets you write something new.",
+      "copy": "Copies {{what}}.",
+      "select": "Selects {{what}}.",
+      "bold": "Puts {{what}} in bold.",
+      "italic": "Puts {{what}} in italics.",
+      "underline": "Underlines {{what}}.",
+      "capitals": "Puts {{what}} in capitals.",
+      "small": "Puts {{what}} in small letters."
+    },
+    "targets": {
+      "word_one": "the word",
+      "word_other": "the next {{count}} words",
+      "sentence_one": "the sentence",
+      "sentence_other": "{{count}} sentences",
+      "paragraph_one": "the paragraph",
+      "paragraph_other": "{{count}} paragraphs",
+      "rest": "the rest of the line",
+      "brackets": "what is inside the brackets",
+      "quotes": "what is inside the quotation marks"
+    }
+  },
+  "options": {
+    "language": {
+      "label": "Language",
+      "help": "The language of the program. Follow the computer means Swedish if the computer is in Swedish, and otherwise English.",
+      "choices": {
+        "auto": "Follow the computer",
+        "sv": "Svenska",
+        "en": "English"
+      }
+    },
+    "theme": {
+      "label": "Theme",
+      "help": "Acme is pale yellow as in Plan 9, ember is warm and dark, slate is blue-grey. Follow the computer switches between acme and ember.",
+      "choices": {
+        "auto": "Follow the computer",
+        "acme": "Acme",
+        "ember": "Ember",
+        "slate": "Slate"
+      }
+    },
+    "docfont": {
+      "label": "Typeface for new DOCs",
+      "help": "The typeface that new Word documents begin with."
+    },
+    "mdfont": {
+      "label": "Typeface for MD",
+      "help": "The typeface that Markdown files are shown in. It is not saved in the file."
+    },
+    "fontsize": {
+      "label": "Text size on the screen",
+      "help": "How large the body text is shown, in pixels. Does not change the document."
+    },
+    "lineheight": {
+      "label": "Line spacing",
+      "help": "The distance between the lines on the screen."
+    },
+    "linewidth": {
+      "label": "Line length",
+      "help": "Roughly how many characters fit on a line before it wraps on the screen."
+    },
+    "number": {
+      "label": "Line numbers",
+      "help": "Shows the number of the line in the margin."
+    },
+    "relativenumber": {
+      "label": "Relative line numbers",
+      "help": "Counts the lines from the cursor, so that you can see at once that 5j goes five lines down."
+    },
+    "cursorline": {
+      "label": "Band on the line",
+      "help": "A see-through band shows the line you are on."
+    },
+    "clock": {
+      "label": "Clock",
+      "help": "Shows the time in the status line. Good in full screen."
+    },
+    "fullscreen": {
+      "label": "Full screen",
+      "help": "The program starts in full screen. F11 switches for the moment."
+    },
+    "quiet": {
+      "label": "Hide everything while I write",
+      "help": "In insert mode only the text shows. Line numbers and status line come back in normal mode."
+    },
+    "focus": {
+      "label": "Focus",
+      "help": "Dims everything but the paragraph or the sentence you are in.",
+      "choices": {
+        "off": "Off",
+        "paragraph": "Paragraph",
+        "sentence": "Sentence"
+      }
+    },
+    "typewriter": {
+      "label": "Keep the line in the middle",
+      "help": "The line you write on stays in the middle of the screen, as on a typewriter."
+    },
+    "paragraphs": {
+      "label": "Paragraphs in new DOCs",
+      "help": "New paragraphs are indented as in a book, or set apart by a blank line as in a letter.",
+      "choices": {
+        "indent": "Indent",
+        "space": "Blank line"
+      }
+    },
+    "typography": {
+      "label": "Proper punctuation",
+      "help": "Straight quotation marks, -- and ... become typographic as you write. Backspace right after takes it back."
+    },
+    "quotes": {
+      "label": "Quotation marks",
+      "help": "Swedish quotation marks look the same on both sides. English ones do not.",
+      "choices": {
+        "auto": "Follow the language",
+        "sv": "”Swedish”",
+        "en": "“English”"
+      }
+    },
+    "conceal": {
+      "label": "Hide Markdown marks",
+      "help": "Asterisks and number signs show only on the line where the cursor is."
+    },
+    "spell": {
+      "label": "Spelling",
+      "help": "Underlines misspelt words. Right-click a word for suggestions. On Windows and Linux the dictionary is fetched from the network the first time."
+    },
+    "autosave": {
+      "label": "Save automatically",
+      "help": "Saves the file a second or so after you stop writing. Text that is not saved is always kept as a draft."
+    },
+    "displaylines": {
+      "label": "j and k follow the lines on the screen",
+      "help": "Without a number, j and k go one visible line at a time. With a number, as in 5j, whole paragraphs are counted."
+    },
+    "swedishkeys": {
+      "label": "Swedish keys",
+      "help": "In normal mode ö and ä go to the previous and next paragraph, and Ö and Ä to the previous and next sentence. Saves you the Alt key on a Swedish keyboard."
+    },
+    "clickinsert": {
+      "label": "A click starts insert mode",
+      "help": "Click in the text and write. Drag across text and you end up in visual mode instead."
+    },
+    "capslock": {
+      "label": "Caps Lock",
+      "help": "As Esc it takes you back to normal mode, and the letters stay small. Only in Foxy Word.",
+      "choices": {
+        "escape": "Esc",
+        "normal": "Caps Lock"
+      }
+    },
+    "clipboard": {
+      "label": "Same clipboard as the computer",
+      "help": "What you copy and cut can be pasted in other programs, and what is on the computer’s clipboard is what p pastes.",
+      "choices": {
+        "unnamed": "On",
+        "off": "Off"
+      }
+    },
+    "ignorecase": {
+      "label": "Search without telling capitals from small letters",
+      "help": "For searches with / and ?."
+    },
+    "smartcase": {
+      "label": "… unless I type a capital",
+      "help": "A capital letter in the search makes capitals and small letters count as different."
+    },
+    "fox": {
+      "label": "Show the fox",
+      "help": "The fox sits at the bottom right and dozes while you write. You can ask him with F1 even when he is hidden."
+    },
+    "model": {
+      "label": "Language model",
+      "help": "gemma-4-e2b, gemma-4-e4b, the path of a GGUF file, ollama:name, or the address of a server of your own."
+    },
+    "formatprg": {
+      "label": "Command for gq",
+      "help": "The text goes through this command when you format with gq. Empty means that gq rewraps the lines."
+    },
+    "aftersave": {
+      "label": "Run after I have saved",
+      "help": "A script from the script folder, or a command. It is given the path of the file as its first argument.",
+      "placeholder": "my-script.sh"
+    },
+    "shell": {
+      "label": "Shell",
+      "help": "The program that runs commands and scripts, for example /bin/zsh.",
+      "placeholder": "the usual shell of the computer"
+    }
+  },
+  "help": {
+    "groups": {
+      "start": "Getting started",
+      "modes": "Modes",
+      "move": "Moving the cursor",
+      "change": "Changing text",
+      "select": "Selecting",
+      "format": "Formatting",
+      "paragraphs": "Paragraphs",
+      "search": "Search and replace",
+      "files": "Files",
+      "look": "Appearance",
+      "scripts": "Scripts",
+      "fox": "The fox"
+    },
+    "examples": {
+      "fox": "fox",
+      "old": "old",
+      "new": "new",
+      "chapter": "chapter",
+      "name": "name",
+      "topic": "bold",
+      "text": "text",
+      "address": "address",
+      "script": "to-pdf"
+    },
+    "entries": {
+      "start": {
+        "title": "How it works, in short",
+        "more": "Press i to write and Esc when you are done. In normal mode the keys are commands: they move the cursor, delete and format. :w saves.",
+        "words": "begin beginner how does vim work learn basics cannot type nothing happens"
+      },
+      "menu": {
+        "title": "Open the menu",
+        "more": "The space bar opens the menu at the top, in normal mode. The letter in front of each word is its shortcut. With the mouse, click the three lines at the top left.",
+        "words": "hamburger menu buttons toolbar where are the buttons shortcuts commands mouse"
+      },
+      "grammar": {
+        "title": "Vim’s grammar: a verb, then a target",
+        "more": "First what you want to do (d delete, c change, y copy), then to what (iw word, is sentence, ap paragraph). Learn a new verb and it works with every target you already know.",
+        "words": "combine operator motion text object how does it fit together logic language"
+      },
+      "count": {
+        "title": "Do something several times",
+        "more": "Type a number before the command. The relative line numbers in the margin show which number you need.",
+        "words": "times repeat number many lines digit"
+      },
+      "repeat": {
+        "title": "Do the last thing again",
+        "more": "The full stop repeats your latest change in a new place, formatting included.",
+        "words": "repeat same again period dot once more"
+      },
+      "undo": {
+        "title": "Undo",
+        "more": "Works for formatting too.",
+        "words": "undo back mistake wrong restore revert"
+      },
+      "redo": {
+        "title": "Redo what you have undone",
+        "words": "redo forward undo the undo"
+      },
+      "commandline": {
+        "title": "Type a command",
+        "more": "A colon opens the command line at the bottom. Return runs the command, Esc closes it, and the up arrow brings back the last one.",
+        "words": "colon command line ex command"
+      },
+      "cancel": {
+        "title": "Get out of half a command",
+        "more": "Esc always takes you back to normal mode. Better to press it once too often than once too seldom.",
+        "words": "stuck cancel help strange mode cannot get out close"
+      },
+      "swedish": {
+        "title": "Swedish keys",
+        "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time. Turn it off with :set noswedishkeys.",
+        "words": "swedish keyboard å ä ö brackets braces mac layout"
+      },
+      "language": {
+        "title": "Change language",
+        "more": "The program speaks Swedish and English. With auto it follows the computer.",
+        "words": "language swedish english translation svenska engelska"
+      },
+      "insert": {
+        "title": "Start writing at the cursor",
+        "more": "i writes before the character you are on, a after it. You can also click in the text: that puts you in insert mode right there.",
+        "words": "insert mode write text type enter"
+      },
+      "insert-ends": {
+        "title": "Write at the start or end of the line",
+        "more": "I jumps to the start of the line and A to the end, and both start writing.",
+        "words": "beginning end of line append add last first"
+      },
+      "open-line": {
+        "title": "Start a new paragraph",
+        "more": "o opens a new line below, O a new one above.",
+        "words": "new line below above new paragraph line break"
+      },
+      "escape": {
+        "title": "Stop writing and go to normal mode",
+        "more": "Caps Lock works as Esc as long as you are in Foxy Word, since the fox has taken the other one.",
+        "words": "normal mode leave insert mode escape done caps lock capslock"
+      },
+      "capslock": {
+        "title": "Get the usual Caps Lock back",
+        "more": "Otherwise the key works as Esc here, and only here. To put a word in capitals, use gUiw.",
+        "words": "caps lock capslock capitals upper case key"
+      },
+      "replace-mode": {
+        "title": "Write over text",
+        "more": "Each character you type replaces an old one, until you press Esc.",
+        "words": "replace mode insert key overwrite overtype"
+      },
+      "one-command": {
+        "title": "A single command while writing",
+        "more": "Ctrl+O in insert mode lets you do one command, and then you are back in insert mode.",
+        "words": "temporary command from insert mode"
+      },
+      "move": {
+        "title": "One step in each direction",
+        "more": "h left, j down, k up, l right. The arrow keys work too. With a number, as in 5j, whole paragraphs are counted.",
+        "words": "arrows up down left right navigate move"
+      },
+      "words": {
+        "title": "Word by word",
+        "more": "w to the next word, b to the one before, e to the end of the word.",
+        "words": "jump word next previous"
+      },
+      "line-ends": {
+        "title": "To the start or end of the paragraph",
+        "more": "g0 and g$ do the same for the line you see on the screen.",
+        "words": "beginning end of line home end"
+      },
+      "sentences": {
+        "title": "Sentence by sentence",
+        "more": "On a Swedish keyboard: Ö and Ä, that is, with Shift.",
+        "words": "next sentence previous sentence jump"
+      },
+      "paragraphs": {
+        "title": "Paragraph by paragraph",
+        "more": "On a Swedish keyboard: ö and ä.",
+        "words": "next paragraph previous paragraph jump braces"
+      },
+      "document-ends": {
+        "title": "To the start or end of the document",
+        "words": "top bottom first line last line beginning end"
+      },
+      "go-to-line": {
+        "title": "To a certain line number",
+        "words": "go to line number jump"
+      },
+      "find-character": {
+        "title": "To a certain character on the line",
+        "more": "fk jumps to the next k, tk stops just before it, and ; repeats.",
+        "words": "jump to letter character find on line"
+      },
+      "scroll": {
+        "title": "Scroll half a page or a whole one",
+        "more": "Ctrl+D and Ctrl+U go half a page down and up, Ctrl+F and Ctrl+B a whole one.",
+        "words": "scroll page up page down"
+      },
+      "center": {
+        "title": "Put the line in the middle of the screen",
+        "more": "zt puts it at the top and zb at the bottom.",
+        "words": "centre center view screen middle"
+      },
+      "jump-back": {
+        "title": "Back to where you were",
+        "more": "Ctrl+O goes back through your jumps and Ctrl+I forward.",
+        "words": "go back jump list previous place"
+      },
+      "marks": {
+        "title": "Leave a mark and find your way back",
+        "more": "ma puts the mark a where you are. An apostrophe and a take you back.",
+        "words": "bookmark mark remember place"
+      },
+      "delete-char": {
+        "title": "Delete a character",
+        "words": "remove letter erase delete"
+      },
+      "delete-word": {
+        "title": "Delete the word",
+        "more": "daw takes the whole word you are in, dw takes from the cursor to the next word.",
+        "words": "remove word erase cut"
+      },
+      "delete-sentence": {
+        "title": "Delete the sentence",
+        "words": "remove sentence strike"
+      },
+      "delete-paragraph": {
+        "title": "Delete the paragraph",
+        "more": "In DOC every paragraph is a line, so dd is enough.",
+        "words": "remove paragraph line delete the whole line"
+      },
+      "delete-to-end": {
+        "title": "Delete the rest of the line",
+        "words": "remove to the end rest"
+      },
+      "delete-all": {
+        "title": "Delete everything",
+        "more": "u brings it back if you did not mean it.",
+        "words": "empty the document remove everything clear all"
+      },
+      "change-word": {
+        "title": "Replace the word",
+        "more": "The word goes away and you can type a new one at once. The new one gets the same formatting.",
+        "words": "change replace word rewrite"
+      },
+      "change-sentence": {
+        "title": "Rewrite the sentence",
+        "words": "replace change sentence"
+      },
+      "change-paragraph": {
+        "title": "Rewrite the paragraph",
+        "words": "replace change paragraph line"
+      },
+      "change-quotes": {
+        "title": "Replace what is inside brackets or quotation marks",
+        "more": "Works with straight quotation marks and with every kind of bracket.",
+        "words": "inside inner quotes parentheses change"
+      },
+      "replace-char": {
+        "title": "Change one character",
+        "more": "r and then the new character.",
+        "words": "replace a letter fix typo"
+      },
+      "copy": {
+        "title": "Copy",
+        "more": "y copies what you point out: yiw the word, yis the sentence, yap the paragraph, yy the line. It goes to the computer’s usual clipboard, formatting included.",
+        "words": "copy yank clipboard"
+      },
+      "paste": {
+        "title": "Paste",
+        "more": "p pastes after the cursor and P before it. What is on the computer’s clipboard is always what gets pasted.",
+        "words": "paste put insert clipboard"
+      },
+      "cut": {
+        "title": "Cut",
+        "more": "Everything you delete with d goes to the clipboard. Paste it with p.",
+        "words": "cut move clip"
+      },
+      "move-paragraph": {
+        "title": "Move a paragraph",
+        "more": "Cut the paragraph with dd, go to where you want it and press p.",
+        "words": "move paragraph line up down swap order"
+      },
+      "swap": {
+        "title": "Swap two characters or lines",
+        "more": "xp swaps two letters, ddp moves the line one step down.",
+        "words": "transpose letters swap change places"
+      },
+      "clips": {
+        "title": "See what you have copied",
+        "more": "Shows a box with what you have copied and cut lately. Click something, or press its number, and that is what p pastes.",
+        "words": "clipboard history copies buffer box list earlier copied"
+      },
+      "registers": {
+        "title": "Keep several things on the clipboard",
+        "more": "A quotation mark and a letter choose a register. \"ayy copies the line to a, and \"ap pastes it.",
+        "words": "register several clipboards boxes"
+      },
+      "join": {
+        "title": "Join with the line below",
+        "words": "merge lines paragraphs remove line break"
+      },
+      "case": {
+        "title": "Capitals and small letters",
+        "more": "~ switches one character, gUiw puts the word in capitals and guiw in small letters.",
+        "words": "upper case lower case uppercase lowercase capital letter"
+      },
+      "macro": {
+        "title": "Record and play back",
+        "more": "qa starts recording, q stops and @a plays it back. 10@a does it ten times.",
+        "words": "macro automate record repeat many"
+      },
+      "soft-break": {
+        "title": "A line break without a new paragraph",
+        "more": "Shift and Return in insert mode.",
+        "words": "soft line break new line same paragraph poem"
+      },
+      "visual": {
+        "title": "Select text",
+        "more": "v selects character by character and V whole lines. Then move the cursor and choose what should happen. Drag with the mouse and you are in visual mode without doing anything else.",
+        "words": "select text selection shift arrows mouse drag mark"
+      },
+      "visual-paragraph": {
+        "title": "Select a word, a sentence or a paragraph",
+        "words": "select whole paragraph word sentence"
+      },
+      "select-all": {
+        "title": "Select everything",
+        "words": "whole document select all"
+      },
+      "visual-block": {
+        "title": "Select a column",
+        "more": "Ctrl+V selects a box. I writes in front of it on every line at once.",
+        "words": "block column rectangle several lines at once"
+      },
+      "reselect": {
+        "title": "Select the same thing again",
+        "words": "previous selection last"
+      },
+      "bold": {
+        "title": "Bold",
+        "more": "Space, b and then what: biw the word, bis the sentence, bb the whole paragraph. In selected text B is enough, that is, Shift and b. The same keys take it away again.",
+        "words": "bold fat thick heavy strong"
+      },
+      "italic": {
+        "title": "Italics",
+        "more": "Space, i and then what, for example iiw for the word. In selected text I is enough, that is, Shift and i.",
+        "words": "italic slanted oblique emphasis"
+      },
+      "underline": {
+        "title": "Underlined",
+        "words": "underline underscore line under"
+      },
+      "strike": {
+        "title": "Struck through",
+        "words": "strikethrough crossed line through"
+      },
+      "highlight": {
+        "title": "Highlighter",
+        "words": "highlight yellow marker colour color pen"
+      },
+      "code": {
+        "title": "Code",
+        "words": "monospace program code fixed width"
+      },
+      "clear": {
+        "title": "Remove formatting",
+        "more": "For what is selected, or the word you are in.",
+        "words": "clear formatting plain text reset"
+      },
+      "heading": {
+        "title": "Heading",
+        "more": "1 is the largest. You can also begin the line with # and a space.",
+        "words": "heading title headline chapter level"
+      },
+      "body": {
+        "title": "Plain body text",
+        "words": "remove heading normal body text ordinary"
+      },
+      "quote": {
+        "title": "Quotation",
+        "more": "You can also begin the line with > and a space.",
+        "words": "block quote cite indented"
+      },
+      "font": {
+        "title": "Change typeface",
+        "more": "With text selected in DOC the choice is for that text only, otherwise for the whole document. In MD it only changes how it looks on the screen.",
+        "words": "typeface font style letters garamond courier"
+      },
+      "font-size": {
+        "title": "Change the size of the text in the document",
+        "more": "Select text and press + or -. The size of the whole document is chosen in the same list as the typeface, with space f.",
+        "words": "size points bigger smaller font size"
+      },
+      "align": {
+        "title": "Left, centred, right or justified",
+        "words": "justify centre center align right align margins middle"
+      },
+      "link": {
+        "title": "Link",
+        "more": "Written like this in MD. In DOC, links come along when you paste text.",
+        "words": "link web address url hyperlink"
+      },
+      "indent-style": {
+        "title": "Paragraphs: indent or blank line",
+        "more": "Space p switches in the document you have open. The setting paragraphs decides how new DOCs begin: indent or space.",
+        "words": "paragraph style indent blank line space between paragraphs first line spacing"
+      },
+      "indent": {
+        "title": "Move a paragraph in or out",
+        "more": "In lists it changes the level. Tab and Shift+Tab do the same in insert mode.",
+        "words": "indent margin inward outward level tab"
+      },
+      "bullets": {
+        "title": "Bulleted list",
+        "more": "You can also begin the line with - and a space. Return on an empty item ends the list.",
+        "words": "list bullets points dash"
+      },
+      "numbers": {
+        "title": "Numbered list",
+        "more": "You can also begin the line with 1. and a space.",
+        "words": "numbered list digits ordered"
+      },
+      "end-list": {
+        "title": "End a list",
+        "more": "Press Return on an empty item in insert mode.",
+        "words": "leave the list stop bullets"
+      },
+      "reflow": {
+        "title": "Rewrap the lines of a paragraph",
+        "more": "With :set formatprg= gq can run a command of your own instead, such as prettier.",
+        "words": "wrap reformat paragraph line length gq"
+      },
+      "page-break": {
+        "title": "Page break",
+        "more": "In insert mode. The rest of the text starts on a new page.",
+        "words": "new page page break"
+      },
+      "typography": {
+        "title": "Typographic quotation marks and dashes",
+        "more": "Straight quotation marks, two hyphens and three full stops become typographic as you write. Backspace right after takes it back. Turn it off with :set notypography.",
+        "words": "curly quotes dash ellipsis three dots straight autocorrect"
+      },
+      "search": {
+        "title": "Search",
+        "more": "n goes to the next match and N to the one before.",
+        "words": "find look for search word in text"
+      },
+      "search-word": {
+        "title": "Search for the word you are on",
+        "more": "* searches forward and # backward.",
+        "words": "same word next occurrence"
+      },
+      "clear-search": {
+        "title": "Turn off the marked matches",
+        "words": "remove yellow highlighting search"
+      },
+      "substitute": {
+        "title": "Replace everywhere",
+        "more": "Add c at the end, that is gc, and you are asked at every match.",
+        "words": "replace all find and replace substitute change"
+      },
+      "substitute-selection": {
+        "title": "Replace only in the selection",
+        "more": "Select first. When you press : the range fills itself in.",
+        "words": "replace in selection paragraph"
+      },
+      "save": {
+        "title": "Save",
+        "words": "save write file store"
+      },
+      "save-as": {
+        "title": "Save with a new name or in a new format",
+        "more": "If the name ends in .docx it becomes a Word file, and if it ends in .md it becomes Markdown. The text is converted for you.",
+        "words": "save as convert word markdown change format export docx md"
+      },
+      "quit": {
+        "title": "Quit",
+        "more": ":wq and ZZ save first. :q! closes without saving.",
+        "words": "close leave exit get out of vim shut"
+      },
+      "files": {
+        "title": "Show folders and files",
+        "more": "Unfolds the file panel on the left. j and k move, l or Return opens, h folds, and Esc goes back to the text.",
+        "words": "file panel file tree folder directory sidebar structure browse explorer"
+      },
+      "files-change": {
+        "title": "Create, rename and throw away files",
+        "more": "In the file panel: a makes a new file, A a new folder, r renames, and d puts it in the bin.",
+        "words": "new folder rename delete file remove file panel trash bin"
+      },
+      "open": {
+        "title": "Open a file",
+        "words": "open file load document"
+      },
+      "new": {
+        "title": "New document",
+        "more": "Then choose MD or DOC with m or d.",
+        "words": "new file create new document start"
+      },
+      "formats": {
+        "title": "The difference between MD and DOC",
+        "more": "MD is plain text with simple marks for headings and bold, and opens anywhere. DOC is a Word file where you see the formatting as you write and can choose a typeface.",
+        "words": "markdown word difference which format choose md doc docx"
+      },
+      "pdf": {
+        "title": "Make a PDF",
+        "words": "pdf export print"
+      },
+      "insert-file": {
+        "title": "Put another file into the text",
+        "words": "insert file read in include"
+      },
+      "drafts": {
+        "title": "Find text you did not save",
+        "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, the draft is on the first page next time.",
+        "words": "crashed disappeared recover draft unsaved forgot to save backup lost"
+      },
+      "autosave": {
+        "title": "Save automatically",
+        "words": "automatic saving autosave"
+      },
+      "words-count": {
+        "title": "Count words and characters",
+        "more": "The number of words is also in the status line at the bottom.",
+        "words": "number of words word count characters reading time statistics"
+      },
+      "settings": {
+        "title": "Open the settings",
+        "words": "settings configure customise customize change options preferences"
+      },
+      "foxyrc": {
+        "title": "The settings file foxyrc",
+        "more": "The same language as a vimrc: set lines, and your own keys with nmap, imap and vmap. Changes apply as soon as you save.",
+        "words": "configuration file vimrc dotfiles own keys remap nmap imap"
+      },
+      "map": {
+        "title": "Make your own keys",
+        "more": "Put the line in foxyrc to keep it. nmap is for normal mode, imap for insert mode and vmap for selected text.",
+        "words": "map key shortcut own keybinding change key"
+      },
+      "theme": {
+        "title": "Change theme",
+        "more": "Space t goes to the next one. Themes: acme (light), ember (warm and dark), slate (blue-grey) and auto.",
+        "words": "dark mode light mode colours colors theme background"
+      },
+      "zoom": {
+        "title": "Larger or smaller text on the screen",
+        "more": "Plus and minus in normal mode. Only changes how it looks to you, not the document.",
+        "words": "zoom larger text smaller text enlarge read better"
+      },
+      "fullscreen": {
+        "title": "Full screen",
+        "more": "The program starts in full screen. Put “set nofullscreen” in foxyrc if it should start in a window.",
+        "words": "fullscreen window leave full screen"
+      },
+      "focus": {
+        "title": "Dim everything but what you are writing",
+        "more": "Space z switches between paragraph, sentence and off.",
+        "words": "focus concentration distraction free zen fade"
+      },
+      "typewriter": {
+        "title": "Keep the line in the middle of the screen",
+        "words": "typewriter mode centre line"
+      },
+      "line-numbers": {
+        "title": "Line numbers",
+        "more": "The numbers count from the line you are on, so that you can see that 5j goes five lines down. They are hidden while you write.",
+        "words": "relative line numbers hide show digits in the margin"
+      },
+      "cursorline": {
+        "title": "The band on the line where you are",
+        "more": "A see-through band shows the line you are on. Turn it on again with :set cursorline.",
+        "words": "mark the line current line rectangle band stripe"
+      },
+      "quiet": {
+        "title": "Choose what shows while you write",
+        "more": "Line numbers and status line are normally hidden in insert mode. noquiet lets them stay.",
+        "words": "distraction free hide status line line numbers disappear"
+      },
+      "line-width": {
+        "title": "Wider or narrower text",
+        "more": "linewidth is roughly the number of characters per line, lineheight is the line spacing.",
+        "words": "line length margins width line spacing column"
+      },
+      "spell": {
+        "title": "Spelling",
+        "more": "Right-click an underlined word for suggestions.",
+        "words": "spell check spelling typo misspelt dictionary"
+      },
+      "conceal": {
+        "title": "Show or hide the Markdown marks",
+        "more": "Asterisks and number signs normally show only on the line you are on.",
+        "words": "stars asterisks not showing markdown marks hide show"
+      },
+      "filter": {
+        "title": "Run text through a command",
+        "more": "! and a target, for example !ip for the paragraph. Then type the command. The result replaces the text, and in DOC the formatting comes along. :%! takes the whole document.",
+        "words": "shell script terminal filter format pipe command bash sort"
+      },
+      "pipe-out": {
+        "title": "Send text to a command and see the answer",
+        "more": "The text does not change. The answer is shown below it. Select first if only part of it should be sent.",
+        "words": "run code node python output result shell"
+      },
+      "shell": {
+        "title": "Run a command",
+        "words": "terminal shell command run program"
+      },
+      "insert-output": {
+        "title": "Put in the answer from a command",
+        "words": "insert output date today’s date result"
+      },
+      "scripts": {
+        "title": "Your own scripts",
+        "more": "Put scripts in the folder scripts next to foxyrc and they turn up in the list. They are given the text, and what they print takes its place.",
+        "words": "script folder my scripts own commands add script"
+      },
+      "aftersave": {
+        "title": "Run a script every time you save",
+        "more": "The script is given the path of the file as its first argument.",
+        "words": "automatically after saving pandoc pdf hook format the file"
+      },
+      "formatprg": {
+        "title": "Choose what gq runs",
+        "words": "format prettier pandoc fmt gq formatprg"
+      },
+      "fox": {
+        "title": "Ask the fox",
+        "more": "You can also click him. He only answers questions about keys and about how to use the program.",
+        "words": "help ask fox assistant ai"
+      },
+      "fox-private": {
+        "title": "Where do my questions go?",
+        "more": "Nowhere. The language model runs on your computer, and neither questions nor texts are sent away. The network is only used when you fetch the model, and for a dictionary if you turn on spelling on Windows or Linux.",
+        "words": "privacy private internet cloud upload data security ai language model"
+      },
+      "fox-model": {
+        "title": "Change language model",
+        "more": "gemma-4-e2b is the default. gemma-4-e4b is larger and more accurate. You can also give a GGUF file of your own, or ollama:name.",
+        "words": "model ai gemma ollama llama gguf open larger"
+      },
+      "fox-hide": {
+        "title": "Hide the fox",
+        "words": "remove the fox hide disturbs"
+      }
+    }
+  }
+}

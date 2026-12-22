@@ -13,7 +13,7 @@ const shots = 'e2e/shots';
 await mkdir(shots, { recursive: true });
 
 /** @param {string} [file] @param {string} [rc] */
-async function begin(file, rc = 'set nofullscreen\nset theme=acme\n', home) {
+async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=sv\n', home) {
   home ??= await mkdtemp(join(tmpdir(), 'foxy-'));
   await mkdir(join(home, 'config'), { recursive: true });
   await writeFile(join(home, 'config', 'foxyrc'), rc);
@@ -59,6 +59,35 @@ const tests = {
     await it.keys('iHej');
     assert.equal(await it.mode(), 'INSERT');
     assert.equal(await it.text(), 'Hej');
+    await it.end();
+  },
+
+  async 'changes language without losing the text'() {
+    const it = await begin();
+    await it.keys('d');
+    await it.keys('i');
+    await it.page.keyboard.type('Ett osparat ord.');
+    await it.keys('<Esc>');
+    const reloaded = it.page.waitForEvent('domcontentloaded');
+    await it.command('set language=en');
+    await reloaded;
+    await it.page.waitForSelector('body.is-ready');
+    assert.equal(await it.text(), 'Ett osparat ord.');
+    assert.match(await it.page.locator('.bar-words').textContent(), /3 words/);
+    assert.equal(await it.page.evaluate(() => document.documentElement.lang), 'en');
+    await it.command('q');
+    assert.match(await it.message(), /You have not saved/);
+    assert.match(await readFile(join(it.home, 'config', 'foxyrc'), 'utf8'), /^set language=en$/m);
+    // In the settings window, one can go on where one was.
+    await it.keys('<Space>,');
+    await it.page.waitForSelector('.modal-settings');
+    const back = it.page.waitForEvent('domcontentloaded');
+    await it.page.locator('.choice', { hasText: 'Svenska' }).first().click();
+    await back;
+    await it.page.waitForSelector('.modal-settings');
+    assert.equal(await it.page.locator('.modal-settings .modal-title').textContent(), 'Inställningar');
+    await it.keys('<Esc>');
+    assert.equal(await it.text(), 'Ett osparat ord.');
     await it.end();
   },
 

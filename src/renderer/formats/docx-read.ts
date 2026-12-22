@@ -1,6 +1,7 @@
 // Reads Word files. What the editor can show and change becomes text and marks.
 // Everything else is kept as the XML it was, tied to its place in the text.
 import { unzipSync } from 'fflate';
+import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, RichDocument } from '../../shared/document';
 import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { FIRST_INDENT, FIRST_LINE, INLINE_CODE_NAMES, STEP, STYLE_NAMES, text, WORD_NAME } from './docx-common';
@@ -24,18 +25,18 @@ export interface Relationship {
 }
 
 export function unpack(file: Uint8Array): Record<string, Uint8Array> {
-  if (file[0] === 0xd0 && file[1] === 0xcf) throw new Error('Filen är antingen i det gamla formatet .doc eller skyddad med lösenord. Spara den som .docx i Word först.');
+  if (file[0] === 0xd0 && file[1] === 0xcf) throw new Error(t('error.locked'));
   let total = 0;
   try {
     return unzipSync(file, {
       filter: ({ name, originalSize }) => {
         total += originalSize;
-        if (total > LIMIT) throw new Error('för stor');
+        if (total > LIMIT) throw new Error('too big');
         return !name.endsWith('/');
       },
     });
   } catch (error) {
-    throw new Error(total > LIMIT ? 'Filen är för stor för att öppnas.' : `Filen går inte att läsa som ett Word-dokument (${(error as Error).message}).`);
+    throw new Error(total > LIMIT ? t('error.wordTooBig') : t('error.notWord', { reason: (error as Error).message }));
   }
 }
 
@@ -79,10 +80,10 @@ export function readDocx(file: Uint8Array): RichDocument {
   const parts = unpack(file);
   const main = mainPart(parts);
   const source = text(parts[main]);
-  if (!source) throw new Error('Filen saknar själva dokumentet. Är det verkligen en Word-fil?');
+  if (!source) throw new Error(t('error.noDocument'));
   const documentElement = parseXml(source).children[0];
   const body = child(documentElement, 'w:body');
-  if (!body) throw new Error('Filen saknar själva dokumentet. Är det verkligen en Word-fil?');
+  if (!body) throw new Error(t('error.noDocument'));
 
   const rels = relationships(parts, main);
   const related = (type: string) => {
@@ -151,7 +152,7 @@ export function readDocx(file: Uint8Array): RichDocument {
         break;
       case 'w:tbl':
         addBlock(element, {
-          kind: 'table', label: 'Tabell',
+          kind: 'table', label: t('word.tableName'),
           rows: all(element, 'w:tr').map((row) => all(row, 'w:tc').map((cell) => all(cell, 'w:p').map(plainText).join(' '))),
         });
         break;
@@ -169,7 +170,7 @@ export function readDocx(file: Uint8Array): RichDocument {
         break;
       default: {
         const gallery = [...descend(element)].find((e) => e.name === 'w:docPartGallery')?.attrs['w:val'] ?? '';
-        const label = /table of contents/i.test(gallery) ? 'Innehållsförteckning' : plainText(element).slice(0, 90) || 'Objekt';
+        const label = /table of contents/i.test(gallery) ? t('word.contents') : plainText(element).slice(0, 90) || t('word.object');
         addBlock(element, { kind: 'other', label });
       }
     }
@@ -355,7 +356,7 @@ export function readDocx(file: Uint8Array): RichDocument {
             else if (!part.attrs['w:type'] || part.attrs['w:type'] === 'textWrapping') piece += SOFT_BREAK;
             else {
               flush();
-              object(`<w:r>${properties}${raw(part)}</w:r>`, { kind: 'break', label: 'Spaltbrytning' }, outer);
+              object(`<w:r>${properties}${raw(part)}</w:r>`, { kind: 'break', label: t('word.columnBreak') }, outer);
             }
             break;
           case 'w:noBreakHyphen':

@@ -8,10 +8,11 @@ import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import type { Draft, FileChange, Recent, SaveRequest, ShellRequest, StartInfo } from '../shared/api';
 import { newMeta, type Format } from '../shared/document';
+import { language, languageOf, setLanguage, t } from '../shared/i18n';
 import { BODY } from '../shared/rich';
 import { writeDocx } from '../renderer/formats/docx-write';
 import { capsOff } from './caps';
-import { configFolder, rcPath, readRc, settings, watchRc, writeRc } from './config';
+import { configFolder, rcPath, rcSaved, readRc, settings, watchRc, writeRc } from './config';
 import { changeFiles, drafts, explain, FolderWatch, listFolder, noteRecent, OPENABLE, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
 import { Fox } from './fox';
 import { buildMenu } from './menu';
@@ -146,13 +147,13 @@ function contextMenu(window: BrowserWindow, info: Electron.ContextMenuParams): v
   const items: MenuItemConstructorOptions[] = [];
   if (info.misspelledWord) {
     for (const word of info.dictionarySuggestions) items.push({ label: word, click: () => window.webContents.replaceMisspelling(word) });
-    if (!info.dictionarySuggestions.length) items.push({ label: 'Inga förslag', enabled: false });
-    items.push({ type: 'separator' }, { label: `Lägg till ”${info.misspelledWord}” i ordlistan`, click: () => window.webContents.session.addWordToSpellCheckerDictionary(info.misspelledWord) }, { type: 'separator' });
+    if (!info.dictionarySuggestions.length) items.push({ label: t('dialog.noSuggestions'), enabled: false });
+    items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: info.misspelledWord }), click: () => window.webContents.session.addWordToSpellCheckerDictionary(info.misspelledWord) }, { type: 'separator' });
   }
   const act = (id: string) => () => send(window, 'command', id);
-  if (info.selectionText) items.push({ label: 'Klipp ut', click: act('cut') }, { label: 'Kopiera', click: act('copy') });
-  items.push({ label: 'Klistra in', click: act('paste') });
-  if (info.selectionText) items.push({ type: 'separator' }, { label: 'Fet', click: act('bold') }, { label: 'Kursiv', click: act('italic') }, { label: 'Kör skript …', click: act('scripts') });
+  if (info.selectionText) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
+  items.push({ label: t('bar.paste'), click: act('paste') });
+  if (info.selectionText) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
   Menu.buildFromTemplate(items).popup({ window });
 }
 
@@ -169,9 +170,17 @@ const answer = <A extends unknown[], R>(name: string, work: (open: Open, ...args
 const obey = <A extends unknown[]>(name: string, work: (open: Open, ...args: A) => void): void =>
   void ipcMain.on(`foxy:${name}`, (event, ...args) => work(asker(event), ...(args as A)));
 const path = (value: unknown): string => {
-  if (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0')) throw new Error('Det är ingen sökväg');
+  if (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0')) throw new Error('That is not a path');
   return value;
 };
+
+/** Menus and questions in the language that is chosen in foxyrc. */
+function speak(): void {
+  const wanted = languageOf(settings().language, app.getLocale());
+  if (wanted !== language()) fox.letSleep(); // He has read his list in the other language.
+  setLanguage(wanted);
+  Menu.setApplicationMenu(mac ? buildMenu((id) => front() && send(front()!, 'command', id), () => {}) : null);
+}
 
 const fox = new Fox((state) => toAll('fox-state', state));
 const emptyWord = () => {
@@ -185,22 +194,22 @@ function listen(): void {
     open.file = undefined; // Only the first time. After that the window decides for itself.
     const opened = file ? await readDocument(file).catch(() => undefined) : undefined;
     if (opened) void remember(opened.path);
-    return { rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened, recent: await recent(), drafts: await drafts() };
+    return { system: app.getLocale(), rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened, recent: await recent(), drafts: await drafts() };
   });
 
   // Files
   answer('openDialog', async ({ window }) => {
     const { filePaths } = await dialog.showOpenDialog(window, {
-      title: 'Öppna', buttonLabel: 'Öppna', properties: ['openFile'],
-      filters: [{ name: 'Dokument', extensions: OPENABLE.map((e) => e.slice(1)) }, { name: 'Alla filer', extensions: ['*'] }],
+      title: t('dialog.open'), buttonLabel: t('dialog.open'), properties: ['openFile'],
+      filters: [{ name: t('dialog.documents'), extensions: OPENABLE.map((e) => e.slice(1)) }, { name: t('dialog.allFiles'), extensions: ['*'] }],
     });
     return filePaths[0];
   });
   answer('saveDialog', async ({ window }, name: string, format: Format | 'pdf') => {
-    const word = { name: 'Word-dokument', extensions: ['docx'] };
+    const word = { name: t('dialog.word'), extensions: ['docx'] };
     const markdown = { name: 'Markdown', extensions: ['md'] };
     const { filePath } = await dialog.showSaveDialog(window, {
-      title: 'Spara', buttonLabel: 'Spara', defaultPath: isAbsolute(name) ? name : join(app.getPath('documents'), name),
+      title: t('dialog.save'), buttonLabel: t('dialog.save'), defaultPath: isAbsolute(name) ? name : join(app.getPath('documents'), name),
       filters: format === 'pdf' ? [{ name: 'PDF', extensions: ['pdf'] }] : format === 'docx' ? [word, markdown] : [markdown, word],
     });
     return filePath || undefined;
@@ -210,8 +219,14 @@ function listen(): void {
     if (opened.path !== rcPath()) void remember(opened.path);
     return opened;
   });
-  answer('save', async (_open, request: SaveRequest) => {
+  answer('save', async (open, request: SaveRequest) => {
     const result = await saveDocument({ ...request, path: path(request.path) });
+    if (result.ok && request.path === rcPath()) {
+      const text = new TextDecoder().decode(request.bytes);
+      rcSaved(text);
+      speak();
+      windows.forEach((other) => other !== open && send(other.window, 'rc', text));
+    }
     if (result.ok && OPENABLE.includes(extname(request.path).toLowerCase())) void remember(request.path);
     return result;
   });
@@ -224,11 +239,11 @@ function listen(): void {
     }
   });
   answer('recent', () => recent());
-  obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'shape' | 'words'>) => void noteRecent(path(file), about));
+  obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'words'>) => void noteRecent(path(file), about));
   obey('openWindow', (_open, file?: string) => createWindow(file && path(file)));
 
   // The file panel
-  answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: 'Välj mapp', buttonLabel: 'Välj', properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
+  answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: t('dialog.chooseFolder'), buttonLabel: t('dialog.choose'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
   answer('list', (_open, folder: string) => listFolder(path(folder)));
   answer('change', (_open, change: FileChange) => {
     path('path' in change ? change.path : change.folder);
@@ -254,7 +269,7 @@ function listen(): void {
     if (quitting) app.quit();
   });
   answer('askToSave', async ({ window }, title: string) => {
-    const { response } = await dialog.showMessageBox(window, { type: 'none', message: `Vill du spara ”${title}”?`, detail: 'Annars försvinner det du har ändrat.', buttons: ['Spara', 'Spara inte', 'Avbryt'], defaultId: 0, cancelId: 2 });
+    const { response } = await dialog.showMessageBox(window, { type: 'none', message: t('dialog.wantToSave', { name: title }), detail: t('dialog.otherwiseLost'), buttons: [t('dialog.save'), t('dialog.dontSave'), t('dialog.cancel')], defaultId: 0, cancelId: 2 });
     if (response === 2) quitting = false;
     return (['save', 'discard', 'cancel'] as const)[response];
   });
@@ -263,6 +278,7 @@ function listen(): void {
   // Settings and drafts
   answer('writeRc', async (open, text: string) => {
     await writeRc(String(text));
+    speak();
     windows.forEach((other) => other !== open && send(other.window, 'rc', text));
   });
   answer('writeDraft', (_open, draft: Draft) => writeDraft(draft));
@@ -332,10 +348,13 @@ else {
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => (permission as string) === 'local-fonts');
     if (!devUrl) serve();
     listen();
-    Menu.setApplicationMenu(mac ? buildMenu((id) => front() && send(front()!, 'command', id), () => {}) : null);
     await mkdir(configFolder(), { recursive: true }).catch(() => {});
-    readRc();
-    watchRc((text) => toAll('rc', text));
+    setLanguage(languageOf('auto', app.getLocale())); // foxyrc is written in it, the first time.
+    speak();
+    watchRc((text) => {
+      speak();
+      toAll('rc', text);
+    });
     createWindow(waitingFile ?? fileIn(process.argv, process.cwd()));
     void searchPath(); // Takes a moment, and is wanted the first time a command runs.
     app.on('activate', () => windows.size || createWindow());

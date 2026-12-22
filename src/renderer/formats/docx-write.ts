@@ -1,6 +1,7 @@
 // Writes Word files. A document that was opened from a file is written back into
 // that file: only the text and what our own formatting needs are replaced.
 import { zipSync, type Zippable } from 'fflate';
+import { locale } from '../../shared/i18n';
 import type { DocMeta, RichDocument } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, type Mark, type Para, type Span } from '../../shared/rich';
 import { bytes, FIRST_INDENT, FIRST_LINE, INLINE_CODE, INLINE_CODE_NAMES, PARA_ORDER, RUN_ORDER, STEP, text, WORD_NAME } from './docx-common';
@@ -278,7 +279,7 @@ export function writeDocx(document: RichDocument, fonts: Record<string, FontFile
     const embedded = embedFonts(parts, folder, used, fonts);
     addRel('fontTable', 'fontTable.xml');
     addRel('settings', 'settings.xml');
-    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="sv-SE"/></w:settings>`);
+    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${locale()}"/></w:settings>`);
     parts['docProps/app.xml'] = bytes(`${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${APP}</Application></Properties>`);
     const now = new Date().toISOString().replace(/\.\d+/, '');
     const created = /<dcterms:created[^>]*>([^<]+)</.exec(text(parts['docProps/core.xml']))?.[1] ?? now;
@@ -418,7 +419,7 @@ function ourStyle(name: string, meta: DocMeta): string {
     case 'Body Text First Indent': return paragraphStyle('BodyTextFirstIndent', 'Body Text First Indent', `<w:ind w:firstLine="${meta.firstLine ?? FIRST_LINE}"/>`, '', '<w:uiPriority w:val="99"/><w:qFormat/>', 'BodyTextFirstIndent');
     case 'Hyperlink': return '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:uiPriority w:val="99"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>';
     case INLINE_CODE: return `<w:style w:type="character" w:customStyle="1" w:styleId="InlineCode"><w:name w:val="${INLINE_CODE}"/><w:rPr>${mono}</w:rPr></w:style>`;
-    default: throw new Error(`Ingen mall för ${name}`);
+    default: throw new Error(`No template for ${name}`);
   }
 }
 
@@ -428,7 +429,7 @@ function ourStyles(meta: DocMeta): string {
   const font = encode(meta.font);
   const size = Math.round(meta.size * 2);
   const names = ['Title', 'Subtitle', 'heading 1', 'heading 2', 'heading 3', 'heading 4', 'heading 5', 'heading 6', 'Quote', 'HTML Preformatted', 'List Paragraph', 'Body Text First Indent', 'Hyperlink', INLINE_CODE];
-  return `${HEAD}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:lang w:val="sv-SE" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing(meta)}</w:pPr></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/></w:style>${names.map((name) => ourStyle(name, meta)).join('')}</w:styles>`;
+  return `${HEAD}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:lang w:val="${locale()}" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing(meta)}</w:pPr></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/></w:style>${names.map((name) => ourStyle(name, meta)).join('')}</w:styles>`;
 }
 
 /** In somebody else's document, a new typeface or size is a change to its ordinary style. */

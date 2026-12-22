@@ -1,4 +1,5 @@
 // What opens on top of the text: a window like the others, with a tag line and no ornament.
+import { t } from '../../shared/i18n';
 import { h } from './dom';
 
 export interface Modal {
@@ -21,7 +22,7 @@ export function modal(name: string, title: string, options: { onClose?: () => vo
     options.onClose?.();
   };
   const dom = h('dialog.modal', { class: `modal-${name}`, 'aria-label': title },
-    h('header.modal-tag', null, h('span.modal-title', null, title), ...(options.tag ?? []), h('button.word.modal-close', { onclick: () => close(), tabIndex: -1 }, h('kbd', null, 'esc'), 'Stäng')),
+    h('header.modal-tag', null, h('span.modal-title', null, title), ...(options.tag ?? []), h('button.word.modal-close', { onclick: () => close(), tabIndex: -1 }, h('kbd', null, 'esc'), t('dialog.close'))),
     body);
   const self: Modal = { dom, body, close };
   dom.addEventListener('cancel', (event) => {
@@ -72,7 +73,7 @@ export function picker(name: string, title: string, choices: Choice[] | ((filter
     at = Math.max(0, wanted ? 0 : all.findIndex((c) => c.current));
     list.replaceChildren(...(all.length ? all.map((choice, i) => h('div.pick', {
       role: 'option', class: choice.current && 'is-current', onmousemove: () => { if (at !== i) { at = i; mark(); } }, onclick: () => { view.close(); choice.run(); },
-    }, h('span.pick-title', null, choice.title), choice.about && h('span.pick-about', null, choice.about))) : [h('div.pick-empty', null, options.empty ?? 'Inget passar.')]));
+    }, h('span.pick-title', null, choice.title), choice.about && h('span.pick-about', null, choice.about))) : [h('div.pick-empty', null, options.empty ?? t('dialog.none'))]));
     mark();
   };
   input.oninput = draw;

@@ -4,6 +4,7 @@ import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 import { Prec, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
+import { t } from '../../shared/i18n';
 import type { Settings } from '../../shared/options';
 import { cut, isPlain, type Slice } from '../../shared/rich';
 import { paragraphLines } from './focus';
@@ -188,7 +189,7 @@ function operators(): void {
     const [{ from, to }] = operated(view, ranges, args.linewise);
     const lines = { first: view.state.doc.lineAt(from).number, last: view.state.doc.lineAt(to).number };
     if (program) host.command.shell(program, 'replace', lines);
-    else if (isRich(view.state)) host.command.say('Raderna bryts av sig själva i DOC. Ange ett kommando med :set formatprg= om gq ska göra något annat.');
+    else if (isRich(view.state)) host.command.say(t('vim.wrapsItself'));
     else return this.hardWrap(cm, args, ranges, oldAnchor, newHead) as Pos;
     return startOf(ranges);
   });
@@ -462,7 +463,7 @@ export function applyMappings(mappings: Mapping[], unmappings: { mode: Mapping['
 export const setEngineOption = (arg: string): string | undefined => {
   const [, no, name, value] = /^(no)?([a-z]+)(?:=(.*))?$/i.exec(arg) ?? [];
   const result = name ? Vim.setOption(name, value === undefined ? !no : /^\d+$/.test(value) ? Number(value) : value) : new Error();
-  return result instanceof Error ? `Det finns ingen inställning som heter ”${arg}”` : undefined;
+  return result instanceof Error ? t('set.unknown', { name: arg }) : undefined;
 };
 
 export function vimMode(): Extension {
@@ -490,20 +491,20 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   view.scrollDOM.classList.add('cm-vimMode');
 }
 
-/** The engine speaks English. */
+/** The engine speaks English, and in its own way. */
 function translate(message: string): string | undefined {
   const text = message.replace(/Press ENTER or type command to continue$/, '').trim();
   const rules: [RegExp, (m: RegExpExecArray) => string | undefined][] = [
-    [/^(\d+) lines yanked/, (m) => (Number(m[1]) > 2 ? `${m[1]} rader kopierade` : undefined)],
-    [/^Not an editor command "?:?(.*?)"?$/, (m) => `Kommandot :${m[1]} finns inte`],
-    [/^No matches for (.*?)(?: \(.*)?$/, () => 'Hittar inget som passar'],
-    [/^Unknown option: (.*)$/, (m) => `Det finns ingen inställning som heter ”${m[1]}”`],
-    [/^No such mapping: (.*)$/, (m) => `Tangenten är inte mappad: ${m[1]}`],
-    [/^Invalid mapping: (.*)$/, (m) => `Kan inte mappa: ${m[1]}`],
-    [/^Invalid regex: (.*)$/i, (m) => `Sökmönstret går inte att läsa: ${m[1]}`],
-    [/^No previous (substitute )?regular expression/, () => 'Inget tidigare sökord'],
-    [/^Mark not set/, () => 'Märket finns inte'],
-    [/^Codemirror-vim version.*/, () => 'Foxy Word med codemirror-vim'],
+    [/^(\d+) lines yanked/, (m) => (Number(m[1]) > 2 ? t('vim.copied', { count: Number(m[1]) }) : undefined)],
+    [/^Not an editor command "?:?(.*?)"?$/, (m) => t('vim.noCommand', { name: m[1] })],
+    [/^No matches for (.*?)(?: \(.*)?$/, () => t('vim.noMatch')],
+    [/^Unknown option: (.*)$/, (m) => t('set.unknown', { name: m[1] })],
+    [/^No such mapping: (.*)$/, (m) => t('vim.notMapped', { keys: m[1] })],
+    [/^Invalid mapping: (.*)$/, (m) => t('vim.cannotMap', { keys: m[1] })],
+    [/^Invalid regex: (.*)$/i, (m) => t('vim.badPattern', { pattern: m[1] })],
+    [/^No previous (substitute )?regular expression/, () => t('vim.noSearch')],
+    [/^Mark not set/, () => t('vim.noMark')],
+    [/^Codemirror-vim version.*/, () => t('vim.version')],
   ];
   for (const [pattern, say] of rules) {
     const match = pattern.exec(text);

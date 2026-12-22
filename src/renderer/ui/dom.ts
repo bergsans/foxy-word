@@ -1,4 +1,6 @@
 // The little that is needed to build a window without a framework.
+import { locale, t } from '../../shared/i18n';
+
 type Child = Node | string | number | false | null | undefined | Child[];
 type Props = Record<string, unknown>;
 
@@ -8,7 +10,7 @@ function add(parent: Node, child: Child): void {
   else if (child !== null && child !== undefined && child !== false) parent.appendChild(document.createTextNode(String(child)));
 }
 
-/** `h('button.word', { onclick }, 'Spara')` */
+/** `h('button.word', { onclick }, t('dialog.save'))` */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K | `${K}.${string}`, props?: Props | null, ...children: Child[]): HTMLElementTagNameMap[K] {
   const [name, ...classes] = tag.split('.');
   const element = document.createElement(name) as HTMLElementTagNameMap[K];
@@ -38,9 +40,9 @@ export const caps = (keys: string[]): HTMLElement => h('span.caps', null, keys.m
 /** "i dag 14.30", "i går 9.05", "12 mars" */
 export function when(time: number, now = Date.now()): string {
   const [then, today] = [new Date(time), new Date(now)];
-  const clock = `${then.getHours()}.${String(then.getMinutes()).padStart(2, '0')}`;
+  const clock = t('time.clock', { hours: String(then.getHours()), minutes: String(then.getMinutes()).padStart(2, '0') });
   const days = Math.round((new Date(today.toDateString()).getTime() - new Date(then.toDateString()).getTime()) / 86_400_000);
-  if (days === 0) return `i dag ${clock}`;
-  if (days === 1) return `i går ${clock}`;
-  return then.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', ...(then.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+  if (days === 0) return t('time.today', { time: clock });
+  if (days === 1) return t('time.yesterday', { time: clock });
+  return then.toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(then.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
 }

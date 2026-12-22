@@ -4,6 +4,7 @@ import { insertNewlineAndIndent } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, type Command, type KeyBinding } from '@codemirror/view';
+import { language, type Language } from '../../shared/i18n';
 import { BODY, SOFT_BREAK, type Para } from '../../shared/rich';
 import type { Settings } from '../../shared/options';
 import { insertNewlineContinueMarkup } from './markdown';
@@ -39,7 +40,7 @@ function inCode(state: EditorState, pos: number): boolean {
 }
 
 /** Decides what a typed character should become, given what stands before it. */
-export function improve(before: string, typed: string, quotes: Settings['quotes'], markdown: boolean): { remove: number; insert: string } | undefined {
+export function improve(before: string, typed: string, quotes: Language, markdown: boolean): { remove: number; insert: string } | undefined {
   const opening = !before || /[\s([{–—“‘/-]$/.test(before);
   if (typed === '"') return { remove: 0, insert: quotes === 'sv' ? '”' : opening ? '“' : '”' };
   if (typed === "'") return { remove: 0, insert: quotes === 'sv' ? '’' : opening ? '‘' : '’' };
@@ -58,7 +59,7 @@ export function typography(settings: () => Settings): Extension {
       if (!on || text.length !== 1 || !inserting(view) || view.composing || view.state.selection.ranges.length > 1) return false;
       if (inCode(view.state, from)) return false;
       const line = view.state.doc.lineAt(from);
-      const better = improve(line.text.slice(0, from - line.from), text, quotes, !isRich(view.state));
+      const better = improve(line.text.slice(0, from - line.from), text, quotes === 'auto' ? language() : quotes, !isRich(view.state));
       if (!better) return false;
       const start = from - better.remove;
       const at = start + better.insert.length;

@@ -4,7 +4,7 @@ A quiet word processor with Vim keybindings, for Markdown and Word files, with a
 
 ![Writing in Foxy Word](docs/normal.png)
 
-It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim. When you write, everything but the text goes away. The interface speaks Swedish.
+It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim. When you write, everything but the text goes away. It speaks English and Swedish.
 
 | Acme | Ember | Slate |
 | --- | --- | --- |
@@ -99,13 +99,19 @@ nmap <leader>v :%!my-script.sh<CR>
 
 Scripts in `~/.config/foxy-word/scripts` show up under `space x`. They get the text on standard input, and what they print takes its place. The first comment lines in a script are its name and description. A script that fails changes nothing.
 
+### Language
+
+The program follows the language of the computer: Swedish if it is in Swedish, and otherwise English. `:set language=sv` or `:set language=en` decides for it.
+
+Every word it says is in [`locales/en.json`](locales/en.json) and [`locales/sv.json`](locales/sv.json), in the format of [i18next](https://www.i18next.com/misc/json-format). Change what you like and run `npm run app` again. For another language, copy one of the files, translate it, and add it in [`i18n.ts`](src/shared/i18n.ts).
+
 ## The fox
 
 ![Asking the fox](docs/fox.png)
 
 He can look up words in his list from the start. If you let him fetch a language model (once, 3.3 GB), he understands whole questions. The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), which is open under the Apache 2.0 licence. It runs on your own computer, and neither questions nor texts leave it.
 
-He only knows this program, and he cannot be talked into anything else. That does not depend on asking the model nicely: a grammar forces everything it produces to be the names of entries in [`help.ts`](src/shared/help.ts), and the window shows the text of those entries. The model has no way of saying a word of its own, and it never sees your document.
+He only knows this program, and he cannot be talked into anything else. That does not depend on asking the model nicely: a grammar forces everything it produces to be the names of entries in [`help.ts`](src/shared/help.ts), and the window shows the text that is written for those entries in `locales/`. The model has no way of saying a word of its own, and it never sees your document.
 
 `:set model=gemma-4-e4b` gives him a larger model. A GGUF file of your own, `ollama:name` or the address of a local server work too, behind the same gate.
 
@@ -134,4 +140,4 @@ npm run dist       # installers for this computer, in release/
 npm run icons      # after redrawing the fox
 ```
 
-[`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. The fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts). He is not hard to redraw.
+[`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. The fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts). He is not hard to redraw.

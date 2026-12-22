@@ -3,6 +3,7 @@
 import type { Draft, Recent } from '../../shared/api';
 import type { Format } from '../../shared/document';
 import { fox } from '../../shared/fox-art';
+import { t } from '../../shared/i18n';
 import { h, when } from './dom';
 
 export interface StartActions {
@@ -15,6 +16,10 @@ export interface StartActions {
 
 const kbd = (key: string) => h('kbd', null, key);
 
+/** The sample text is written once, in Markdown, and shown both as it is and as it looks. */
+const asSeen = (text: string): (string | Node)[] =>
+  text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).filter(Boolean).map((part) => (/^\*\*/.test(part) ? h('b', null, part.slice(2, -2)) : /^\*/.test(part) ? h('i', null, part.slice(1, -1)) : part));
+
 /** The end of the text is where you left off. */
 const lastWords = (ending: string, most = 46): string => {
   const words = ending.trim().split(/\s+/);
@@ -22,17 +27,6 @@ const lastWords = (ending: string, most = 46): string => {
   while (words.length && said.length + words[words.length - 1].length < most) said = `${words.pop()} ${said}`;
   return `${words.length ? '… ' : ''}${said.trim()}`;
 };
-
-/** The text from far away: one stroke for each paragraph, as long as the paragraph is. */
-export function textShape(shape: readonly number[], width = 64, height = 16): string {
-  // Long texts have more paragraphs than there is room for, so neighbours share a stroke.
-  const room = Math.floor(width / 3);
-  const per = Math.max(1, Math.ceil(shape.length / room));
-  const strokes = Array.from({ length: Math.ceil(shape.length / per) }, (_, i) => Math.max(...shape.slice(i * per, (i + 1) * per)));
-  const top = Math.max(...strokes, 1);
-  const wide = strokes.length * 3;
-  return `<svg width="${wide}" height="${height}" viewBox="0 0 ${wide} ${height}" aria-hidden="true"><path d="${strokes.map((words, i) => `M${i * 3 + 1} ${height}v-${Math.max(1, (words / top) * height).toFixed(1)}`).join('')}" stroke="currentColor" stroke-width="1.5"/></svg>`;
-}
 
 export class StartPage {
   readonly dom = h('main.start', { hidden: true, tabIndex: -1 });
@@ -56,28 +50,25 @@ export class StartPage {
     const line = (...parts: (string | Node)[]) => h('span', null, ...parts);
     this.dom.replaceChildren(
       h('div.start-page', null,
-        h('h1.start-title', null, 'Vad ska du skriva?'),
+        h('h1.start-title', null, t('start.title')),
         h('div.sheets', null,
-          sample('md', 'MD', 'm', 'Ren text med enkla tecken. Går att öppna överallt.',
-            line('# Räven och tangenten'), line(), line('Någon hade *stulit* Esc.'), line('**Igen.**')),
-          sample('docx', 'DOC', 'd', 'Word-dokument. Du ser formen medan du skriver.',
-            h('span.sheet-h1', null, 'Räven och tangenten'), line('Någon hade ', h('i', null, 'stulit'), ' Esc.'), line(h('b', null, 'Igen.')))),
+          sample('md', 'MD', 'm', t('start.md'), line(`# ${t('start.sample.title')}`), line(), line(t('start.sample.line')), line(t('start.sample.again'))),
+          sample('docx', 'DOC', 'd', t('start.docx'), h('span.sheet-h1', null, t('start.sample.title')), line(...asSeen(t('start.sample.line'))), line(...asSeen(t('start.sample.again'))))),
         (this.recent.length > 0 || drafts.length > 0) && h('div.start-lists', null,
-          this.recent.length > 0 && h('section', null, h('h2', null, 'Bläcket har knappt torkat'), h('ol.start-list', null, this.recent.map((file, i) =>
+          this.recent.length > 0 && h('section', null, h('h2', null, t('start.recent')), h('ol.start-list', null, this.recent.map((file, i) =>
             h('li', null, h('button', { title: file.path, onclick: () => this.actions.open(file.path) },
               kbd(String(i + 1)), h('span.start-name', null, file.name),
-              file.shape && h('span.start-shape', { html: textShape(file.shape), title: 'Varje streck är ett stycke' }),
-              file.words !== undefined && h('span.start-words', null, `${file.words.toLocaleString('sv-SE')} ord`),
+              file.words !== undefined && h('span.start-words', null, t('status.words', { count: file.words })),
               file.ending && h('span.start-ending', null, lastWords(file.ending))))))),
-          drafts.length > 0 && h('section', null, h('h2', null, 'Räven tog vara på'), h('ol.start-list', null, drafts.slice(0, 5).map((draft) =>
+          drafts.length > 0 && h('section', null, h('h2', null, t('start.drafts')), h('ol.start-list', null, drafts.slice(0, 5).map((draft) =>
             h('li', null,
-              h('button', { onclick: () => this.actions.recover(draft.id) }, h('span.start-name', null, draft.title || 'Utan namn'), h('span.start-note', null, when(draft.saved))),
-              h('button.start-forget', { title: 'Släng utkastet', 'aria-label': `Släng utkastet ${draft.title}`, onclick: () => this.actions.forget(draft.id) }, 'släng')))))),
+              h('button', { onclick: () => this.actions.recover(draft.id) }, h('span.start-name', null, draft.title || t('say.untitled')), h('span.start-note', null, when(draft.saved))),
+              h('button.start-forget', { title: t('start.discardDraft', { name: draft.title }), onclick: () => this.actions.forget(draft.id) }, t('start.discard'))))))),
         h('nav.start-keys', null,
-          ...([['e', 'Öppna fil', 'open'], ['f', 'Mapp', 'files'], [',', 'Inställningar', 'settings'], ['?', 'Fråga räven', 'fox']] as const).map(([key, label, id]) =>
-            h('button.word', { onclick: () => this.actions.act(id) }, kbd(key), label))),
+          ...([['e', 'open', 'open'], ['f', 'folder', 'files'], [',', 'settings', 'settings'], ['?', 'fox', 'fox']] as const).map(([key, label, id]) =>
+            h('button.word', { onclick: () => this.actions.act(id) }, kbd(key), t(`start.${label}`)))),
       ),
-      h('button.start-fox', { title: 'Fråga räven', 'aria-label': 'Fråga räven', onclick: () => this.actions.act('fox'), html: fox('', 0.9) }),
+      h('button.start-fox', { title: t('start.fox'), 'aria-label': t('start.fox'), onclick: () => this.actions.act('fox'), html: fox('', 0.9) }),
     );
     this.dom.hidden = false;
     this.dom.focus();

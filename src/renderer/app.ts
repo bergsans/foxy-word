@@ -6,8 +6,9 @@ import type { FoxyApi, OpenedFile, StartInfo } from '../shared/api';
 import { carryOver } from '../shared/carry';
 import { newMeta, type DocMeta, type Format } from '../shared/document';
 import { parseRc, updateRc, type Rc } from '../shared/foxyrc';
+import { language, languageOf, locale, t } from '../shared/i18n';
 import { VIM_NEEDS } from '../shared/help';
-import { defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
+import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
 import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
 import { aboutText, countWords, fileName, formatOf, isCode, loadDocument, paper, stemOf, suggestName, writeDocument, type Loaded } from './document';
 import { insertSlice, selectedSlice } from './editor/clipboard';
@@ -52,12 +53,30 @@ interface OpenDocument {
 const INLINE: InlineStyle[] = ['bold', 'italic', 'underline', 'strike', 'highlight', 'code'];
 const BLOCK: BlockStyle[] = ['h1', 'h2', 'h3', 'body', 'quote', 'bullet', 'number'];
 const THEMES: Settings['theme'][] = ['acme', 'ember', 'slate', 'auto'];
+/** To measure how wide a character is, on average. */
 const SAMPLE = 'Det var en gång en räv som skrev så långa meningar att bläcket tog slut mitt i dem, och då fick han börja om från början nästa dag. ';
+
+/** Where to go on after the window has been built again. */
+interface Again {
+  settings?: boolean;
+  format?: Format;
+  at?: number;
+  draft?: string;
+  path?: string;
+}
+const AGAIN = 'foxy-again';
+function takeAgain(): Again | undefined {
+  const again = sessionStorage.getItem(AGAIN);
+  sessionStorage.removeItem(AGAIN);
+  return again ? (JSON.parse(again) as Again) : undefined;
+}
 
 export class App {
   private settings: Settings = defaults();
   private rc = '';
   private rcPath = '';
+  /** The language of the computer. */
+  private system = '';
   private doc: OpenDocument | undefined;
   private words = 0;
   private readonly rhythm = new Rhythm();
@@ -90,11 +109,11 @@ export class App {
     this.fox = new FoxWindow({ api, mac: this.mac, format: () => this.doc?.format, model: () => this.settings.model, closed: () => this.focus() });
 
     const corner = (id: string, icon: string, key: string, title: string) =>
-      h('button.corner-key', { tabIndex: -1, title, 'aria-label': title, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.act(id) }, h('span', { html: icon }), h('kbd', null, 'mellanslag'), key && h('kbd', null, key));
+      h('button.corner-key', { tabIndex: -1, title, 'aria-label': title, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.act(id) }, h('span', { html: icon }), h('kbd', null, t('keys.Space')), key && h('kbd', null, key));
     this.root.append(
       h('div.strip'),
       this.tree.dom,
-      h('div.middle', null, this.menu.dom, h('nav.corner', null, corner('files', ICONS.panel, 'e', 'Visa filer (mellanslag e)'), corner('menu', ICONS.menu, '', 'Meny (mellanslag)')), this.page, this.companion.dom, this.output.dom, this.start.dom),
+      h('div.middle', null, this.menu.dom, h('nav.corner', null, corner('files', ICONS.panel, 'e', t('menu.cornerFiles')), corner('menu', ICONS.menu, '', t('menu.cornerMenu'))), this.page, this.companion.dom, this.output.dom, this.start.dom),
       this.clips.dom,
       this.status.dom);
     setUpVim(this.vimHost(), MENU_KEYS);
@@ -102,15 +121,36 @@ export class App {
     this.listen();
   }
 
-  async begin(): Promise<void> {
-    const info: StartInfo = await this.api.start();
+  async begin(info: StartInfo): Promise<void> {
     this.rcPath = info.rcPath;
+    this.system = info.system;
     this.useRc(info.rc);
     void this.takeClipboard();
-    if (info.file) this.show(info.file);
+    const again = takeAgain();
+    if (again) await this.goOn(again, info);
+    else if (info.file) this.show(info.file);
     else this.start.show(info.recent, info.drafts);
     this.describe();
     document.body.classList.add('is-ready');
+  }
+
+  /** Every word is put in place when the window is built, so another language means building it again. */
+  private async startOver(settingsOpen = false): Promise<void> {
+    const { doc } = this;
+    await this.keepDraft();
+    const again: Again = { settings: settingsOpen, ...(doc && { format: doc.format, at: doc.view.state.selection.main.head, ...(doc.dirty ? { draft: doc.id } : { path: doc.path }) }) };
+    sessionStorage.setItem(AGAIN, JSON.stringify(again));
+    location.reload();
+  }
+  private async goOn({ settings, format, at = 0, draft, path }: Again, info: StartInfo): Promise<void> {
+    if (draft) await this.recover(draft);
+    else if (path) await this.open(path);
+    else if (format) this.fresh(format);
+    else this.start.show(info.recent, info.drafts);
+    const view = this.doc?.view;
+    view?.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) }, scrollIntoView: true });
+    this.status.say('');
+    if (settings) this.act('settings');
   }
 
   // -------------------------------------------------------------- settings
@@ -119,9 +159,10 @@ export class App {
     this.rc = text;
     const rc: Rc = parseRc(text);
     this.settings = rc.settings;
+    if (languageOf(rc.settings.language, this.system) !== language()) return void this.startOver();
     const bad = applyMappings(rc.mappings, rc.unmappings, rc.engine);
     this.settle();
-    const problem = rc.problems[0] ? `foxyrc rad ${rc.problems[0].line}: ${rc.problems[0].message}` : bad[0] && `foxyrc: förstår inte ${bad[0]}`;
+    const problem = rc.problems[0] ? t('rc.problem', { line: rc.problems[0].line, problem: rc.problems[0].message }) : bad[0] && t('rc.unclear', { what: bad[0] });
     if (problem) this.status.say(problem, true);
   }
 
@@ -163,7 +204,8 @@ export class App {
   private change(name: OptionName, value: OptionValue): void {
     (this.settings as unknown as Record<string, OptionValue>)[name] = value;
     this.rc = updateRc(this.rc, name, value);
-    void this.api.writeRc(this.rc);
+    const written = this.api.writeRc(this.rc);
+    if (name === 'language' && languageOf(this.settings.language, this.system) !== language()) return void written.then(() => this.startOver(!!openModal()));
     this.settle();
     if (name === 'fullscreen') this.api.fullScreen(value as boolean);
   }
@@ -175,6 +217,7 @@ export class App {
       const result = readSet(arg, this.settings);
       if (result.kind === 'error') return this.status.say(result.message);
       if (result.kind === 'show') this.status.say(writeSet(result.name, this.settings[result.name] as OptionValue));
+      else if (result.kind === 'change' && result.name === 'language') this.change('language', result.value); // This one is always remembered.
       else if (result.kind === 'change') {
         (this.settings as unknown as Record<string, OptionValue>)[result.name] = result.value;
         this.settle();
@@ -193,7 +236,7 @@ export class App {
     this.start.hide();
     const frame = h('div.editor', { class: content.format === 'docx' ? 'is-docx' : content.code ? 'is-code' : 'is-md' });
     this.page.replaceChildren(this.scroll.dom, frame);
-    const view = createEditor(frame, { ...content, hint: content.hint ?? (content.text ? undefined : 'Tryck i eller klicka här, och skriv.') }, {
+    const view = createEditor(frame, { ...content, hint: content.hint ?? (content.text ? undefined : t('say.write')) }, {
       settings: () => this.settings,
       key: (event) => this.shortcut(event),
       changed: (changed) => this.changed(changed),
@@ -234,7 +277,7 @@ export class App {
 
   private fresh(format: Format, byMouse = false): void {
     const { settings } = this;
-    this.use(format === 'docx' ? { format, text: '', meta: newMeta(settings.docfont, settings.paragraphs) } : { format, text: '' }, { name: 'Utan namn' });
+    this.use(format === 'docx' ? { format, text: '', meta: newMeta(settings.docfont, settings.paragraphs) } : { format, text: '' }, { name: t('say.untitled') });
     if (byMouse) enterInsert(this.doc!.view);
   }
 
@@ -244,9 +287,9 @@ export class App {
       const loaded = loadDocument(file.bytes, file.format, code);
       this.use(loaded.content, { path: file.path, name: file.name, modified: file.modified, ...about }, loaded);
       if (!code) this.api.note(file.path, aboutText(this.doc!.view.state.doc.toString()));
-      if (!file.writable) this.status.say('Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.');
+      if (!file.writable) this.status.say(t('say.readOnly'));
     } catch (error) {
-      this.status.say(`${file.name} går inte att läsa: ${(error as Error).message}`, true);
+      this.status.say(t('say.unreadable', { name: file.name, reason: (error as Error).message }), true);
       if (!this.doc) void this.showStart();
     }
   }
@@ -266,11 +309,11 @@ export class App {
     if (!draft) return this.showStart();
     const loaded = loadDocument(draft.data, draft.format, !!draft.path && isCode(draft.path));
     const file = draft.path ? await this.api.read(draft.path).catch(() => undefined) : undefined;
-    const doc = this.use(loaded.content, { id, name: draft.path ? fileName(draft.path) : 'Utan namn', path: draft.path, modified: file?.modified }, loaded);
+    const doc = this.use(loaded.content, { id, name: draft.path ? fileName(draft.path) : t('say.untitled'), path: draft.path, modified: file?.modified }, loaded);
     // Nothing in the file is known to be the same, so it counts as changed until it is saved.
     doc.saved = { text: doc.view.state.doc.append(doc.view.state.toText('\0')) };
     this.changed(false);
-    this.status.say('Utkastet är tillbaka. Spara det med :w.');
+    this.status.say(t('say.recovered'));
   }
 
   private async showStart(): Promise<void> {
@@ -322,20 +365,20 @@ export class App {
     const same = target === doc.path;
     const format = formatOf(target);
     const { state } = doc.view;
-    const folder = `${stemOf(fileName(target))}-bilder`;
+    const folder = t('say.pictures', { name: stemOf(fileName(target)) });
     try {
       const written = await writeDocument(state, format, this.settings, { crlf: doc.crlf, folder: encodeURI(folder) });
       const result = await this.api.save({ path: target, bytes: written.bytes, modified: same && !force ? doc.modified : undefined, mustBeNew: !same && !asked && !force });
       if (!result.ok) {
         if (result.reason === 'changed') {
-          if (await this.api.confirm(`${doc.name} har ändrats av någon annan`, 'Sparar du nu försvinner de ändringarna.', 'Spara ändå', 'Avbryt')) return this.write(name, true, moveThere);
-        } else this.status.say(result.reason === 'exists' ? `${fileName(target)} finns redan. Lägg till ! för att skriva över den.` : result.message, true);
+          if (await this.api.confirm(t('dialog.changedByOthers', { name: doc.name }), t('dialog.theirsLost'), t('dialog.saveAnyway'), t('dialog.cancel'))) return this.write(name, true, moveThere);
+        } else this.status.say(result.reason === 'exists' ? t('say.exists', { name: fileName(target) }) : result.message, true);
         return false;
       }
       for (const picture of written.pictures) await this.api.save({ path: this.api.resolve(`${folder}/${picture.name}`, target), bytes: picture.bytes });
-      const lost = written.lost.length ? ` MD kan inte bära med sig ${written.lost.join(', ')}.` : '';
+      const lost = written.lost.length ? ` ${t('say.lost', { what: written.lost.join(', ') })}` : '';
       if (!isCode(target)) this.api.note(target, aboutText(state.doc.toString()));
-      const says = `${fileName(target)} sparad, ${this.words.toLocaleString('sv-SE')} ord.${lost}`;
+      const says = t('say.saved', { name: fileName(target), count: this.words }) + lost;
       if (same || !doc.path || moveThere || asked) {
         await this.api.removeDraft(doc.id);
         if (format !== doc.format) {
@@ -350,12 +393,12 @@ export class App {
         }
         this.describe();
       }
-      this.status.say(same || !doc.path ? says : says.replace(' sparad', ' sparad'));
+      this.status.say(says);
       if (target === this.rcPath) this.useRc(state.doc.toString());
       else void this.afterSave(target);
       return true;
     } catch (error) {
-      this.status.say(`Det gick inte att spara: ${(error as Error).message}`, true);
+      this.status.say(t('say.notSaved', { reason: (error as Error).message }), true);
       return false;
     }
   }
@@ -378,7 +421,7 @@ export class App {
   }
 
   private quit(force: boolean): void {
-    if (!force && this.doc?.dirty) return this.status.say('Du har inte sparat. :wq sparar och avslutar, :q! avslutar ändå.', true);
+    if (!force && this.doc?.dirty) return this.status.say(t('say.unsavedQuit'), true);
     if (force && this.doc) void this.api.removeDraft(this.doc.id).then(() => this.api.closeWindow());
     else this.api.closeWindow();
   }
@@ -509,12 +552,12 @@ export class App {
       case 'theme': {
         const next = THEMES[(THEMES.indexOf(this.settings.theme) + 1) % THEMES.length];
         this.change('theme', next);
-        return this.status.say(`Tema: ${labelOf('theme', next)}`);
+        return this.status.say(t('say.theme', { name: choiceLabel('theme', next).toLowerCase() }));
       }
       case 'focus': {
         const next = { off: 'paragraph', paragraph: 'sentence', sentence: 'off' }[this.settings.focus];
         this.change('focus', next);
-        return this.status.say(`Fokus: ${labelOf('focus', next)}`);
+        return this.status.say(t('say.focus', { name: choiceLabel('focus', next).toLowerCase() }));
       }
       case 'fullscreen': return this.api.fullScreen();
       case 'larger': case 'smaller': return this.resize(id === 'larger' ? 1 : -1);
@@ -528,14 +571,14 @@ export class App {
     if (!doc || !view) return;
     const ranges = targetRanges(view.state);
     if (INLINE.includes(id as InlineStyle) || BLOCK.includes(id as BlockStyle)) {
-      if (doc.code) return this.status.say('Det här är en ren textfil. Den har ingen formatering.');
+      if (doc.code) return this.status.say(t('say.plainText'));
       const formatter = formatterFor(view.state);
       if (INLINE.includes(id as InlineStyle)) formatter.inline(view, ranges, id as InlineStyle);
       else formatter.block(view, view.state.selection.ranges.map(({ from, to }) => ({ from, to })), id as BlockStyle);
       return this.focus();
     }
     const onlyDoc = () => {
-      if (!isRich(view.state)) this.status.say('Det finns bara i DOC. Spara som .docx med :w namn.docx om du behöver det.');
+      if (!isRich(view.state)) this.status.say(t('say.onlyDoc'));
       return isRich(view.state);
     };
     switch (id) {
@@ -553,7 +596,7 @@ export class App {
         if (!onlyDoc()) return;
         const paragraphs = view.state.field(metaField).paragraphs === 'indent' ? 'space' : 'indent';
         view.dispatch({ effects: setMeta.of({ paragraphs, gap: paragraphs === 'space' ? 8 : 0 }), userEvent: 'format.document' });
-        return this.status.say(paragraphs === 'indent' ? 'Nya stycken börjar med indrag, som i en bok.' : 'Blankrad mellan styckena, som i ett brev.');
+        return this.status.say(t(paragraphs === 'indent' ? 'say.indent' : 'say.blankLine'));
       }
       case 'align-left': case 'align-center': case 'align-right': case 'align-justify': {
         if (!onlyDoc()) return;
@@ -569,8 +612,7 @@ export class App {
         const text = view.state.doc.toString();
         const paragraphs = text.split('\n').filter((line) => line.trim()).length;
         const minutes = Math.max(1, Math.round(this.words / 220));
-        const n = (value: number) => value.toLocaleString('sv-SE');
-        return this.status.say(`${n(this.words)} ord, ${n(text.replace(/\n/g, '').length)} tecken, ${n(paragraphs)} stycken. Tar ${minutes} ${minutes === 1 ? 'minut' : 'minuter'} att läsa.`, true);
+        return this.status.say(t('say.count', { words: this.words, characters: text.replace(/\n/g, '').length, paragraphs, count: minutes }), true);
       }
       case 'copy': return this.copy(view);
       case 'cut':
@@ -595,7 +637,7 @@ export class App {
     const next = by > 0 ? steps.find((step) => step > now) : steps.findLast((step) => step < now);
     if (!next) return;
     setMark(view, [{ from: main.from, to: main.to }], 'size', next === size ? '' : String(next));
-    this.status.say(`${next} punkter`);
+    this.status.say(t('say.points', { size: next }));
   }
   private search(view: EditorView): void {
     leaveInsert(view);
@@ -687,8 +729,8 @@ export class App {
     };
     const row = (name: string, about = '') => ({ title: h('span', { style: { 'font-family': fontStack(name) } }, name), about, words: `${name} ${about}`, current: name === chosen, run: () => use(name) });
     const others = (await installedFonts()).filter((name) => !HOUSE_FONTS.some((font) => font.name === name));
-    picker('fonts', rich ? (selection!.empty ? 'Typsnitt i dokumentet' : 'Typsnitt för det markerade') : 'Typsnitt', [...HOUSE_FONTS.map((font) => row(font.name, font.about)), ...others.map((name) => row(name))], {
-      placeholder: 'Sök typsnitt', onClose: () => this.focus(), below: rich ? this.sizes(view, selection!) : undefined,
+    picker('fonts', t(rich ? (selection!.empty ? 'fonts.document' : 'fonts.selection') : 'fonts.title'), [...HOUSE_FONTS.map(({ name }) => row(name, t(`fonts.about.${name}`))), ...others.map((name) => row(name))], {
+      placeholder: t('fonts.search'), onClose: () => this.focus(), below: rich ? this.sizes(view, selection!) : undefined,
     });
   }
 
@@ -696,12 +738,12 @@ export class App {
     const { size } = view.state.field(metaField);
     const now = Number(activeMarks(view.state).find((m) => m.mark === 'size')?.value ?? size);
     const row = h('div.sizes');
-    const draw = (current: number) => row.replaceChildren(h('span.sizes-label', null, 'Punkter'), ...[9, 10, 10.5, 11, 12, 13, 14, 16, 18, 24, 32, 48].map((points) =>
+    const draw = (current: number) => row.replaceChildren(h('span.sizes-label', null, t('fonts.points')), ...[9, 10, 10.5, 11, 12, 13, 14, 16, 18, 24, 32, 48].map((points) =>
       h('button.choice', { 'aria-checked': String(points === current), role: 'radio', onclick: () => {
         if (selection.empty) view.dispatch({ effects: setMeta.of({ size: points }), userEvent: 'format.document' });
         else setMark(view, [selection], 'size', points === size ? '' : String(points));
         draw(points);
-      } }, String(points).replace('.', ','))));
+      } }, points.toLocaleString(locale()))));
     draw(now);
     return row;
   }
@@ -716,7 +758,7 @@ export class App {
   private async shell(command: string, use: 'replace' | 'show' | 'insert', range?: { first: number; last: number }, script?: string): Promise<void> {
     const { doc } = this;
     if (!doc) return;
-    if (!command && !script) return this.status.say('Skriv ett kommando efter !');
+    if (!command && !script) return this.status.say(t('shell.missing'));
     const { view } = doc;
     const before = view.state.doc;
     const { from, to } = this.lines(range);
@@ -731,18 +773,18 @@ export class App {
     const failed = result.failed || result.code !== 0;
     if (failed || use === 'show') {
       this.output.show(script ?? command, result.stdout, result.failed ?? result.stderr, result.code);
-      if (failed && use !== 'show') this.status.say('Kommandot misslyckades, så texten är orörd.');
+      if (failed && use !== 'show') this.status.say(t('shell.failed'));
       return;
     }
     this.output.hide();
-    if (!view.state.doc.eq(before)) return this.status.say('Texten ändrades medan kommandot körde, så svaret lades inte in.');
+    if (!view.state.doc.eq(before)) return this.status.say(t('shell.late'));
     const said = result.stdout.replace(/\r\n?/g, '\n').replace(/\n$/, '');
     if (use === 'insert') return this.insertAfter(said, range?.last);
     const old = view.state.sliceDoc(from, to);
-    if (said === old) return this.status.say('Kommandot ändrade ingenting.');
+    if (said === old) return this.status.say(t('shell.same'));
     const slice = isRich(view.state) ? carryOver(cut(view.state.field(richField), before, from, to), said) : undefined;
     view.dispatch({ changes: { from, to, insert: said }, selection: { anchor: from }, annotations: slice ? withSlice.of(slice) : undefined, userEvent: 'input.filter', scrollIntoView: true });
-    this.status.say(result.stderr.trim() || `${said.split('\n').length} rader från ${script ?? command.split(/\s/)[0]}`);
+    this.status.say(result.stderr.trim() || t('shell.lines', { count: said.split('\n').length, command: script ?? command.split(/\s/)[0] }));
   }
 
   private insertAfter(text: string, line?: number): void {
@@ -757,11 +799,11 @@ export class App {
     const { main } = view.state.selection;
     const range = main.empty ? undefined : { first: view.state.doc.lineAt(main.from).number, last: view.state.doc.lineAt(main.to).number };
     const scripts = await this.api.scripts();
-    picker('scripts', range ? 'Kör skript på det markerade' : 'Kör skript på hela texten', scripts.map((script) => ({
+    picker('scripts', t(range ? 'scripts.selection' : 'scripts.all'), scripts.map((script) => ({
       title: script.title, about: script.about || script.file, words: `${script.title} ${script.about} ${script.file}`, run: () => void this.shell('', 'replace', range, script.file),
     })), {
-      placeholder: 'Sök skript', onClose: () => this.focus(), empty: 'Här finns inga skript än.',
-      below: h('p.pick-foot', null, 'Skripten får texten in, och det de skriver ut tar dess plats. ', h('button.word', { onclick: () => this.api.openScriptFolder() }, 'Öppna mappen')),
+      placeholder: t('scripts.search'), onClose: () => this.focus(), empty: t('scripts.none'),
+      below: h('p.pick-foot', null, `${t('scripts.foot')} `, h('button.word', { onclick: () => this.api.openScriptFolder() }, t('scripts.folder'))),
     });
   }
 
@@ -779,7 +821,7 @@ export class App {
     await document.fonts.ready;
     const result = await this.api.exportPdf(target);
     this.sheet.replaceChildren();
-    this.status.say(result.ok ? `${fileName(target)} är klar.` : `Det blev ingen PDF: ${result.message}`, !result.ok);
+    this.status.say(result.ok ? t('say.pdf', { name: fileName(target) }) : t('say.noPdf', { reason: result.message }), !result.ok);
   }
 
   // -------------------------------------------------------------- Vim's commands, and news from the computer
@@ -796,7 +838,7 @@ export class App {
         edit: (name, force) => {
           if (!name) return void (this.doc?.path && this.open(this.doc.path, true));
           const path = /^\$(FOXYRC|MYVIMRC)$/i.test(name) ? this.rcPath : this.api.resolve(name, this.doc?.path);
-          if (this.doc?.dirty && !force) return this.status.say('Du har inte sparat. Lägg till ! för att öppna ändå.', true);
+          if (this.doc?.dirty && !force) return this.status.say(t('say.unsavedOpen'), true);
           void this.open(path, force);
         },
         fresh: () => this.fresh(this.doc?.format ?? 'md'),
@@ -816,7 +858,7 @@ export class App {
           void this.api.scripts().then((scripts) => {
             const script = scripts.find((s) => s.file === name || stemOf(s.file) === name);
             if (script) void this.shell('', 'replace', lines, script.file);
-            else this.status.say(`Det finns inget skript som heter ${name}.`);
+            else this.status.say(t('scripts.unknown', { name }));
           });
         },
         export: (name) => void this.exportPdf(name),
@@ -867,9 +909,5 @@ export class App {
   }
 }
 
-const labelOf = (name: OptionName, value: string): string => {
-  const option = findOption(name)!;
-  return option.type === 'choice' ? (option.choices.find(([v]) => v === value)?.[1].toLowerCase() ?? value) : value;
-};
 const sameLook = (a: DocMeta, b: DocMeta | undefined): boolean => !!b && a.font === b.font && a.size === b.size && a.paragraphs === b.paragraphs && a.gap === b.gap;
 const quote = (path: string, platform: FoxyApi['platform']): string => (platform === 'windows' ? `"${path}"` : `'${path.replace(/'/g, `'\\''`)}'`);

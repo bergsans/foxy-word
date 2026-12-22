@@ -10,7 +10,8 @@ import { access, mkdir, open, rename, rm, stat, statfs } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FoxAnswer, FoxState } from '../shared/api';
-import { ANSWER_SCHEMA, askAs, SYSTEM } from '../shared/fox-brain';
+import { ANSWER_SCHEMA, askAs, system } from '../shared/fox-brain';
+import { t } from '../shared/i18n';
 
 interface Model {
   file: string;
@@ -31,6 +32,8 @@ const MODELS: Record<string, Model> = {
   },
 };
 const IDLE = 10 * 60_000;
+/** Something that can be said to the user as it is. */
+class Reason extends Error {}
 
 const folder = (): string => process.env.FOXY_MODELS ?? join(app.getPath('userData'), 'models');
 const there = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
@@ -76,7 +79,7 @@ function startBrain(): Brain {
       stop: () => void child.kill('SIGKILL'),
     };
   }
-  const child = utilityProcess.fork(script, [], { serviceName: 'Foxy Word: räven', stdio });
+  const child = utilityProcess.fork(script, [], { serviceName: 'Foxy Word: the fox', stdio });
   return { tell: (message) => child.postMessage(message), heard: (listener) => void child.on('message', listener), gone: (listener) => void child.once('exit', listener), stop: () => void child.kill() };
 }
 
@@ -102,13 +105,13 @@ export class Fox {
     if (this.current?.model === model && (this.current.state === 'fetching' || this.current.state === 'waking' || this.current.state === 'awake')) return this.current;
     const kind = kindOf(model);
     if (kind.kind === 'ollama' || kind.kind === 'server') return { state: 'awake', model };
-    if (kind.kind === 'unknown') return { state: 'broken', model, message: `Jag känner inte till modellen ”${model}”.` };
+    if (kind.kind === 'unknown') return { state: 'broken', model, message: t('fox.model.unknown', { model }) };
     const path = kind.kind === 'file' ? kind.path : join(folder(), kind.model.file);
     if (await there(path)) {
       this.wake(model, path);
       return this.current!;
     }
-    return kind.kind === 'file' ? { state: 'broken', model, message: `Modellen finns inte: ${path}.` } : { state: 'absent', model, size: kind.model.size };
+    return kind.kind === 'file' ? { state: 'broken', model, message: t('fox.model.missing', { path }) } : { state: 'absent', model, size: kind.model.size };
   }
 
   private wake(model: string, path: string): void {
@@ -122,7 +125,7 @@ export class Fox {
       if (worker !== this.worker) return;
       if (message.type === 'awake') this.set({ state: 'awake', model });
       else if (message.type === 'broken') {
-        this.set({ state: 'broken', model, message: 'Språkmodellen gick inte att starta på den här datorn.' });
+        this.set({ state: 'broken', model, message: t('fox.model.cannotStart') });
         console.error('fox:', message.message);
       } else {
         this.waiting.get(message.id)?.(message.raw === undefined ? { id: message.id, error: message.error ?? '' } : { id: message.id, raw: message.raw });
@@ -134,12 +137,12 @@ export class Fox {
       if (worker !== this.worker) return;
       if (code) console.error('fox: the model’s process ended with code', code);
       this.worker = this.loaded = undefined;
-      for (const [id, answer] of this.waiting) answer({ id, error: 'Räven somnade.' });
+      for (const [id, answer] of this.waiting) answer({ id, error: 'He fell asleep' });
       this.waiting.clear();
-      if (this.current?.state === 'waking') this.set({ state: 'broken', model, message: 'Språkmodellen gick inte att starta på den här datorn.' });
+      if (this.current?.state === 'waking') this.set({ state: 'broken', model, message: t('fox.model.cannotStart') });
       else this.current = undefined;
     });
-    worker.tell({ type: 'wake', path, system: SYSTEM, schema: ANSWER_SCHEMA });
+    worker.tell({ type: 'wake', path, system: system(), schema: ANSWER_SCHEMA });
   }
 
   /** A model takes a few gigabytes of memory, so it is let go when nobody has asked for a while. */
@@ -165,7 +168,7 @@ export class Fox {
       return { id, error: (error as Error).message };
     }
     const state = await this.state(model);
-    if (state.state !== 'awake' && state.state !== 'waking') return { id, error: 'Räven sover.' };
+    if (state.state !== 'awake' && state.state !== 'waking') return { id, error: 'He is asleep' };
     // Several windows may ask at the same time, each with its own numbers.
     const own = ++this.next;
     return new Promise((resolve) => {
@@ -204,12 +207,12 @@ export class Fox {
         done = 0;
       }
       const room = await statfs(folder()).catch(() => undefined);
-      if (room && room.bavail * room.bsize < model.size - done + 500_000_000) throw new Error('Det får inte plats på disken.');
+      if (room && room.bavail * room.bsize < model.size - done + 500_000_000) throw new Reason(t('fox.model.noRoom'));
       this.set({ state: 'fetching', model: name, done, total: model.size });
       if (done < model.size) {
         // Goes on from where it was, if it was interrupted.
         const response = await net.fetch(model.url, { headers: done ? { Range: `bytes=${done}-` } : {}, signal: stop.signal });
-        if (!response.ok || !response.body) throw new Error(`Servern svarade ${response.status}.`);
+        if (!response.ok || !response.body) throw new Reason(t('fox.model.server', { status: response.status }));
         if (done && response.status !== 206) done = 0;
         const file = await open(part, done ? 'a' : 'w');
         let told = 0;
@@ -229,13 +232,13 @@ export class Fox {
       // Only the very file that we have tried is let in.
       if (done !== model.size || (await sha256(part)) !== model.sha256) {
         await rm(part, { force: true });
-        throw new Error('Filen blev inte hel.');
+        throw new Reason(t('fox.model.incomplete'));
       }
       await rename(part, path);
       this.wake(name, path);
     } catch (error) {
       if (stop.signal.aborted) this.set({ state: 'absent', model: name, size: model.size });
-      else this.set({ state: 'broken', model: name, message: `Modellen gick inte att hämta. ${/^(Servern|Filen|Det får)/.test((error as Error).message) ? (error as Error).message : 'Är du ansluten till nätet?'}` });
+      else this.set({ state: 'broken', model: name, message: t('fox.model.notFetched', { reason: error instanceof Reason ? error.message : t('fox.model.offline') }) });
     } finally {
       this.fetching = undefined;
     }
@@ -249,10 +252,10 @@ function sha256(path: string): Promise<string> {
   });
 }
 
-const MESSAGES = (question: string) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: question }];
+const MESSAGES = (question: string) => [{ role: 'system', content: system() }, { role: 'user', content: question }];
 async function post(url: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await net.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`Servern svarade ${response.status}.`);
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return (await response.json()) as Record<string, unknown>;
 }
 async function fromOllama(model: string, question: string): Promise<string> {

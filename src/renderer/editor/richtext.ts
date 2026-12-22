@@ -2,6 +2,7 @@
 import { invertedEffects } from '@codemirror/commands';
 import { Annotation, EditorState, Facet, RangeSet, StateEffect, StateField, type Extension, type Range, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject } from '../../shared/document';
 import {
   addSpan, applyPatch, BODY, clearSpans, covered, cut, follow, inherited, isHeading, isPlain, mapPatch, marksAt, OBJECT,
@@ -317,10 +318,10 @@ class ObjectWidget extends WidgetType {
         for (const cell of row) tr.insertCell().textContent = cell;
       }
       span.append(table);
-      span.title = 'Tabellen sparas som den är. Den går inte att redigera här.';
+      span.title = t('word.table');
     } else {
       span.textContent = object.label ?? 'Objekt';
-      span.title = 'Sparas som det är. Går inte att redigera här.';
+      span.title = t('word.kept');
     }
     return span;
   }

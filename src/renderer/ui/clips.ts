@@ -1,5 +1,6 @@
 // What has been copied and cut, the latest first. The marked one is what `p` puts in, and what
 // other programs get when you paste there.
+import { t } from '../../shared/i18n';
 import type { Slice } from '../../shared/rich';
 import { h } from './dom';
 
@@ -8,15 +9,15 @@ const LIMIT = 12;
 
 export class Clips {
   readonly dom: HTMLElement;
-  private readonly list = h('div.clips-list', { role: 'listbox', tabIndex: 0, 'aria-label': 'Urklipp' });
+  private readonly list = h('div.clips-list', { role: 'listbox', tabIndex: 0, 'aria-label': t('clips.title') });
   private clips: Clip[] = [];
   private at = 0;
 
   constructor(private readonly host: { choose(clip: Clip): void; current(): string; leave(): void; paste(): void }) {
     this.dom = h('aside.clips', { hidden: true },
-      h('header.tree-tag', null, h('span.tree-title', null, 'Urklipp'), h('button.word', { tabIndex: -1, onclick: () => this.toggle() }, h('kbd', null, 'esc'), 'Stäng')),
+      h('header.tree-tag', null, h('span.tree-title', null, t('clips.title')), h('button.word', { tabIndex: -1, onclick: () => this.toggle() }, h('kbd', null, 'esc'), t('dialog.close'))),
       this.list,
-      h('footer.tree-keys', null, h('span', null, h('kbd', null, '1–9'), 'väljer'), h('span', null, h('kbd', null, 'p'), 'klistrar in i texten')));
+      h('footer.tree-keys', null, h('span', null, h('kbd', null, '1–9'), t('clips.choose')), h('span', null, h('kbd', null, 'p'), t('clips.paste'))));
     this.list.onkeydown = (event) => this.key(event);
     // Only the marking changes: a list that was drawn anew under the mouse would lose the click.
     this.list.onfocus = this.list.onblur = () => this.mark();
@@ -67,7 +68,7 @@ export class Clips {
     this.list.replaceChildren(...(this.clips.length
       ? this.clips.map((clip, i) => h('button.clip', { role: 'option', tabIndex: -1, 'aria-selected': String(i === marked), onmousedown: (event: Event) => event.preventDefault(), onclick: () => { this.choose(i); this.host.leave(); } },
           h('kbd', null, i < 9 ? String(i + 1) : ''), h('span.clip-text', null, clip.text.trim().slice(0, 400))))
-      : [h('p.tree-empty', null, 'Här hamnar det du kopierar och klipper ut.')]));
+      : [h('p.tree-empty', null, t('clips.empty'))]));
     this.mark();
   }
   private mark(): void {

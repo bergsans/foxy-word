@@ -2,6 +2,7 @@
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import type { SyntaxNode } from '@lezer/common';
 import type { MarkdownParser } from '@lezer/markdown';
+import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, RichDocument } from '../../shared/document';
 import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { frontmatter } from '../editor/markdown';
@@ -181,7 +182,7 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         return cells;
       });
       const id = `table${Object.keys(objects).length + 1}`;
-      objects[id] = { kind: 'table', block: true, label: 'Tabell', rows, xml: tableXml(rows) };
+      objects[id] = { kind: 'table', block: true, label: t('word.tableName'), rows, xml: tableXml(rows) };
       start(BLOCK);
       text += OBJECT;
       spans.push({ from: text.length - 1, to: text.length, mark: 'object', value: id });
@@ -282,11 +283,11 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     if (!object) return '';
     if (object.kind === 'image') {
       const src = picture(object, id);
-      if (!src) lost.add('bilder');
-      return src ? `![${object.label ?? 'Bild'}](${/[\s()]/.test(src) ? `<${src}>` : src})` : object.label ?? '';
+      if (!src) lost.add(t('say.lostPictures'));
+      return src ? `![${object.label ?? t('word.picture')}](${/[\s()]/.test(src) ? `<${src}>` : src})` : object.label ?? '';
     }
     if (object.kind === 'note') {
-      const name = `${/endnote/.test(object.xml) ? 'slut' : ''}${object.label}`;
+      const name = `${/endnote/.test(object.xml) ? 'end' : ''}${object.label}`;
       notes.set(name, noteText(meta, object));
       return `[^${name}]`;
     }
@@ -307,8 +308,8 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     pieces.forEach(({ text: said, marks }, index) => {
       const object = marks.find((m) => m.mark === 'object');
       const code = marks.some((m) => m.mark === 'code') && !object;
-      if (marks.some((m) => /^(font|size|color)$/.test(m.mark))) lost.add('typsnitt, storlek och färg');
-      if (said.includes(PAGE_BREAK)) lost.add('sidbrytningar');
+      if (marks.some((m) => /^(font|size|color)$/.test(m.mark))) lost.add(t('say.lostLooks'));
+      if (said.includes(PAGE_BREAK)) lost.add(t('say.lostPageBreaks'));
       const words = said.replaceAll(PAGE_BREAK, '').replace(/\t/g, ' ');
       const core = words.trim();
       if (!core) {
@@ -352,7 +353,7 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     const para = lines[i] ?? BODY;
     const [from, to] = [pos, pos + all[i].length];
     pos = to + 1;
-    if (para.align && para.align !== 'left' && all[i].trim() !== SCENE_BREAK) lost.add('justering');
+    if (para.align && para.align !== 'left' && all[i].trim() !== SCENE_BREAK) lost.add(t('say.lostAlignment'));
 
     if (para.style === 'code') {
       const code = [all[i]];
@@ -368,7 +369,7 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
       const object = meta.objects[document.spans.find((s) => s.mark === 'object' && s.from === from)?.value ?? ''];
       if (object?.rows?.length) add('other', tableText(object.rows));
       else if (object) {
-        lost.add('en del objekt från Word');
+        lost.add(t('say.lostObjects'));
         if (object.label) add('other', escapeMarkdown(object.label, true));
       }
       continue;

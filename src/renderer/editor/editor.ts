@@ -3,6 +3,7 @@ import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/c
 import { indentUnit } from '@codemirror/language';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
+import { language } from '../../shared/i18n';
 import type { DocMeta, Format } from '../../shared/document';
 import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
@@ -31,7 +32,7 @@ const typewriter = new Compartment();
 const band = new Compartment();
 const spelling = new Compartment();
 
-const spellcheck = (on: boolean): Extension => EditorView.contentAttributes.of({ spellcheck: String(on), lang: 'sv', autocapitalize: 'off' });
+const spellcheck = (on: boolean): Extension => EditorView.contentAttributes.of({ spellcheck: String(on), lang: language(), autocapitalize: 'off' });
 
 export interface EditorHooks {
   settings: () => Settings;

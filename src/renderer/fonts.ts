@@ -1,11 +1,11 @@
 // The typefaces that come with Foxy Word. All of them may be used and shared freely
 // (SIL Open Font License, and the Go licence), so they can travel inside Word files.
 import './styles/fonts.css';
+import { locale, type Phrase } from '../shared/i18n';
 
+type FontName = Phrase extends infer Name ? (Name extends `fonts.about.${infer Font}` ? Font : never) : never;
 export interface HouseFont {
-  name: string;
-  /** Said in the list of typefaces. */
-  about: string;
+  name: FontName;
   /** What to fall back on, here and in Word. */
   generic: 'serif' | 'sans-serif' | 'monospace';
   /** The first part of the file names. */
@@ -15,15 +15,15 @@ export interface HouseFont {
 type FontKind = 'regular' | 'bold' | 'italic' | 'boldItalic';
 
 export const HOUSE_FONTS: HouseFont[] = [
-  { name: 'ET Book', about: 'Edward Tuftes bokstil, efter Bembo från 1495', generic: 'serif' },
-  { name: 'Literata', about: 'Bokstil, gjord för långa texter på skärm', generic: 'serif', file: 'literata', bold: true },
-  { name: 'EB Garamond', about: 'Efter Claude Garamonts stilar från 1500-talet', generic: 'serif', file: 'eb-garamond', bold: true },
-  { name: 'IM Fell English', about: 'Engelskt boktryck från 1600-talet, ojämnheterna med', generic: 'serif', file: 'im-fell-english' },
-  { name: 'Go', about: 'Från tecknarna bakom Plan 9:s Lucida', generic: 'sans-serif', bold: true },
-  { name: 'Go Mono', about: 'Samma familj med fast bredd och klackar', generic: 'monospace', bold: true },
-  { name: 'iA Writer Quattro', about: 'Skrivmaskin med moderna proportioner', generic: 'monospace', file: 'ia-writer-quattro', bold: true },
-  { name: 'Courier Prime', about: 'Skrivmaskin och filmmanus', generic: 'monospace', file: 'courier-prime', bold: true },
-  { name: 'Atkinson Hyperlegible', about: 'Extra tydliga bokstäver', generic: 'sans-serif', file: 'atkinson-hyperlegible', bold: true },
+  { name: 'ET Book', generic: 'serif' },
+  { name: 'Literata', generic: 'serif', file: 'literata', bold: true },
+  { name: 'EB Garamond', generic: 'serif', file: 'eb-garamond', bold: true },
+  { name: 'IM Fell English', generic: 'serif', file: 'im-fell-english' },
+  { name: 'Go', generic: 'sans-serif', bold: true },
+  { name: 'Go Mono', generic: 'monospace', bold: true },
+  { name: 'iA Writer Quattro', generic: 'monospace', file: 'ia-writer-quattro', bold: true },
+  { name: 'Courier Prime', generic: 'monospace', file: 'courier-prime', bold: true },
+  { name: 'Atkinson Hyperlegible', generic: 'sans-serif', file: 'atkinson-hyperlegible', bold: true },
 ];
 
 const generics: Record<string, string> = {
@@ -51,7 +51,7 @@ export async function installedFonts(): Promise<string[]> {
   try {
     const query = (window as unknown as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts;
     const fonts = query ? await query() : [];
-    installed = [...new Set(fonts.map((f) => f.family))].filter((f) => !f.startsWith('.')).sort((a, b) => a.localeCompare(b, 'sv'));
+    installed = [...new Set(fonts.map((f) => f.family))].filter((f) => !f.startsWith('.')).sort((a, b) => a.localeCompare(b, locale()));
   } catch {
     installed = [];
   }

@@ -61,7 +61,7 @@ export function parseXml(source: string): XmlElement {
     }
     if (!rawName) continue;
     if (closing) {
-      if (stack.length === 1) throw new Error('XML: ett element stängs som aldrig öppnats');
+      if (stack.length === 1) throw new Error('XML: an element is closed that was never opened');
       top.contentEnd = match.index;
       top.end = last;
       stack.pop();
@@ -88,7 +88,7 @@ export function parseXml(source: string): XmlElement {
     top.children.push(element);
     if (!empty) stack.push(element);
   }
-  if (stack.length > 1) throw new Error(`XML: ${stack[stack.length - 1].name} stängs aldrig`);
+  if (stack.length > 1) throw new Error(`XML: ${stack[stack.length - 1].name} is never closed`);
   return root;
 }
 

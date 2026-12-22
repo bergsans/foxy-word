@@ -1,18 +1,23 @@
 // A computer made of nothing, so that the window can be worked on in an ordinary browser.
 import type { Draft, FoxyApi, FoxState, OpenedFile, Script, TreeEntry } from '../shared/api';
 import { answerWithoutModel } from '../shared/fox-brain';
-import { STARTER_RC } from '../shared/foxyrc';
-import { formatOf } from './document';
+import { starterRc } from '../shared/foxyrc';
+import { language, languageOf, setLanguage, t, type Language } from '../shared/i18n';
+import { aboutText, formatOf } from './document';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-export function pretend(): void {
-  const query = new URLSearchParams(location.search);
-  const home = '/Users/robin/Texter';
-  const files = new Map<string, { bytes: Uint8Array; modified: number }>();
-  const folders = new Set([home, `${home}/Romanen`, `${home}/Romanen/Kapitel`, `${home}/Brev`]);
-  const put = (path: string, text: string) => files.set(path, { bytes: encode(text), modified: 1 });
-  put(`${home}/Romanen/Kapitel/01-tangenten.md`, `# Räven och tangenten
+interface Shelf {
+  home: string;
+  novel: string;
+  chapters: string;
+  files: Record<string, string>;
+}
+const SHELVES: Record<Language, Shelf> = {
+  sv: {
+    home: 'Texter', novel: 'Romanen', chapters: 'Kapitel',
+    files: {
+      'Romanen/Kapitel/01-tangenten.md': `# Räven och tangenten
 
 Någon hade stulit Esc-tangenten. *Igen.* Det satt ett litet mörkt hål uppe i vänstra hörnet, och ur hålet kom en svag doft av piptobak.
 
@@ -29,21 +34,63 @@ Han satt på fönsterbrädan med svansen om tassarna och en hatt som var ett num
 > Den som skriver långsamt hinner tänka. Den som skriver fort hinner ändra sig.
 
 Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tänd, och det fanns fortfarande bläck kvar i flaskan.
-`);
-  put(`${home}/Romanen/Kapitel/02-regnet.md`, '# Regnet\n\nDet regnade i tre dagar.\n');
-  put(`${home}/Romanen/synopsis.md`, '# Synopsis\n');
-  put(`${home}/Romanen/tidslinje.md`, '# Tidslinje\n');
-  put(`${home}/Brev/memoarer.md`, '# Mina memoarer\n');
-  put(`${home}/anteckningar.md`, '# Anteckningar\n\n1. Köp te\n2. Skriv klart\n');
+`,
+      'Romanen/Kapitel/02-regnet.md': '# Regnet\n\nDet regnade i tre dagar.\n', 'Romanen/synopsis.md': '# Synopsis\n', 'Romanen/tidslinje.md': '# Tidslinje\n',
+      'anteckningar.md': '# Anteckningar\n\nKöp te. Skriv klart.\n',
+    },
+  },
+  en: {
+    home: 'Writing', novel: 'The novel', chapters: 'Chapters',
+    files: {
+      'The novel/Chapters/01-the-key.md': `# The fox and the key
+
+Someone had stolen the Esc key. *Again.* There was a small dark hole in the top left corner, and out of the hole came a faint smell of pipe tobacco.
+
+“It was not me,” said the fox, before anybody had asked.
+
+He sat on the window sill with his tail around his paws and a hat that was one size too small. He had bought it at an auction, he said, from a squirrel who **claimed** to be of noble birth.
+
+## What the fox knew
+
+- that you can always take it back with \`u\`
+- that a sentence is an object, and so is a paragraph
+- that Caps Lock never made anybody happy
+
+> Write slowly and you have time to think. Write fast and you have time to change your mind.
+
+The clock struck four. The rain had started again, but the lamp on the desk was lit, and there was still ink in the bottle.
+`,
+      'The novel/Chapters/02-the-rain.md': '# The rain\n\nIt rained for three days.\n', 'The novel/synopsis.md': '# Synopsis\n', 'The novel/timeline.md': '# Timeline\n',
+      'notes.md': '# Notes\n\nBuy tea. Finish writing.\n',
+    },
+  },
+};
+
+/** In the address: ?lang=en&rc=theme=slate&open=The%20novel/Chapters/01-the-key.md&fox=awake&empty */
+export function pretend(): void {
+  const query = new URLSearchParams(location.search);
+  const system = query.get('lang') ?? 'sv';
+  setLanguage(languageOf('auto', system));
+  const shelf = SHELVES[language()];
+  const home = `/Users/robin/${shelf.home}`;
+  const blog = `${home}/Here be Seaswines`;
+  const files = new Map<string, { bytes: Uint8Array; modified: number }>();
+  const folders = new Set([home, `${home}/${shelf.novel}`, `${home}/${shelf.novel}/${shelf.chapters}`, blog]);
+  const put = (path: string, text: string) => files.set(path, { bytes: encode(text), modified: 1 });
+  for (const [name, text] of Object.entries(shelf.files)) put(`${home}/${name}`, text);
+  put(`${blog}/an-enchanted-world.md`, '# An enchanted world\n');
+  put(`${blog}/hagoromo-chalks-and-vim.md`, '# Hagoromo chalks, Progress & Vim\n');
+  put(`${blog}/when-bad-ux-is-good.md`, '# When bad UX is good\n');
+  const [first, , , , notes] = Object.keys(shelf.files);
   const rcPath = '/Users/robin/.config/foxy-word/foxyrc';
-  put(rcPath, STARTER_RC + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
+  put(rcPath, starterRc() + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
   const above = (path: string) => path.replace(/\/[^/]+$/, '') || undefined;
   const drafts = new Map<string, Draft>();
   const listeners = new Map<string, ((value: never) => void)[]>();
   const emit = (event: string, value: unknown) => listeners.get(event)?.forEach((listener) => listener(value as never));
   const read = async (path: string): Promise<OpenedFile> => {
     const file = files.get(path);
-    if (!file) throw new Error(`Filen finns inte: ${path}`);
+    if (!file) throw new Error(t('error.missing', { path }));
     return { path, name: path.split('/').pop()!, format: formatOf(path), ...file, writable: true };
   };
   const list = async (folder: string): Promise<TreeEntry[]> => {
@@ -53,35 +100,35 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
   };
   let brain: FoxState = { state: (query.get('fox') as 'absent') ?? 'absent', model: 'gemma-4-e2b', size: 3_349_516_256 };
   const scripts: Script[] = [
-    { file: 'sortera.sh', title: 'Sortera raderna', about: 'I bokstavsordning' },
-    { file: 'rubriker.sh', title: 'Bara rubrikerna', about: 'Gör en disposition av texten' },
+    { file: 'sort.sh', title: t('scripts.examples.sort.title'), about: t('scripts.examples.sort.about') },
+    { file: 'outline.sh', title: t('scripts.examples.outline.title'), about: t('scripts.examples.outline.about') },
   ];
   const api: FoxyApi = {
     platform: 'mac',
     async start() {
       const open = query.get('open');
       return {
-        rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
+        system, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
         recent: query.has('empty') ? [] : [
-          { path: `${home}/Romanen/Kapitel/01-tangenten.md`, name: '01-tangenten.md', opened: 1, ending: 'Regnet hade börjat igen, men lampan på skrivbordet var tänd, och det fanns fortfarande bläck kvar i flaskan.', shape: [3, 31, 10, 33, 3, 10, 10, 9, 14, 29], words: 134 },
-          { path: `${home}/Brev/memoarer.md`, name: 'rävens-memoarer.docx', opened: 1, ending: 'Och det var allt jag tänkte säga om hatten.', shape: [2, 44, 61, 12, 38, 70, 22, 5, 81, 47, 30, 64, 18, 9], words: 2503 },
-          { path: `${home}/anteckningar.md`, name: 'anteckningar.md', opened: 1, ending: 'Köp te. Skriv klart.', shape: [1, 2, 3, 2, 6, 2, 2], words: 18 },
+          { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
+          { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
+          { path: `${home}/${notes}`, name: notes, opened: 1, ...aboutText(shelf.files[notes]) },
         ],
         drafts: [...drafts.values()],
       };
     },
-    openDialog: async () => `${home}/anteckningar.md`,
+    openDialog: async () => `${home}/${notes}`,
     saveDialog: async (name) => `${home}/${name.split('/').pop()}`,
     read,
     async save({ path, bytes, mustBeNew }) {
-      if (mustBeNew && files.has(path)) return { ok: false, reason: 'exists', message: 'Filen finns redan' };
+      if (mustBeNew && files.has(path)) return { ok: false, reason: 'exists', message: t('error.exists') };
       files.set(path, { bytes, modified: Date.now() });
       emit('tree', above(path));
       return { ok: true, modified: files.get(path)!.modified };
     },
     exportPdf: async () => ({ ok: true, modified: 1 }),
     openWindow: () => window.open(location.href),
-    recent: async () => [{ path: `${home}/anteckningar.md`, name: 'anteckningar.md', opened: 1 }],
+    recent: async () => [{ path: `${home}/${notes}`, name: notes, opened: 1 }],
     note: () => {},
     openFolderDialog: async () => home,
     list,
@@ -114,7 +161,7 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
     removeDraft: async (id) => void drafts.delete(id),
     async run({ command, script, input = '' }) {
       const lines = input.replace(/\n$/, '').split('\n');
-      if (script === 'sortera.sh' || command === 'sort') return { code: 0, stdout: `${lines.sort((a, b) => a.localeCompare(b, 'sv')).join('\n')}\n`, stderr: '' };
+      if (script === 'sort.sh' || command === 'sort') return { code: 0, stdout: `${lines.sort((a, b) => a.localeCompare(b, 'sv')).join('\n')}\n`, stderr: '' };
       if (command.startsWith('wc')) return { code: 0, stdout: `${lines.length} ${input.split(/\s+/).filter(Boolean).length} ${input.length}\n`, stderr: '' };
       return { code: 127, stdout: '', stderr: `${command}: command not found\n` };
     },

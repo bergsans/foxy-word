@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { LANGUAGE_NAMES, setLanguage } from '../src/shared/i18n';
 import { defaults, OPTIONS, readSet, splitArgs, writeSet } from '../src/shared/options';
-import { parseRc, STARTER_RC, updateRc } from '../src/shared/foxyrc';
+import { parseRc, starterRc, updateRc } from '../src/shared/foxyrc';
 
 describe(':set', () => {
   const s = defaults();
@@ -54,8 +55,10 @@ describe('foxyrc', () => {
     expect(rc.engine).toEqual(['textwidth=70']);
     expect(rc.problems).toEqual([{ line: 6, message: 'Känner inte igen ”skrutt”' }]);
   });
-  it('starts without problems and without changing anything', () => {
-    const rc = parseRc(STARTER_RC);
+  it.each(LANGUAGE_NAMES)('starts without problems and without changing anything (%s)', (name) => {
+    setLanguage(name);
+    const rc = parseRc(starterRc());
+    setLanguage('sv');
     expect(rc.problems).toEqual([]);
     expect(rc.settings).toEqual(defaults());
   });
@@ -71,7 +74,7 @@ describe('foxyrc', () => {
     expect(updateRc('set spell\n', 'spell', false)).toBe('set nospell\n');
   });
   it('does not touch a setting that is commented out', () => {
-    expect(updateRc(STARTER_RC, 'fontsize', 21)).toContain('" set fontsize=21');
-    expect(updateRc(STARTER_RC, 'fontsize', 21).endsWith('set fontsize=21\n')).toBe(true);
+    expect(updateRc(starterRc(), 'fontsize', 21)).toContain('" set fontsize=21');
+    expect(updateRc(starterRc(), 'fontsize', 21).endsWith('set fontsize=21\n')).toBe(true);
   });
 });

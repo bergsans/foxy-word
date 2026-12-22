@@ -1,6 +1,7 @@
 // The file panel. A folder is a list of names, as in Acme, that unfolds where it stands. The
 // keys are those that a Vim user tries first, and they are written at the bottom.
 import type { FileChange, FoxyApi, TreeEntry } from '../../shared/api';
+import { t } from '../../shared/i18n';
 import { h } from './dom';
 
 export interface TreeHost {
@@ -39,9 +40,9 @@ const keep = (key: string, value: string): void => {
 
 export class Tree {
   readonly dom: HTMLElement;
-  private readonly list = h('div.tree-list', { role: 'tree', tabIndex: 0, 'aria-label': 'Filer' });
-  private readonly title = h('button.tree-title', { tabIndex: -1, title: 'Byt mapp' });
-  private readonly filter = h('input.tree-filter', { type: 'text', placeholder: 'Filtrera', spellcheck: false, hidden: true });
+  private readonly list = h('div.tree-list', { role: 'tree', tabIndex: 0, 'aria-label': t('files.title') });
+  private readonly title = h('button.tree-title', { tabIndex: -1, title: t('files.change') });
+  private readonly filter = h('input.tree-filter', { type: 'text', placeholder: t('files.filter'), spellcheck: false, hidden: true });
   private root: string | undefined;
   private readonly inside = new Map<string, TreeEntry[]>();
   private readonly unfolded = new Set<string>();
@@ -53,9 +54,9 @@ export class Tree {
   constructor(private readonly host: TreeHost) {
     const key = (keys: string, label: string) => h('span', null, h('kbd', null, keys), label);
     this.dom = h('aside.tree', { hidden: true },
-      h('header.tree-tag', null, this.title, h('button.word', { tabIndex: -1, title: 'Mappen ovanför', onclick: () => void this.up() }, h('kbd', null, '-'), 'Upp')),
+      h('header.tree-tag', null, this.title, h('button.word', { tabIndex: -1, title: t('files.above'), onclick: () => void this.up() }, h('kbd', null, '-'), t('files.up'))),
       this.filter, this.list,
-      h('footer.tree-keys', null, key('a', 'ny fil'), key('A', 'ny mapp'), key('r', 'byt namn'), key('d', 'släng'), key('/', 'filtrera'), key('esc', 'till texten')),
+      h('footer.tree-keys', null, key('a', t('files.keys.new')), key('A', t('files.keys.folder')), key('r', t('files.keys.rename')), key('d', t('files.keys.trash')), key('/', t('files.keys.filter')), key('esc', t('files.keys.text'))),
       h('div.tree-edge', { onpointerdown: (event: PointerEvent) => this.resize(event) }));
     const width = Number(kept(WIDTH));
     if (width) this.dom.style.width = `${width}px`;
@@ -124,7 +125,7 @@ export class Tree {
     this.unfolded.clear();
     this.inside.clear();
     this.title.textContent = `${folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}/`;
-    this.title.title = `${folder}\nKlicka för att byta mapp`;
+    this.title.title = t('files.changeHint', { folder });
     await this.load(folder);
     this.draw();
   }
@@ -140,7 +141,7 @@ export class Tree {
       this.inside.set(folder, await this.host.api.list(folder));
     } catch {
       this.inside.set(folder, []);
-      this.host.say(`Mappen går inte att läsa: ${folder}`);
+      this.host.say(t('files.unreadable', { folder }));
     }
     this.host.api.watch([...this.inside.keys()]);
   }
@@ -206,10 +207,10 @@ export class Tree {
         role: 'treeitem', class: [entry.folder ? 'is-folder' : 'is-file', open && 'is-unfolded', entry.path === path && 'is-current'].filter(Boolean).join(' '),
         style: { '--depth': depth }, 'aria-expanded': entry.folder ? String(open) : undefined, title: entry.path,
         onclick: () => { this.at = i; this.mark(); void this.use(entry); },
-      }, h('span.tree-name', null, entry.folder ? entry.name : stem, h('span.tree-ext', null, entry.folder ? '/' : (extension ?? ''))), entry.path === path && dirty && h('span.tree-dirty', { title: 'Osparat' }, '*')));
+      }, h('span.tree-name', null, entry.folder ? entry.name : stem, h('span.tree-ext', null, entry.folder ? '/' : (extension ?? ''))), entry.path === path && dirty && h('span.tree-dirty', { title: t('files.unsaved') }, '*')));
       if (typing && typing.kind !== 'rename' && typing.at === entry.path) rows.push(this.field(typing));
     }
-    if (!rows.length) rows.push(h('p.tree-empty', null, this.filter.value ? 'Inget passar.' : 'Här finns inga dokument än. Tryck a för att börja på ett.'));
+    if (!rows.length) rows.push(h('p.tree-empty', null, t(this.filter.value ? 'files.none' : 'files.empty')));
     this.list.replaceChildren(...rows);
     this.mark();
   }
@@ -312,7 +313,7 @@ export class Tree {
       case 'A': this.type('new-folder'); break;
       case 'r': this.type('rename'); break;
       case 'd': case 'Delete':
-        if (row) void this.host.api.confirm(`Släng ”${row.entry.name}”?`, 'Den hamnar i papperskorgen och går att ta tillbaka därifrån.', 'Släng', 'Behåll').then((yes) => (yes ? this.change({ kind: 'trash', path: row.entry.path }) : undefined)).then(() => this.list.focus());
+        if (row) void this.host.api.confirm(t('files.trash.question', { name: row.entry.name }), t('files.trash.detail'), t('files.trash.yes'), t('files.trash.no')).then((yes) => (yes ? this.change({ kind: 'trash', path: row.entry.path }) : undefined)).then(() => this.list.focus());
         break;
       case '/': this.filter.hidden = false; this.filter.focus(); break;
       case 'R': for (const folder of [...this.inside.keys()]) void this.reload(folder); break;

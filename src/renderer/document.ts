@@ -1,4 +1,5 @@
 // Between the bytes of a file and what the editor holds.
+import { t } from '../shared/i18n';
 import type { DocMeta, DocObject, Format, RichDocument } from '../shared/document';
 import { newMeta } from '../shared/document';
 import type { Settings } from '../shared/options';
@@ -87,7 +88,7 @@ export async function writeDocument(state: EditorState, target: Format, settings
     const relation = /r:(?:embed|link)="([^"]+)"/.exec(object.xml)?.[1];
     const part = relation && options.folder && pictureOf(document.meta, relation);
     if (!part) return undefined;
-    const name = `bild-${pictures.length + 1}${/\.[^.]+$/.exec(part)?.[0] ?? ''}`;
+    const name = `${t('say.picture', { number: pictures.length + 1 })}${/\.[^.]+$/.exec(part)?.[0] ?? ''}`;
     pictures.push({ name, bytes: document.meta.parts![part] });
     return `${options.folder}/${name}`;
   });
@@ -124,18 +125,14 @@ export function suggestName(state: EditorState): string {
     const words = line.replace(/^[\s#>*-]+/, '').replace(/[*_`~\ufffc\f]/g, '').replace(/[\\/:"<>|?]/g, '').trim();
     if (words) return words.split(/\s+/).slice(0, 6).join(' ').slice(0, 50).replace(/[.,;:!]+$/, '');
   }
-  return 'Utan namn';
+  return t('say.untitled');
 }
 
 const WORD = /[\p{L}\p{N}]+(?:[’'.:\u2011-][\p{L}\p{N}]+)*/gu;
 export const countWords = (text: string): number => text.match(WORD)?.length ?? 0;
 
 /** What the first page shows, to remember a text by. */
-export function aboutText(text: string): { ending: string; shape: number[]; words: number } {
+export function aboutText(text: string): { ending: string; words: number } {
   const paragraphs = text.split('\n').map((line) => line.replace(/^[\s#>*+-]+|[*_`~\ufffc\f]/g, '').trim()).filter(Boolean);
-  const shape = paragraphs.map(countWords);
-  // The last paragraphs, until there is something to remember.
-  let ending = '';
-  for (let i = paragraphs.length - 1; i >= 0 && ending.length < 60; i--) ending = `${paragraphs[i]} ${ending}`;
-  return { ending: ending.trim().slice(-200), shape, words: shape.reduce((sum, n) => sum + n, 0) };
+  return { ending: (paragraphs.at(-1) ?? '').slice(-200), words: countWords(paragraphs.join('\n')) };
 }

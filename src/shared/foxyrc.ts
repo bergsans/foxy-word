@@ -1,6 +1,7 @@
 // The configuration file. It is a small part of Vim's own language: `set`,
 // the `map` family and comments. The settings dialog edits the same file, and
 // leaves everything it does not understand alone.
+import { t } from './i18n';
 import { defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from './options';
 
 export interface Mapping {
@@ -45,18 +46,18 @@ export function parseRc(text: string): Rc {
     const map = /^([nvxio]?)(nore)?map$/.exec(command);
     if (map) {
       const keys = /^(?:<(?:silent|buffer|nowait|unique|expr)>\s*)*(\S+)\s+(.+)$/s.exec(rest);
-      if (!keys) return void problem(`${command} behöver en tangent och vad den ska göra`);
+      if (!keys) return void problem(t('rc.map', { command }));
       rc.mappings.push({ mode: MODES[map[1]], from: expand(keys[1]), to: expand(keys[2].trim()), noremap: !!map[2] });
       return;
     }
     const unmap = /^([nvxio]?)unmap$/.exec(command);
     if (unmap) {
-      if (!rest) return void problem(`${command} behöver en tangent`);
+      if (!rest) return void problem(t('rc.unmap', { command }));
       rc.unmappings.push({ mode: MODES[unmap[1]], from: expand(rest) });
       return;
     }
     if (/^let$/.test(command) && /mapleader/.test(rest)) return; // The leader is always the space bar.
-    problem(`Känner inte igen ”${command}”`);
+    problem(t('rc.unknown', { command }));
   });
   return rc;
 }
@@ -99,18 +100,25 @@ function settingOf(arg: string): OptionName | undefined {
   return result.kind === 'change' || result.kind === 'show' ? result.name : undefined;
 }
 
-export const STARTER_RC = `" Inställningar för Foxy Word. Samma språk som en vimrc: allt efter " är en kommentar.
-" Ändra här och spara, eller använd reglagen (mellanslag och sedan komma). Räven kan svara på frågor.
-
-" set theme=ember              " acme, ember, slate eller auto
-" set fontsize=21
-" set linewidth=60             " tecken per rad
-" set focus=paragraph          " tona ned allt utom stycket du är i
-" set typewriter               " håll raden mitt på skärmen
-" set norelativenumber
-" set nofullscreen             " starta i ett fönster
-
-" Egna tangenter:
-" imap jj <Esc>
-" nmap <leader>v :%!mitt-skript.sh<CR>
-`;
+/** What the file says before anybody has written in it: some settings to try, all of them switched off. */
+export function starterRc(): string {
+  const said = (name: 'title' | 'how' | 'theme' | 'linewidth' | 'focus' | 'typewriter' | 'window' | 'keys' | 'script') => t(`rc.starter.${name}`);
+  const example = (set: string, about = '') => `" ${set}${about && `${' '.repeat(Math.max(1, 29 - set.length))}" ${about}`}`;
+  return [
+    `" ${said('title')}`,
+    `" ${said('how')}`,
+    '',
+    example('set theme=ember', said('theme')),
+    example('set fontsize=21'),
+    example('set linewidth=60', said('linewidth')),
+    example('set focus=paragraph', said('focus')),
+    example('set typewriter', said('typewriter')),
+    example('set norelativenumber'),
+    example('set nofullscreen', said('window')),
+    '',
+    `" ${said('keys')}`,
+    example('imap jj <Esc>'),
+    example(`nmap <leader>v :%!${said('script')}<CR>`),
+    '',
+  ].join('\n');
+}

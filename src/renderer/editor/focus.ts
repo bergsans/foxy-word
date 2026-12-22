@@ -106,9 +106,11 @@ export function currentLine(on: boolean): Extension {
       const outer = view.scrollDOM.getBoundingClientRect();
       const text = view.contentDOM.getBoundingClientRect();
       const numbers = view.dom.querySelector('.fw-numbers')?.getBoundingClientRect();
-      const { defaultLineHeight, scaleX, scaleY } = view;
-      // As tall as an ordinary row, or as the letters when they are larger.
-      const height = Math.max(defaultLineHeight, (at.bottom - at.top) / scaleY);
+      const { scaleX, scaleY } = view;
+      // As tall as an ordinary row, or as the letters when they are larger. The editor's own
+      // idea of an ordinary row comes from the first short line, which may be a heading.
+      const row = parseFloat(getComputedStyle(view.contentDOM).lineHeight) || view.defaultLineHeight;
+      const height = Math.max(row, (at.bottom - at.top) / scaleY);
       const middle = ((at.top + at.bottom) / 2 - outer.top) / scaleY + view.scrollDOM.scrollTop;
       const left = ((numbers ? numbers.right - 46 : text.left - 14) - outer.left) / scaleX;
       return [new RectangleMarker('fw-band-row', left, middle - height / 2, (text.right - outer.left) / scaleX + 14 - left, height)];

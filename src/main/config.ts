@@ -3,7 +3,7 @@ import { app } from 'electron';
 import { readFileSync, watch } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { parseRc, STARTER_RC } from '../shared/foxyrc';
+import { parseRc, starterRc } from '../shared/foxyrc';
 import type { Settings } from '../shared/options';
 
 /** Beside the other dotfiles, so that it can be kept with them. */
@@ -17,7 +17,7 @@ export function readRc(): string {
   try {
     text = readFileSync(rcPath(), 'utf8');
   } catch {
-    text = STARTER_RC;
+    text = starterRc();
     void writeRc(text).catch(() => {});
   }
   return text;
@@ -33,6 +33,9 @@ export function writeRc(next: string): Promise<void> {
   });
   return writing;
 }
+
+/** The file was saved as a document, from one of our own windows. */
+export const rcSaved = (next: string): void => void (text = next);
 
 /** Also when the file is changed in another editor. */
 export function watchRc(changed: (text: string) => void): void {

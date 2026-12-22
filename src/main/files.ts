@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { constants, watch, type FSWatcher } from 'node:fs';
 import { access, chmod, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { find, locale, t } from '../shared/i18n';
 import type { Draft, FileChange, FileChangeResult, OpenedFile, Recent, SaveRequest, SaveResult, TreeEntry } from '../shared/api';
 
 const LIMIT = 80 * 1024 * 1024;
@@ -12,10 +13,10 @@ export const OPENABLE = ['.md', '.markdown', '.mdown', '.txt', '.text', '.docx']
 
 export async function readDocument(path: string): Promise<OpenedFile> {
   const info = await stat(path).catch(() => undefined);
-  if (!info) throw new Error(`Filen finns inte: ${path}`);
-  if (info.isDirectory()) throw new Error(`Det är en mapp: ${path}`);
-  if (info.size > LIMIT) throw new Error(`${basename(path)} är för stor för Foxy Word`);
-  if (/\.doc$/i.test(path)) throw new Error('Det är ett gammalt Word-format. Öppna filen i Word eller LibreOffice och spara den som .docx.');
+  if (!info) throw new Error(t('error.missing', { path }));
+  if (info.isDirectory()) throw new Error(t('error.folder', { path }));
+  if (info.size > LIMIT) throw new Error(t('error.tooBig', { name: basename(path) }));
+  if (/\.doc$/i.test(path)) throw new Error(t('error.oldWord'));
   const bytes = await readFile(path);
   const writable = await access(path, constants.W_OK).then(() => true, () => false);
   return { path, name: basename(path), format: extname(path).toLowerCase() === '.docx' ? 'docx' : 'md', bytes: new Uint8Array(bytes), modified: info.mtimeMs, writable };
@@ -45,8 +46,8 @@ export async function saveDocument({ path, bytes, modified, mustBeNew }: SaveReq
     // A link stays a link: it is the file it points at that is changed.
     const target = await realpath(path).catch(() => path);
     const before = await stat(target).catch(() => undefined);
-    if (before && mustBeNew) return { ok: false, reason: 'exists', message: 'Filen finns redan' };
-    if (before && modified !== undefined && Math.abs(before.mtimeMs - modified) > 1.5) return { ok: false, reason: 'changed', message: 'Filen har ändrats' };
+    if (before && mustBeNew) return { ok: false, reason: 'exists', message: t('error.exists') };
+    if (before && modified !== undefined && Math.abs(before.mtimeMs - modified) > 1.5) return { ok: false, reason: 'changed', message: 'The file has changed' };
     await mkdir(dirname(target), { recursive: true });
     if (before && !(await access(target, constants.W_OK).then(() => true, () => false))) throw Object.assign(new Error(), { code: 'EACCES' });
     try {
@@ -62,11 +63,8 @@ export async function saveDocument({ path, bytes, modified, mustBeNew }: SaveReq
   }
 }
 
-const REASONS: Record<string, string> = {
-  EACCES: 'du har inte rätt att skriva där', EPERM: 'du har inte rätt att skriva där', ENOSPC: 'disken är full', EROFS: 'disken går inte att skriva på',
-  ENAMETOOLONG: 'namnet är för långt', EISDIR: 'det är en mapp', EEXIST: 'det finns redan något med det namnet', ENOENT: 'den finns inte längre', EBUSY: 'filen används av ett annat program',
-};
-export const explain = (error: unknown, path: string): string => `${basename(path)}: ${REASONS[(error as NodeJS.ErrnoException).code ?? ''] ?? (error as Error).message}`;
+/** In plain words, for the errors that we know. */
+export const explain = (error: unknown, path: string): string => `${basename(path)}: ${find(`error.reasons.${(error as NodeJS.ErrnoException).code}`) ?? (error as Error).message}`;
 
 // ---------------------------------------------------------------- drafts and recent files
 
@@ -116,8 +114,8 @@ export async function remember(path: string): Promise<void> {
   });
   app.addRecentDocument(path);
 }
-export const noteRecent = (path: string, { ending, shape, words }: Pick<Recent, 'ending' | 'shape' | 'words'>): Promise<void> =>
-  changeRecent((list) => list.map((file) => (file.path === path ? { ...file, ending: ending?.slice(0, 200), shape: shape?.slice(0, 400), words } : file)));
+export const noteRecent = (path: string, { ending, words }: Pick<Recent, 'ending' | 'words'>): Promise<void> =>
+  changeRecent((list) => list.map((file) => (file.path === path ? { ...file, ending: ending?.slice(0, 200), words } : file)));
 
 /** One change at a time, since opening and saving can come close after each other. */
 let changing: Promise<void> = Promise.resolve();
@@ -128,10 +126,9 @@ function changeRecent(change: (list: Recent[]) => Recent[]): Promise<void> {
 
 // ---------------------------------------------------------------- folders
 
-const byName = new Intl.Collator('sv', { numeric: true, sensitivity: 'base' });
-
 export async function listFolder(folder: string): Promise<TreeEntry[]> {
   const entries = await readdir(folder, { withFileTypes: true });
+  const byName = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
   const out: TreeEntry[] = [];
   for (const entry of entries) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
@@ -147,7 +144,7 @@ export async function listFolder(folder: string): Promise<TreeEntry[]> {
 /** A name, and not a way to somewhere else. */
 const plainName = (name: string): string => {
   const wanted = name.trim();
-  if (!wanted || wanted === '.' || wanted === '..' || /[\\/\0]/.test(wanted)) throw new Error('Namnet får inte innehålla / eller \\');
+  if (!wanted || wanted === '.' || wanted === '..' || /[\\/\0]/.test(wanted)) throw new Error(t('error.badName'));
   return wanted;
 };
 
@@ -163,7 +160,7 @@ export async function changeFiles(change: FileChange, emptyWord: () => Uint8Arra
     const path = join(change.kind === 'rename' ? dirname(change.path) : change.folder, name);
     const there = await stat(path).catch(() => undefined);
     // Only the case of the letters may differ from what is there, when a name is changed.
-    if (there && !(change.kind === 'rename' && path.toLowerCase() === change.path.toLowerCase())) return { ok: false, message: `${name} finns redan.` };
+    if (there && !(change.kind === 'rename' && path.toLowerCase() === change.path.toLowerCase())) return { ok: false, message: t('error.nameExists', { name }) };
     if (change.kind === 'new-folder') await mkdir(path);
     else if (change.kind === 'rename') await rename(change.path, path);
     else await writeFile(path, extname(name).toLowerCase() === '.docx' ? emptyWord() : '', { flag: 'wx' });

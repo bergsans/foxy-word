@@ -1,5 +1,6 @@
 // The line at the bottom: where you are, what you have written, and what time it is.
 import { FOX_IN_TEXT } from '../../shared/fox-art';
+import { locale, t } from '../../shared/i18n';
 import type { Mode } from '../editor/vim';
 import { h } from './dom';
 
@@ -57,10 +58,10 @@ export class StatusBar {
   /** Vim puts its command line here. */
   readonly command = h('div.bar-command');
   private readonly mode = h('span.bar-mode');
-  private readonly name = h('button.bar-name', { tabIndex: -1, title: 'Visa i filpanelen' });
+  private readonly name = h('button.bar-name', { tabIndex: -1, title: t('status.file') });
   private readonly pending = h('span.bar-pending');
   private readonly message = h('span.bar-message', { role: 'status', 'aria-live': 'polite' });
-  private readonly words = h('button.bar-words', { tabIndex: -1, title: 'Ord du skrivit, minut för minut' });
+  private readonly words = h('button.bar-words', { tabIndex: -1, title: t('status.rhythm') });
   private readonly spark = h('span.bar-spark');
   private readonly count = h('span');
   private readonly clock = h('span.bar-clock');
@@ -70,14 +71,14 @@ export class StatusBar {
     this.name.onclick = () => act('files');
     this.words.onclick = () => act('count');
     this.words.append(this.spark, this.count);
-    const fox = h('button.bar-fox', { tabIndex: -1, title: 'Fråga räven (F1)', onclick: () => act('fox') }, FOX_IN_TEXT);
+    const fox = h('button.bar-fox', { tabIndex: -1, title: t('status.fox'), onclick: () => act('fox') }, FOX_IN_TEXT);
     this.dom = h('div.bar', null, h('div.bar-left', null, this.mode, this.name, this.pending, this.message), this.command, h('div.bar-right', null, this.words, fox, this.clock));
     this.tick();
     setInterval(() => this.tick(), 5000);
   }
 
   private tick(): void {
-    this.clock.textContent = new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    this.clock.textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   }
   showClock(on: boolean): void {
     this.clock.hidden = !on;
@@ -96,8 +97,7 @@ export class StatusBar {
     this.mode.dataset.mode = state.mode.split(' ')[0];
     this.name.textContent = state.name + (state.dirty ? '*' : '');
     this.pending.textContent = state.pending.replace(/<Space>/g, '␣').replace(/<([^>]+)>/g, '$1');
-    const number = (n: number) => n.toLocaleString('sv-SE');
-    this.count.textContent = state.selected === undefined ? `${number(state.words)} ord` : `${number(state.selected)} av ${number(state.words)} ord`;
+    this.count.textContent = state.selected === undefined ? t('status.words', { count: state.words }) : t('status.selected', { selected: state.selected, count: state.words });
     this.spark.innerHTML = sparkline(rhythm.values());
   }
 }

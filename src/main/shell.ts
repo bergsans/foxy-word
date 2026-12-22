@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import type { Script, ShellRequest, ShellResult } from '../shared/api';
+import { locale, t } from '../shared/i18n';
 import { configFolder } from './config';
 
 const windows = process.platform === 'win32';
@@ -90,8 +91,8 @@ export async function run(key: string, request: ShellRequest): Promise<ShellResu
         running.delete(key);
         resolve({ code, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), failed });
       };
-      child.on('error', (error: NodeJS.ErrnoException) => done(null, error.code === 'ENOENT' ? `Hittar inte ${basename(file)} på datorn.` : error.message));
-      child.on('close', (code, signal) => done(code, size > OUTPUT_LIMIT ? 'Kommandot skrev ut för mycket och avbröts.' : signal ? 'Kommandot avbröts.' : undefined));
+      child.on('error', (error: NodeJS.ErrnoException) => done(null, error.code === 'ENOENT' ? t('shell.notFound', { program: basename(file) }) : error.message));
+      child.on('close', (code, signal) => done(code, size > OUTPUT_LIMIT ? t('shell.tooMuch') : signal ? t('shell.stopped') : undefined));
     });
   } catch (error) {
     return { code: null, stdout: '', stderr: '', failed: (error as Error).message };
@@ -119,22 +120,26 @@ export async function scripts(): Promise<Script[]> {
   await exampleScripts();
   const names = (await readdir(scriptFolder()).catch(() => [])).filter((name) => !name.startsWith('.') && !/\.(md|txt)$|~$/i.test(name));
   const found = await Promise.all(names.map((name) => readFile(join(scriptFolder(), name), 'utf8').then((source) => describeScript(name, source)).catch(() => undefined)));
-  return found.filter((script) => script !== undefined).sort((a, b) => a.title.localeCompare(b.title, 'sv'));
+  return found.filter((script) => script !== undefined).sort((a, b) => a.title.localeCompare(b.title, locale()));
 }
 
-const EXAMPLES: Record<string, string> = windows
-  ? { 'sortera.ps1': '# Sortera raderna\n# I bokstavsordning.\n$input | Sort-Object\n' }
-  : {
-      'sortera.sh': '#!/bin/sh\n# Sortera raderna\n# I bokstavsordning. Tomma rader försvinner.\ngrep -v "^[[:space:]]*$" | sort -f\n',
-      'disposition.sh': '#!/bin/sh\n# Visa dispositionen\n# Behåller bara rubrikerna i en MD-fil. Ångra med u.\ngrep "^#"\n',
-      'pandoc-pdf.sh': '#!/bin/sh\n# Gör en PDF bredvid filen med pandoc\n# Passar för :set aftersave=pandoc-pdf.sh. Kräver att pandoc är installerat.\n[ -n "$1" ] || { echo "Spara filen först." >&2; exit 1; }\npandoc "$1" -o "${1%.*}.pdf"\n',
-    };
+/** Three scripts to begin with. The comments at the top are what the list of scripts shows. */
+function examples(): Record<string, string> {
+  const about = (name: 'sort' | 'outline' | 'pdf') => `# ${t(`scripts.examples.${name}.title`)}\n# ${t(`scripts.examples.${name}.about`)}\n`;
+  const file = (name: 'sort' | 'outline' | 'pdf') => t(`scripts.examples.${name}.file`);
+  if (windows) return { [`${file('sort')}.ps1`]: `${about('sort')}$input | Where-Object { $_.Trim() } | Sort-Object\n` };
+  return {
+    [`${file('sort')}.sh`]: `#!/bin/sh\n${about('sort')}grep -v "^[[:space:]]*$" | sort -f\n`,
+    [`${file('outline')}.sh`]: `#!/bin/sh\n${about('outline')}grep "^#"\n`,
+    [`${file('pdf')}.sh`]: `#!/bin/sh\n${about('pdf')}[ -n "$1" ] || { echo "${t('scripts.examples.pdf.first')}" >&2; exit 1; }\npandoc "$1" -o "\${1%.*}.pdf"\n`,
+  };
+}
 /** Something to start from, the first time only. What has been thrown away stays away. */
 async function exampleScripts(): Promise<void> {
   const folder = scriptFolder();
   if (await access(folder).then(() => true, () => false)) return;
   await mkdir(folder, { recursive: true });
-  for (const [name, source] of Object.entries(EXAMPLES)) {
+  for (const [name, source] of Object.entries(examples())) {
     await writeFile(join(folder, name), source);
     await chmod(join(folder, name), 0o755);
   }
