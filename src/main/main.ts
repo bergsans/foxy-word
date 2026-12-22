@@ -77,6 +77,13 @@ function lastBounds(): Partial<Electron.Rectangle> {
   }
 }
 
+/** A Mac forgets the wish if it comes before the program is in front, so it is said again. */
+function fillScreen(window: BrowserWindow, tries = 4): void {
+  if (window.isDestroyed() || window.isFullScreen() || !tries) return;
+  if (window.isFocused()) window.setFullScreen(true);
+  setTimeout(() => fillScreen(window, tries - 1), 1200);
+}
+
 function createWindow(file?: string): BrowserWindow {
   const wanted = settings();
   const others = windows.size;
@@ -97,12 +104,11 @@ function createWindow(file?: string): BrowserWindow {
 
   window.once('ready-to-show', () => {
     window.show();
-    if (mac && wanted.fullscreen) window.setFullScreen(true);
+    if (mac && wanted.fullscreen) fillScreen(window);
   });
+  // The page leaves room for the buttons that a Mac puts on a window, but not in full screen.
   const full = () => send(window, 'fullscreen', window.isFullScreen());
-  window.on('enter-full-screen', full);
-  window.on('leave-full-screen', full);
-  window.webContents.on('did-finish-load', full);
+  for (const event of ['enter-full-screen', 'leave-full-screen', 'resize', 'focus'] as const) window.on(event as 'resize', full);
   const keepBounds = () => {
     if (!window.isFullScreen() && !window.isMinimized()) try {
       writeFileSync(boundsFile(), JSON.stringify(window.getNormalBounds()));
@@ -190,11 +196,11 @@ const emptyWord = () => {
 
 function listen(): void {
   answer('start', async (open): Promise<StartInfo> => {
-    const { file } = open;
+    const { file, window } = open;
     open.file = undefined; // Only the first time. After that the window decides for itself.
     const opened = file ? await readDocument(file).catch(() => undefined) : undefined;
     if (opened) void remember(opened.path);
-    return { system: app.getLocale(), rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened, recent: await recent(), drafts: await drafts() };
+    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened, recent: await recent(), drafts: await drafts() };
   });
 
   // Files

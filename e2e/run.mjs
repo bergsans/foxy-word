@@ -199,7 +199,8 @@ const tests = {
     // The box of copies: click one and it is the one that is pasted.
     await it.keys('<Space>y');
     await it.page.waitForSelector('.clip');
-    assert.deepEqual(await it.page.locator('.clip-text').allTextContents(), ['utifrån', 'två', 'Ett']);
+    // After these there may be something that was on the clipboard before we came.
+    assert.deepEqual((await it.page.locator('.clip-text').allTextContents()).slice(0, 3), ['utifrån', 'två', 'Ett']);
     await it.page.locator('.clip', { hasText: 'Ett' }).click();
     await it.page.waitForTimeout(150);
     assert.equal(await it.page.locator('.clip[aria-selected="true"] .clip-text').textContent(), 'Ett');

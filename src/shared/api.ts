@@ -41,6 +41,7 @@ export interface Recent {
 export interface StartInfo {
   /** The language of the computer, such as `sv-SE`. */
   system: string;
+  fullscreen: boolean;
   rc: string;
   rcPath: string;
   version: string;

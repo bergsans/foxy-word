@@ -124,6 +124,7 @@ export class App {
   async begin(info: StartInfo): Promise<void> {
     this.rcPath = info.rcPath;
     this.system = info.system;
+    this.framed(!info.fullscreen);
     this.useRc(info.rc);
     void this.takeClipboard();
     const again = takeAgain();
@@ -132,6 +133,11 @@ export class App {
     else this.start.show(info.recent, info.drafts);
     this.describe();
     document.body.classList.add('is-ready');
+  }
+
+  /** On a Mac, the buttons of the window are on top of the page. */
+  private framed(on: boolean): void {
+    document.body.classList.toggle('is-framed', this.mac && on);
   }
 
   /** Every word is put in place when the window is built, so another language means building it again. */
@@ -877,7 +883,7 @@ export class App {
     api.on('command', (id) => this.act(id, 'system'));
     api.on('open', (path) => void this.open(path));
     api.on('rc', (text) => text !== this.rc && this.useRc(text));
-    api.on('fullscreen', (on) => document.body.classList.toggle('is-framed', this.mac && !on));
+    api.on('fullscreen', (on) => this.framed(!on));
     api.on('close', () => void this.mayLeave().then((yes) => yes && api.closeWindow()));
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.settle());
     window.addEventListener('keydown', (event) => {

@@ -1091,7 +1091,7 @@
       "drafts": {
         "title": "Få tillbaka osparad text efter en krasch",
         "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat ligger utkastet på startsidan nästa gång.",
-        "words": "kraschade krasch datorn dog försvann borta återställa utkast osparat glömde spara säkerhetskopia"
+        "words": "kraschade krasch datorn dog försvann återställa utkast osparat glömde spara säkerhetskopia"
       },
       "autosave": {
         "title": "Spara automatiskt",
