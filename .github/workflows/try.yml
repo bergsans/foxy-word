@@ -1,27 +1,87 @@
-# Only on this branch: does it start in full screen on a Mac, and do commands work in Windows?
+# Only on this branch: does the installation work on a Mac and in Windows?
 name: Try
 on:
   push:
     branches: ['try/**']
 permissions:
   contents: write
+concurrency: { group: try, cancel-in-progress: true }
+env:
+  MODEL: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: mkdir -p results && (npm install && npm run app) > results/install.txt 2>&1
-      - name: Full screen
+      - name: What the README says
+        run: |
+          set -o pipefail
+          mkdir -p results
+          (npm install && npm run app) 2>&1 | tee results/install.txt
+      - name: The finished program
         if: always()
         run: |
+          curl -sSfL -o small.gguf "$MODEL"
+          node e2e/smoke.mjs "/Applications/Foxy Word.app/Contents/MacOS/Foxy Word" small.gguf > results/smoke.txt 2>&1 || true
+          codesign -dv "/Applications/Foxy Word.app" >> results/smoke.txt 2>&1 || true
+          du -sh "/Applications/Foxy Word.app" >> results/smoke.txt
+          defaults read -g AppleLanguages >> results/smoke.txt 2>&1 || true
+          cat results/smoke.txt
+      - name: Opened as a person does
+        if: always()
+        run: |
+          open -a "Foxy Word" README.md || true
+          sleep 9
+          screencapture -x results/open.png || true
+          pgrep -fl "Foxy Word" | head -5 > results/open.txt || true
+          osascript -e 'quit app "Foxy Word"' || true
+          cat results/open.txt
           node e2e/full.mjs > results/full.txt 2>&1 || true
-          open -a "Foxy Word" || true; sleep 8; screencapture -x results/open.png || true; osascript -e 'quit app "Foxy Word"' || true
-          cat results/full.txt
+      - name: All tests
+        if: always()
+        run: |
+          (npm test 2>&1 | tail -40) > results/test.txt || true
+          (npm run e2e 2>&1 | tail -200) > results/e2e.txt || true
+          cp e2e/shots/*.png results/ || true
+          cat results/test.txt results/e2e.txt
       - name: Keep what was found
         if: always()
         run: |
           git config user.name try && git config user.email try@example.com
           git checkout -q -b try-results-mac && git add -f results && git commit -qm "What was found" && git push -qf origin try-results-mac
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: An installer
+        run: |
+          set -o pipefail
+          mkdir -p results
+          (npm install && npm run dist -- --win) 2>&1 | tee results/install.txt
+          ls -la release >> results/install.txt
+      - name: The finished program
+        if: always()
+        run: |
+          curl -sSfL -o small.gguf "$MODEL"
+          node e2e/smoke.mjs "release/win-unpacked/Foxy Word.exe" small.gguf > results/smoke.txt 2>&1 || true
+          (./release/Foxy-Word-*.exe //S; sleep 15; find "$LOCALAPPDATA/Programs" -maxdepth 2 -name "*.exe") >> results/smoke.txt 2>&1 || true
+          cat results/smoke.txt
+      - name: All tests
+        if: always()
+        run: |
+          (npm test 2>&1 | tail -60) > results/test.txt || true
+          (npm run e2e 2>&1 | tail -200) > results/e2e.txt || true
+          cp e2e/shots/*.png results/ || true
+          cat results/test.txt results/e2e.txt
+      - name: Keep what was found
+        if: always()
+        run: |
+          git config user.name try && git config user.email try@example.com
+          git checkout -q -b try-results-windows && git add -f results && git commit -qm "What was found" && git push -qf origin try-results-windows
