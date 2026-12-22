@@ -84,8 +84,11 @@ export interface Script {
 export interface TypesetRequest {
   /** Which document it is. What LaTeX remembers about one is no use for another. */
   id: string;
-  /** It is for a file, and not for the window, where a newer text takes the place of an older one. */
-  aside?: boolean;
+  /**
+   * In the window, a newer text takes the place of an older one. What is for a file is finished,
+   * whatever happens in the window meanwhile, unless the same document is saved once more.
+   */
+  purpose: 'view' | 'save' | 'export';
   /** LaTeX. */
   source: string;
   /** The file it comes from, so that what it refers to is found. */
@@ -149,12 +152,14 @@ export interface FoxyApi {
   watch(folders: string[]): void;
   /** Where a name typed on the command line leads. */
   resolve(name: string, from?: string): string;
-  /** Tells the system what the window holds, for its title and for unsaved changes. */
-  describe(state: { title: string; path?: string; dirty: boolean; format?: Format }): void;
+  /** Tells the system what the window holds, for its title and for unsaved changes. `busy`: a file is still being made. */
+  describe(state: { title: string; path?: string; dirty: boolean; busy?: boolean; format?: Format }): void;
   /** Whether the system's own window buttons should show. */
   frame(visible: boolean, colours: { paper: string; ink: string }): void;
   fullScreen(on?: boolean): void;
   closeWindow(): void;
+  /** Somebody wanted to close the window, but there is something to see to first. */
+  stay(): void;
   /** Asks about unsaved changes. */
   askToSave(title: string): Promise<'save' | 'discard' | 'cancel'>;
   confirm(message: string, detail: string, yes: string, no: string): Promise<boolean>;

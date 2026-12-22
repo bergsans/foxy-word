@@ -191,6 +191,8 @@ export class PdfPane {
     const y = leaf.dom.offsetTop + Math.max(0, Math.min(1, down)) * leaf.dom.offsetHeight;
     const { scrollTop, clientHeight } = this.pages;
     if (y > scrollTop + clientHeight * 0.08 && y < scrollTop + clientHeight * 0.92) return;
+    // A guess is not worth moving for, as long as the page can be seen.
+    if (!sure && leaf.dom.offsetTop < scrollTop + clientHeight && leaf.dom.offsetTop + leaf.dom.offsetHeight > scrollTop) return;
     this.scroll(y - clientHeight * 0.35);
   }
 

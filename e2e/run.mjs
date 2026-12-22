@@ -51,11 +51,25 @@ async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=
   };
 }
 
+/** The PDF is ready, and the program has said so. */
+const made = (it, message) => it.page.waitForFunction((source) => new RegExp(source, 'u').test(document.querySelector('.bar-message').textContent), message.source, { timeout: 90_000 });
+
 const tests = {
-  async 'starts with a choice between MD and DOC'() {
+  async 'starts with a choice between MD, DOC and PDF'() {
     const it = await begin();
     await it.page.waitForSelector('.sheet-md');
     await it.page.screenshot({ path: `${shots}/start.png` });
+    assert.deepEqual(await it.page.locator('.sheet-tag').allTextContents(), ['MDm', 'DOCd', 'PDFp']);
+    // What can be clicked can be told from the pointer, and the fox's bubble answers when it is touched.
+    for (const what of ['.sheet-md .sheet-text', '.sheet-pdf .sheet-tag', '.start-keys .word', '.start-fox .fox', '.start-fox .fox-bubble']) {
+      assert.equal(await it.page.locator(what).first().evaluate((element) => getComputedStyle(element).cursor), 'pointer', what);
+    }
+    const bubble = it.page.locator('.start-fox .fox-bubble');
+    const colour = () => bubble.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const before = await colour();
+    await bubble.hover();
+    await it.page.waitForTimeout(300);
+    assert.notEqual(await colour(), before);
     await it.keys('d');
     assert.equal(await it.mode(), 'NORMAL');
     await it.keys('iHej');
@@ -393,24 +407,75 @@ const tests = {
     await it.page.waitForTimeout(300);
     await it.keys('yy');
     assert.match(await it.page.evaluate(() => window.foxy.readClipboard().then(({ text }) => text)), /Method/);
-    // Its picture goes with it, whatever it is saved as.
+    // Once it is saved, the PDF is made from it, and the one that it was taken from has another name.
     await it.command(`w ${join(home, 'article.tex')}`);
-    await it.page.waitForTimeout(2500);
-    assert.match(await readFile(join(home, 'article.tex'), 'utf8'), /^% Original: article\.pdf\n[^]*\\includegraphics\[[^\]]*\]\{article-pictures\/2-1\.png\}/);
+    await made(it, /^article\.pdf is ready\. The one that was there before is called article-original\.pdf now\.$/);
+    assert.ok((await readFile(join(home, 'article-original.pdf'))).equals(await readFile('test/fixtures/article.pdf')));
+    assert.ok(!(await readFile(file)).equals(await readFile('test/fixtures/article.pdf')));
+    assert.equal(await it.page.locator('.pdf-tag .is-on').textContent(), 'The result');
+    // Its picture goes with it, whatever it is saved as.
+    assert.match(await readFile(join(home, 'article.tex'), 'utf8'), /^% Original: article-original\.pdf\n[^]*\\includegraphics\[[^\]]*\]\{article-pictures\/2-1\.png\}/);
     assert.equal((await readFile(join(home, 'article-pictures', '2-1.png'))).toString('latin1', 1, 4), 'PNG');
     await it.command(`w ${join(home, 'article.md')}`);
     await it.page.waitForTimeout(500);
     assert.match(await readFile(join(home, 'article.md'), 'utf8'), /^# The fox and the key\n[^]*\n## Introduction\n[^]*!\[\]\(article-pictures\/2-1\.png\)/);
-    // The next time, the text still knows where it came from.
+    // The PDF can be put away, and then it stays away until somebody asks for it.
     await it.keys('<Space>v');
     assert.equal(await it.page.locator('.pdf').isVisible(), false);
     await it.command(`e ${join(home, 'article.md')}`);
     assert.match(await it.text(), /# The fox and the key/);
-    await it.command(`e ${join(home, 'article.tex')}`);
+    // Whoever opens the PDF gets the text that it was made from, which still knows where it came from.
+    await it.command(`e ${file}`);
+    assert.match(await it.page.locator('.bar-name').textContent(), /^article\.tex/);
+    assert.equal(await it.page.locator('.pdf').isVisible(), false);
     await it.keys('<Space>v');
     await it.page.waitForSelector('.pdf-page canvas');
-    assert.equal(await it.page.locator('.pdf-tag .is-on').textContent(), 'The original');
+    assert.equal(await it.page.locator('.pdf-tag .is-on').textContent(), 'The result');
+    await it.page.locator('.pdf-tag .word', { hasText: 'The original' }).click();
+    await it.page.waitForSelector('.pdf-page canvas');
+    assert.equal(await it.page.locator('.pdf-name').textContent(), 'article-original.pdf');
     await it.end();
+  },
+
+  async 'writes in LaTeX, and makes the PDF again each time it is saved'() {
+    const it = await begin();
+    const pdf = join(it.home, 'räven.pdf');
+    await it.keys('p');
+    await it.page.waitForSelector('.pdf-note:not([hidden])');
+    await it.keys('i');
+    await it.page.keyboard.type('Han hade en hatt.');
+    await it.keys('<Esc>');
+    await it.command(`w ${pdf}`); // The text is what is saved, and the PDF comes with it.
+    await made(it, /^räven\.pdf är klar\.$/);
+    await it.page.waitForSelector('.pdf-page canvas');
+    assert.match(await readFile(join(it.home, 'räven.tex'), 'utf8'), /\\begin\{document\}\n\nHan hade en hatt\.\n\n\\end\{document\}\n$/);
+    const first = await readFile(pdf);
+    assert.equal(first.toString('latin1', 0, 5), '%PDF-');
+    await it.page.screenshot({ path: `${shots}/latex.png` });
+    // Whoever is in a hurry gets it as well.
+    await it.keys('oOch en svans.<Esc>');
+    const closed = it.page.waitForEvent('close', { timeout: 90_000 });
+    await it.command('wq');
+    await closed;
+    assert.ok(!(await readFile(pdf)).equals(first));
+    await it.end().catch(() => {});
+    // A PDF that has nothing to do with the text is not lost for having the same name.
+    const other = await begin();
+    await writeFile(join(other.home, 'rapport.pdf'), 'not ours');
+    await other.keys('p');
+    await other.keys('iText.<Esc>');
+    await other.command(`w ${join(other.home, 'rapport')}`);
+    await made(other, /^rapport\.pdf är klar\. .*rapport-original\.pdf\.$/);
+    assert.equal(await readFile(join(other.home, 'rapport-original.pdf'), 'utf8'), 'not ours');
+    // Markdown that becomes LaTeX gets one too.
+    await other.keys('<Space>n');
+    await other.page.waitForSelector('.sheet-md');
+    await other.keys('m');
+    await other.keys('i# Rubrik\nText.<Esc>');
+    await other.command(`w ${join(other.home, 'brev.tex')}`);
+    await made(other, /^brev\.pdf är klar\.$/);
+    assert.match(await readFile(join(other.home, 'brev.tex'), 'utf8'), /\\section\*?\{Rubrik\}/);
+    await other.end();
   },
 
   async 'sets the text beside it, with LaTeX if there is one'() {

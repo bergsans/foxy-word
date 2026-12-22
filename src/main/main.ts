@@ -63,6 +63,8 @@ interface Open {
   file?: string;
   watch: FolderWatch;
   dirty: boolean;
+  /** It is still making a file. */
+  busy: boolean;
   mayClose: boolean;
   /** The page is there to listen. */
   ready: boolean;
@@ -100,7 +102,7 @@ function createWindow(file?: string): BrowserWindow {
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
   });
   const { id } = window.webContents;
-  const open: Open = { window, file, dirty: false, mayClose: false, ready: false, given: file ? Date.now() : 0, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
+  const open: Open = { window, file, dirty: false, busy: false, mayClose: false, ready: false, given: file ? Date.now() : 0, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
   windows.set(id, open);
 
   window.once('ready-to-show', () => {
@@ -119,7 +121,7 @@ function createWindow(file?: string): BrowserWindow {
   };
   window.on('close', (event) => {
     keepBounds();
-    if (open.mayClose || !open.dirty) return;
+    if (open.mayClose || !(open.dirty || open.busy)) return;
     event.preventDefault();
     send(window, 'close');
   });
@@ -257,7 +259,7 @@ function listen(): void {
       window.setBackgroundColor(behind);
     }
   });
-  answer('typeset', ({ window }, request: TypesetRequest) => typeset(`${window.webContents.id}${request.aside ? ' aside' : ''}`, { ...request, source: String(request.source), path: request.path && path(request.path) }));
+  answer('typeset', ({ window }, request: TypesetRequest) => typeset(window.webContents.id, { ...request, source: String(request.source), path: request.path && path(request.path) }));
   answer('recent', () => recent());
   obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'words'>) => void noteRecent(path(file), about));
   obey('openWindow', (_open, file?: string) => createWindow(file && path(file)));
@@ -272,8 +274,9 @@ function listen(): void {
   obey('watch', (open, folders: string[]) => open.watch.set(folders.map(path)));
 
   // The window
-  obey('describe', (open, state: { title: string; path?: string; dirty: boolean }) => {
+  obey('describe', (open, state: { title: string; path?: string; dirty: boolean; busy?: boolean }) => {
     open.dirty = state.dirty;
+    open.busy = !!state.busy;
     if (open.window.isDestroyed()) return;
     open.window.setTitle(state.title);
     if (mac) {
@@ -288,6 +291,7 @@ function listen(): void {
     open.window.close();
     if (quitting) app.quit();
   });
+  obey('stay', () => (quitting = false));
   answer('askToSave', async ({ window }, title: string) => {
     const { response } = await dialog.showMessageBox(window, { type: 'none', message: t('dialog.wantToSave', { name: title }), detail: t('dialog.otherwiseLost'), buttons: [t('dialog.save'), t('dialog.dontSave'), t('dialog.cancel')], defaultId: 0, cancelId: 2 });
     if (response === 2) quitting = false;

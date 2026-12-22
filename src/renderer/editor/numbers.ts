@@ -5,13 +5,11 @@ import { headOn, isTex } from './latex';
 import { isRich, richField } from './richtext';
 
 class NumberMarker extends GutterMarker {
-  elementClass: string;
-  constructor(readonly text: string, readonly current: boolean) {
+  constructor(readonly text: string, readonly elementClass = '') {
     super();
-    this.elementClass = current ? 'fw-current' : '';
   }
   eq(other: NumberMarker): boolean {
-    return other.text === this.text && other.current === this.current;
+    return other.text === this.text && other.elementClass === this.elementClass;
   }
   toDOM(): Text {
     return document.createTextNode(this.text);
@@ -66,9 +64,9 @@ export function lineNumbering(absolute: boolean, relative: boolean): Extension {
     const { doc, selection } = view.state;
     const number = doc.lineAt(from).number;
     const current = doc.lineAt(selection.main.head).number;
-    if (!relative) return new NumberMarker(String(number), number === current);
-    if (number === current) return new NumberMarker(absolute ? String(number) : '0', true);
-    return new NumberMarker(String(Math.abs(number - current)), false);
+    if (number !== current) return new NumberMarker(String(relative ? Math.abs(number - current) : number));
+    // As in Vim, the only one that is the number of a line stands a little to the side.
+    return new NumberMarker(absolute ? String(number) : '0', absolute && relative ? 'fw-current is-aside' : 'fw-current');
   };
   return [
     gutter({

@@ -3,10 +3,12 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
 import { newMeta } from '../src/shared/document';
+import { originIn, originOf } from '../src/renderer/beside';
+import { suggestName } from '../src/renderer/document';
 import { closing, isTex, latexFormatter, latexMode } from '../src/renderer/editor/latex';
 import { readDocx } from '../src/renderer/formats/docx-read';
 import { cutFormulas, formulaAt } from '../src/renderer/formats/formula';
-import { columnsOf, escapeLatex, headOf, spansToLatex, tongueOf } from '../src/renderer/formats/latex';
+import { beginningOf, columnsOf, escapeLatex, headOf, isBlank, isWhole, newLatex, spansToLatex, tongueOf } from '../src/renderer/formats/latex';
 import { latexToMarkdown, latexWords } from '../src/renderer/formats/latex-read';
 import { documentToLatex } from '../src/renderer/formats/latex-write';
 import { fromMarkdown } from '../src/renderer/formats/markdown';
@@ -18,6 +20,54 @@ const body = (markdown: string) => {
   const latex = write(markdown);
   return latex.slice(latex.indexOf('\\begin{document}') + 16, latex.lastIndexOf('\\end{document}')).trim();
 };
+
+describe('a new document in LaTeX', () => {
+  const inside = (text: string) => `\\documentclass{article}\n\\begin{document}\n${text}\\end{document}\n`;
+  it('has everything but the text, and an empty line for it', () => {
+    const latex = newLatex();
+    expect(isWhole(latex)).toBe(true);
+    expect(isBlank(latex)).toBe(true);
+    const { above, at } = beginningOf(latex)!;
+    expect(latex.slice(above)).toBe('\\begin{document}\n\n\n\n\\end{document}\n');
+    expect(latex.slice(at - 2, at + 2)).toBe('\n\n\n\n');
+    expect(isBlank(`${latex.slice(0, at)}Räv${latex.slice(at)}`)).toBe(false);
+  });
+  it('begins where there is something to read', () => {
+    const begins = (text: string) => inside(text).slice(beginningOf(inside(text))!.at);
+    expect(begins('\n% Page 1\n\nThe fox.\n')).toMatch(/^The fox/);
+    // Nothing should be written in a comment.
+    expect(begins('\n% Page 1\n\n')).toBe('\n\\end{document}\n');
+    expect(begins('')).toBe('\\end{document}\n');
+    expect(beginningOf('\\section{A chapter}')).toBeUndefined();
+  });
+  it('knows a chapter from a whole document, and an empty one from one with text', () => {
+    expect(isWhole('% \\documentclass{article}\n\\section{One}')).toBe(false);
+    expect(isWhole('% Original: a.pdf\n  \\documentclass[a4paper]{book}')).toBe(true);
+    expect(isBlank(inside('% nothing yet\n\n'))).toBe(true);
+    expect(isBlank(inside('\\maketitle\n'))).toBe(false);
+    // A row of these is common, and should not take the rest of the day.
+    expect(isBlank(inside(`${'%'.repeat(200)} ${'% '.repeat(200)}`))).toBe(false);
+  });
+  it('gets its name from what it is about', () => {
+    const named = (latex: string) => suggestName(EditorState.create({ doc: latex, extensions: latexMode() }));
+    expect(named(inside('\n\\section{The fox and the key}\n\nSomeone had stolen Esc.\n'))).toBe('The fox and the key');
+    expect(named(`\\documentclass{article}\n\\title{A hat}\n${inside('Text.\n')}`)).toBe('A hat');
+    expect(named(newLatex())).toBe('Utan namn');
+  });
+  it('says what to do on the empty line until something is written there', () => {
+    const view = new EditorView({ state: EditorState.create({ doc: newLatex(), extensions: latexMode('Write here.') }) });
+    expect(view.dom.querySelector('.cm-placeholder')?.textContent).toBe('Write here.');
+    view.dispatch({ changes: { from: beginningOf(view.state.doc.toString())!.at, insert: 'Räv' } });
+    expect(view.dom.querySelector('.cm-placeholder')).toBeNull();
+    view.destroy();
+  });
+  it('can be told that the PDF it was taken from has another name now', () => {
+    const latex = `% Original: räven.pdf\n${inside('Text.\n')}`;
+    const { from, to } = originIn(latex)!;
+    expect(originOf(`${latex.slice(0, from)}räven-original.pdf${latex.slice(to)}`)).toBe('räven-original.pdf');
+    expect(originIn(inside('Text.\n'))).toBeUndefined();
+  });
+});
 
 describe('text in LaTeX', () => {
   it('means what it says, whatever is in it', () => {

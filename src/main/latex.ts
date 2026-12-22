@@ -64,14 +64,15 @@ function complaint(log: string): { message: string; line?: number } {
   return { message: unknown ? `${message.replace(/\.$/, '')} ${unknown}` : message, line: Number(line ?? at) || undefined };
 }
 
-/** `key` is the window. A new text takes the place of one that is not ready yet. */
-export async function typeset(key: string, { id, aside, source, path, files = [] }: TypesetRequest): Promise<TypesetResult> {
+/** A new text takes the place of one that is not ready yet, if it is for the same thing. */
+export async function typeset(window: number, { id, purpose, source, path, files = [] }: TypesetRequest): Promise<TypesetResult> {
+  const key = purpose === 'save' ? `${window} ${id}` : `${window} ${purpose}`;
   stop(key);
   const engine = await find(enginesFor(source));
   const program = engine ? ((await find(['latexmk'])) ?? engine) : await find(['tectonic']);
   if (!program) return { ok: false, reason: 'missing', message: t(process.platform === 'darwin' ? 'pdf.missingMac' : 'pdf.missing') };
 
-  const folder = join(room(), `${id}${aside ? '-aside' : ''}`.replace(/\W/g, '-'));
+  const folder = join(room(), `${id}-${purpose}`.replace(/\W/g, '-'));
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, 'text.tex'), source);
   for (const { name, bytes } of files) {

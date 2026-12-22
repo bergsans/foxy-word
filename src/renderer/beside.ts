@@ -1,5 +1,6 @@
 // What can lie beside the text: the PDF that it was taken from, and the text itself as it looks
 // when it has been set. LaTeX does the setting, if the computer has it.
+import type { EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { FoxyApi } from '../shared/api';
 import { t } from '../shared/i18n';
@@ -7,11 +8,12 @@ import type { Settings } from '../shared/options';
 import { fileName, forLatex, paper, stemOf } from './document';
 import { isTex } from './editor/latex';
 import { fontStack } from './fonts';
-import { layoutToLatex, pageAt, pageMark } from './formats/latex';
+import { isBlank, layoutToLatex, pageAt, pageMark } from './formats/latex';
 import { analyse } from './formats/layout';
 import { readPdf } from './formats/pdf-read';
 import { bare, nearest } from './formats/words';
 import { cutOut, openPdf, type Pdf } from './pdfjs';
+import { keep, kept } from './ui/kept';
 import { PdfPane, type View } from './ui/pdf';
 
 export interface Picture {
@@ -47,7 +49,9 @@ export interface BesideHost {
 export type Made =
   /** `why`: it was not LaTeX that made it, because of this. `broken`: LaTeX is there, but it stopped. */
   | { pdf: Uint8Array; why?: string; broken?: boolean }
-  | { problem: string; line?: number };
+  /** `empty`: nothing is wrong, there is only nothing to set yet. */
+  | { problem: string; line?: number; empty?: boolean };
+type Purpose = 'view' | 'save' | 'export';
 
 // ---------------------------------------------------------------- from PDF to text
 
@@ -93,24 +97,35 @@ export function laterFrom(api: FoxyApi, path: string): Original {
   const name = fileName(path);
   let again: Promise<Picture[]> | undefined;
   const pictures = async () => {
-    const { bytes } = await api.read(path, true);
+    const { bytes } = await api.read(original.path, true);
     const pdf = await openPdf(bytes);
     const taken = await takeText(pdf, name, bytes).finally(() => pdf.close());
     return taken.pictures();
   };
-  return { path, name, pictures: () => (again ??= pictures()) };
+  const original: Original = { path, name, pictures: () => (again ??= pictures()) };
+  return original;
 }
 
 /** What the first lines of a text say about where it was taken from. */
 export const originOf = (latex: string): string | undefined => ORIGIN.exec(latex.slice(0, 2000))?.[1].trim();
+/** Where that stands, for whoever has given the PDF another name. */
+export function originIn(latex: string): { from: number; to: number } | undefined {
+  const found = ORIGIN.exec(latex.slice(0, 2000));
+  return found ? { from: found.index + found[0].length - found[1].length, to: found.index + found[0].length } : undefined;
+}
 
 // ---------------------------------------------------------------- beside the text
+
+/** Whether somebody has put the PDF of a LaTeX file away. */
+const AWAY = 'foxy-pdf-away';
 
 export class Beside {
   readonly pane: PdfPane;
   private readonly sheet = document.getElementById('paper')!;
   /** Where LaTeX stopped. */
   private stopped: number | undefined;
+  /** The last text that was set, and what became of it. */
+  private last: { id: string; text: Text; made: Promise<Made | undefined> } | undefined;
   private followed = { line: 0, at: 0 };
 
   constructor(private readonly host: BesideHost) {
@@ -124,13 +139,24 @@ export class Beside {
     return this.pane.isOpen;
   }
 
+  /** A LaTeX file has its PDF beside it from the start, until somebody puts it away. */
+  get isWanted(): boolean {
+    return kept(AWAY) !== 'yes';
+  }
+
   toggle(): void {
     const subject = this.host.current();
-    if (this.isOpen) this.close();
-    else if (subject) void this.show(subject.original ? 'original' : 'set');
+    if (this.isOpen) return this.close();
+    if (!subject) return;
+    const tex = isTex(subject.view.state);
+    if (tex) keep(AWAY, 'no');
+    // As long as nobody has saved the text, the PDF that it was taken from is the one to look at.
+    void this.show(subject.original && !(tex && subject.path) ? 'original' : 'set');
   }
   close(): void {
     if (!this.isOpen) return;
+    const subject = this.host.current();
+    if (subject && isTex(subject.view.state)) keep(AWAY, 'yes');
     this.pane.hide();
     this.host.moved();
     this.host.leave();
@@ -138,18 +164,25 @@ export class Beside {
   /** Another text has come, and what lay beside the old one goes away with it. */
   forget(): void {
     clearTimeout(this.waiting);
+    this.last = undefined;
     this.pane.hide();
   }
 
-  async show(view: View): Promise<void> {
+  /** `known` is what has been made from the text already. */
+  async show(view: View, known?: Uint8Array): Promise<Made | undefined> {
     const subject = this.host.current();
-    if (!subject) return;
-    if (subject.code) return this.host.say(t('say.plainText'));
+    if (!subject) return undefined;
+    if (subject.code) return void this.host.say(t('say.plainText'));
     const { original } = subject;
     const was = this.isOpen;
+    if (known) this.last = { id: subject.id, text: subject.view.state.doc, made: Promise.resolve({ pdf: known }) };
     this.pane.open(view === 'original' && original ? original.name : `${stemOf(subject.name)}.pdf`, view, !!original);
     if (!was) this.host.moved();
-    if (view === 'set') return void (await this.set());
+    if (view === 'set') {
+      const { last } = this;
+      if (last?.id !== subject.id || !last.text.eq(subject.view.state.doc)) return this.set();
+      return this.set('view', last.made).catch(() => this.set()); // A file may be broken.
+    }
     try {
       original!.bytes ??= (await this.host.api.read(original!.path, true)).bytes;
     } catch {
@@ -165,75 +198,93 @@ export class Beside {
     }
   }
 
-  /** Sets the text and shows it. True when it went well. */
-  async set(): Promise<boolean> {
+  /** Sets the text, and shows it if there is somewhere to show it. */
+  async set(purpose: 'view' | 'save' = 'view', known?: Promise<Made | undefined>): Promise<Made | undefined> {
     const subject = this.host.current();
-    if (!subject) return false;
-    const first = !this.pane.count;
-    this.pane.tell(t('pdf.setting'));
-    const slow = setTimeout(() => this.pane.say(t('pdf.slow')), 12_000);
-    const made = await this.make(subject);
+    if (!subject) return undefined;
+    const here = () => this.isOpen && this.host.current() === subject;
+    if (here()) this.pane.tell(t('pdf.setting'));
+    const slow = setTimeout(() => here() && this.pane.say(t('pdf.slow')), 12_000);
+    const making = known ?? this.make(subject, purpose);
+    this.last = { id: subject.id, text: subject.view.state.doc, made: making };
+    const made = await making;
     clearTimeout(slow);
     // Meanwhile somebody may have opened something else, or asked for a newer one.
-    if (!made || this.host.current() !== subject || !this.isOpen || this.pane.showing !== 'set') return false;
+    if (made && here() && this.last?.made === making && (purpose === 'save' || this.pane.showing === 'set')) await this.display(subject, made);
+    return made;
+  }
+  private async display(subject: Subject, made: Made): Promise<void> {
     this.pane.tell('');
     this.stopped = 'problem' in made ? made.line : undefined;
-    if ('problem' in made) {
-      this.pane.say(made.problem, true);
-      return false;
-    }
+    // What was there stays there below it.
+    if ('problem' in made) return this.pane.say(made.problem, !made.empty);
+    const first = !this.pane.count || this.pane.showing !== 'set';
+    this.pane.open(`${stemOf(subject.name)}.pdf`, 'set', !!subject.original);
     await this.pane.show(made.pdf, !first);
     if (made.why) this.pane.tell(t('pdf.without'), made.why);
+    if (made.why && isTex(subject.view.state)) this.pane.say(`${made.why} ${t('pdf.meanwhile')}`);
     if (made.broken) this.host.say(made.why!, true);
     if (first) this.follow(true);
-    return true;
   }
   /** `:make` does what it does in Vim: sets the text, and goes to the first error. */
-  async remake(): Promise<void> {
-    if (!this.isOpen || this.pane.showing !== 'set') await this.show('set');
-    else await this.set();
+  async remake(): Promise<Made | undefined> {
+    this.last = undefined;
+    const made = await (this.isOpen && this.pane.showing === 'set' ? this.set() : this.show('set'));
     if (this.stopped) this.goToLine(this.stopped);
+    return made;
   }
   /** The text has been saved, so there may be something new to see. */
   saved(): void {
     if (this.isOpen && this.pane.showing === 'set') void this.set();
   }
 
-  /** The text as a PDF. `aside` is for a file. Without an answer when a newer text has taken its place. */
-  async make({ id, view, path, original }: Subject, aside = false): Promise<Made | undefined> {
+  /** The text as a PDF. Without an answer when a newer text has taken its place. */
+  async make({ id, view, path, original }: Subject, purpose: Purpose): Promise<Made | undefined> {
     const { api } = this.host;
     const settings = this.host.settings();
     const { state } = view;
-    if (!state.doc.toString().trim()) return { problem: t('pdf.empty') };
-    if (isTex(state)) {
-      const result = await api.typeset({ id, aside, source: state.doc.toString(), path: path ?? original?.path, files: path ? [] : ((await original?.pictures()) ?? []) });
-      if (result.ok) return { pdf: result.pdf };
-      if (result.reason === 'stopped') return undefined;
-      if (result.reason === 'missing') return { problem: result.message };
-      return { problem: result.line ? t('pdf.failedAt', { line: result.line, reason: result.message }) : t('pdf.failed', { reason: result.message }), line: result.line };
-    }
+    const source = state.doc.toString();
+    if (isTex(state) ? isBlank(source) : !source.trim()) return { problem: t(purpose === 'export' ? 'pdf.empty' : 'pdf.soon'), empty: true };
     let why = t('options.latex.help');
     let broken = false;
-    if (settings.latex) {
-      const result = await api.typeset({ id, aside, ...(await forLatex(state, settings)) });
+    if (isTex(state)) {
+      const result = await api.typeset({ id, purpose, source, path: path ?? original?.path, files: path ? [] : ((await original?.pictures()) ?? []) });
+      if (result.ok) return { pdf: result.pdf };
+      if (result.reason === 'stopped') return undefined;
+      if (result.reason === 'failed') return { problem: result.line ? t('pdf.failedAt', { line: result.line, reason: result.message }) : t('pdf.failed', { reason: result.message }), line: result.line };
+      why = result.message;
+    } else if (settings.latex) {
+      const result = await api.typeset({ id, purpose, ...(await forLatex(state, settings)) });
       if (result.ok) return { pdf: result.pdf };
       if (result.reason === 'stopped') return undefined;
       broken = result.reason === 'failed';
       why = broken ? t('pdf.failed', { reason: result.message }) : result.message;
     }
     // Without LaTeX, the window prints it itself.
-    const { html, font, size } = paper(state, settings);
-    this.sheet.innerHTML = html;
-    this.sheet.style.fontFamily = fontStack(font);
-    this.sheet.style.fontSize = `${size}pt`;
-    await document.fonts.ready;
     try {
-      return { pdf: await api.printPdf(), why, broken };
+      return { pdf: await this.print(state, settings), why, broken };
     } catch (error) {
       return { problem: t('say.noPdf', { reason: saying(error) }) };
-    } finally {
-      this.sheet.replaceChildren();
     }
+  }
+  private printing: Promise<unknown> = Promise.resolve();
+  /** There is one sheet, so they have to wait for each other. */
+  private print(state: EditorState, settings: Settings): Promise<Uint8Array> {
+    const print = async () => {
+      const { html, font, size } = paper(state, settings);
+      this.sheet.innerHTML = html;
+      this.sheet.style.fontFamily = fontStack(font);
+      this.sheet.style.fontSize = `${size}pt`;
+      await document.fonts.ready;
+      try {
+        return await this.host.api.printPdf();
+      } finally {
+        this.sheet.replaceChildren();
+      }
+    };
+    const printed = this.printing.then(print, print);
+    this.printing = printed.catch(() => {});
+    return printed;
   }
 
   // -------------------------------------------------------------- finding the way between the two
@@ -255,7 +306,10 @@ export class Beside {
     if (!now && line.number === this.followed.line && Math.abs(head - this.followed.at) < 200) return;
     this.followed = { line: line.number, at: head };
     const start = head - (/[\p{L}\p{N}]*$/u.exec(doc.sliceString(line.from, head))?.[0].length ?? 0);
-    void this.pane.follow(withoutCommands(doc.sliceString(start, Math.min(doc.length, start + 400))), this.pageOf(subject, head));
+    const next = withoutCommands(doc.sliceString(start, Math.min(doc.length, start + 400)));
+    // At the end of a text there is nothing more to look for, so what has just been written has to do.
+    const last = () => withoutCommands(doc.sliceString(Math.max(0, head - 400), head)).trim().split(/\s+/).slice(-8).join(' ');
+    void this.pane.follow(bare(next).text.length < 14 ? last() : next, this.pageOf(subject, head));
   }
 
   /** Where in the PDF a place in the text ought to be, counted in pages from 0. */

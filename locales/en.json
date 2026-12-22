@@ -3,6 +3,7 @@
     "title": "What will you write?",
     "md": "Plain text with simple marks. Opens anywhere.",
     "docx": "A Word document. You see its shape as you write.",
+    "pdf": "LaTeX on the left, the finished PDF on the right.",
     "sample": {
       "title": "The fox and the key",
       "line": "Someone had *stolen* Esc.",
@@ -203,6 +204,9 @@
     "minutes_other": "{{count}} minutes",
     "points": "{{size}} points",
     "pdf": "{{name}} is ready.",
+    "pdfAgain": "{{name}} is ready. The one that was there before is called {{old}} now.",
+    "pdfLeft": "{{name}} was there already and has been left alone, since there is no LaTeX on this computer.",
+    "oldPdf": "{{name}}-original",
     "noPdf": "There was no PDF: {{reason}}"
   },
   "shell": {
@@ -1095,7 +1099,7 @@
       },
       "new": {
         "title": "New document",
-        "more": "Then choose MD or DOC with m or d.",
+        "more": "Then choose MD, DOC or PDF with m, d or p.",
         "words": "new file create new document start"
       },
       "formats": {
@@ -1115,12 +1119,12 @@
       },
       "pdf-open": {
         "title": "Turn a PDF into text",
-        "more": "Open it like any other file. You get the text as LaTeX on the left and the PDF on the right. Save as .docx or .md if you would rather have that. Scanned pages are pictures, and there is no text in them to get.",
+        "more": "Open it like any other file. You get the text as LaTeX on the left and the PDF on the right. When you save, the PDF is made anew from your text, and the original is kept beside it with -original in its name. Save as .docx or .md if you would rather have that. Scanned pages are pictures, and there is no text in them to get.",
         "words": "open read pdf to text turn into word into latex convert original scanned ocr edit change a pdf"
       },
       "latex": {
         "title": "Write in LaTeX",
-        "more": "Files that end in .tex are LaTeX. LaTeX does not come with the program, but Foxy Word can make PDFs from MD and DOC without it. On a Mac, Tectonic is the easiest: brew install tectonic. MacTeX, MiKTeX and TeX Live will do as well. :set nolatex makes PDFs without it.",
+        "more": "Choose PDF on the first page, or open a file that ends in .tex. The PDF lies beside it, and each time you save it is written over and shown anew. LaTeX does not come with the program. Without it, Foxy Word makes the PDF itself, in a plainer way. On a Mac, Tectonic is the easiest: brew install tectonic. MacTeX, MiKTeX and TeX Live will do as well. :set nolatex makes PDFs from MD and DOC without LaTeX.",
         "words": "latex tex tectonic mactex miktex texlive install mathematics formulas formula equation"
       },
       "insert-file": {
@@ -1282,15 +1286,20 @@
     "scanned": "There is no text in this PDF. The pages are pictures, so you will have to copy them out yourself.",
     "partly_one": "There is no text to get from page {{pages}}.",
     "partly_other": "There is no text to get from pages {{pages}}.",
+    "textBeside": "The text of this PDF is in {{name}} already, so that was opened instead.",
     "setting": "Setting the text …",
     "slow": "Setting the text … The first time it can take a minute, while LaTeX fetches what it needs.",
     "empty": "There is nothing to set yet.",
+    "soon": "The PDF comes here when you have written something and saved it with :w.",
     "failed": "LaTeX stopped: {{reason}}",
     "failedAt": "LaTeX stopped on line {{line}}: {{reason}}",
     "unknown": "unknown error",
     "late": "it took too long",
+    "finishing": "The PDF is being finished first. Close once more if you do not want to wait.",
     "without": "without LaTeX",
+    "meanwhile": "Until then, this is a plainer version.",
     "missing": "There is no LaTeX on this computer. Tectonic is the smallest one to install: tectonic-typesetting.github.io. TeX Live and MiKTeX will do as well.",
-    "missingMac": "There is no LaTeX on this computer. The easiest way is to install Tectonic with: brew install tectonic. MacTeX will do as well."
+    "missingMac": "There is no LaTeX on this computer. The easiest way is to install Tectonic with: brew install tectonic. MacTeX will do as well.",
+    "babel": "english"
   }
 }

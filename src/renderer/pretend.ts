@@ -191,6 +191,7 @@ export function pretend(): void {
     frame: () => {},
     fullScreen: () => {},
     closeWindow: () => emit('command', 'new'),
+    stay: () => {},
     askToSave: async () => 'discard',
     confirm: async () => true,
     writeRc: async (text) => void put(rcPath, text),

@@ -3,6 +3,7 @@
     "title": "Vad ska du skriva?",
     "md": "Ren text med enkla tecken. Går att öppna överallt.",
     "docx": "Word-dokument. Du ser formen medan du skriver.",
+    "pdf": "LaTeX till vänster, färdig PDF till höger.",
     "sample": {
       "title": "Räven och tangenten",
       "line": "Någon hade *stulit* Esc.",
@@ -203,6 +204,9 @@
     "minutes_other": "{{count}} minuter",
     "points": "{{size}} punkter",
     "pdf": "{{name}} är klar.",
+    "pdfAgain": "{{name}} är klar. Den som fanns förut heter nu {{old}}.",
+    "pdfLeft": "{{name}} fanns redan och är orörd, eftersom LaTeX inte finns på den här datorn.",
+    "oldPdf": "{{name}}-original",
     "noPdf": "Det blev ingen PDF: {{reason}}"
   },
   "shell": {
@@ -1095,7 +1099,7 @@
       },
       "new": {
         "title": "Nytt dokument",
-        "more": "Sedan väljer du MD eller DOC med m eller d.",
+        "more": "Sedan väljer du MD, DOC eller PDF med m, d eller p.",
         "words": "ny fil skapa nytt dokument börja"
       },
       "formats": {
@@ -1115,12 +1119,12 @@
       },
       "pdf-open": {
         "title": "Göra om en PDF till text",
-        "more": "Öppna den som vilken fil som helst. Du får texten som LaTeX till vänster och PDF:en till höger. Spara som .docx eller .md om du hellre vill ha det. Inskannade sidor är bilder, och där finns ingen text att hämta.",
+        "more": "Öppna den som vilken fil som helst. Du får texten som LaTeX till vänster och PDF:en till höger. När du sparar görs PDF:en om efter din text, och originalet finns kvar bredvid med -original i namnet. Spara som .docx eller .md om du hellre vill ha det. Inskannade sidor är bilder, och där finns ingen text att hämta.",
         "words": "öppna läsa pdf till text göra om till word till latex konvertera omvandla original inskannad ocr redigera ändra i pdf"
       },
       "latex": {
         "title": "Skriva i LaTeX",
-        "more": "Filer som slutar på .tex är LaTeX. LaTeX följer inte med, men utan det kan Foxy Word ändå göra PDF:er av MD och DOC. På en Mac är Tectonic enklast: brew install tectonic. MacTeX, MiKTeX och TeX Live går lika bra. :set nolatex gör PDF:er utan.",
+        "more": "Välj PDF på startsidan, eller öppna en fil som slutar på .tex. PDF:en ligger bredvid, och varje gång du sparar skrivs den över och visas på nytt. LaTeX följer inte med programmet. Utan det gör Foxy Word PDF:en själv, men enklare. På en Mac är Tectonic enklast: brew install tectonic. MacTeX, MiKTeX och TeX Live går lika bra. :set nolatex gör PDF:er av MD och DOC utan LaTeX.",
         "words": "latex tex tectonic mactex miktex texlive installera matematik formler formel ekvation"
       },
       "insert-file": {
@@ -1282,15 +1286,20 @@
     "scanned": "Det finns ingen text i den här PDF:en. Sidorna är bilder, så du får skriva av dem själv.",
     "partly_one": "På sidan {{pages}} finns ingen text att hämta.",
     "partly_other": "På sidorna {{pages}} finns ingen text att hämta.",
+    "textBeside": "Texten till den här PDF:en finns redan i {{name}}, så den öppnades i stället.",
     "setting": "Sätter texten …",
     "slow": "Sätter texten … Första gången kan det ta någon minut, när LaTeX hämtar det som behövs.",
     "empty": "Här finns inget att sätta än.",
+    "soon": "Här kommer PDF:en när du har skrivit något och sparat med :w.",
     "failed": "LaTeX stannade: {{reason}}",
     "failedAt": "LaTeX stannade på rad {{line}}: {{reason}}",
     "unknown": "okänt fel",
     "late": "det tog för lång tid",
+    "finishing": "PDF:en blir klar först. Stäng en gång till om du inte vill vänta.",
     "without": "utan LaTeX",
+    "meanwhile": "Tills dess visas texten här på ett enklare sätt.",
     "missing": "LaTeX finns inte på den här datorn. Tectonic är minst att installera: tectonic-typesetting.github.io. TeX Live och MiKTeX går lika bra.",
-    "missingMac": "LaTeX finns inte på den här datorn. Enklast är att installera Tectonic med: brew install tectonic. MacTeX går lika bra."
+    "missingMac": "LaTeX finns inte på den här datorn. Enklast är att installera Tectonic med: brew install tectonic. MacTeX går lika bra.",
+    "babel": "swedish"
   }
 }

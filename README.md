@@ -10,8 +10,8 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 | --- | --- | --- |
 | ![Acme](docs/acme.png) | ![Ember](docs/ember.png) | ![Slate](docs/slate.png) |
 
-- **Markdown or Word.** Choose when you start. Foxy Word opens and saves `.md`, `.docx`, the old `.doc` and `.rtf`, and saving under a name with another ending converts the text.
-- **PDFs in both directions.** Open one and get its text as LaTeX, with the PDF beside it. Or write, press `space v`, and see beside the text what it looks like when LaTeX has set it.
+- **Markdown, Word or PDF.** Choose when you start. Foxy Word opens and saves `.md`, `.docx`, the old `.doc` and `.rtf`, and saving under a name with another ending converts the text.
+- **PDFs in both directions.** Write in LaTeX on the left and see the PDF on the right, made anew each time you save. Or open a PDF, and get its text as LaTeX.
 - **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share. Modes, motions, text objects, registers, macros, `.`, `:%s`, `:%!`. Click in the text to write there, drag to mark something, and Caps Lock is Esc.
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
@@ -22,7 +22,9 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 
 ![Working in a Word file, with the file panel open and a sentence marked](docs/working.png)
 
-![A PDF that has been opened: its text as LaTeX on the left, and the PDF itself on the right](docs/pdf.png)
+The numbers in the margin are relative, as with `relativenumber` in Vim. The red one is the line you are on, and the others say how far away the rest are, so that `3j` goes to *half a sentence, in pencil*.
+
+![A PDF that has been opened, changed and saved: its text as LaTeX on the left, and the PDF made from it on the right](docs/pdf.png)
 
 ## Install
 
@@ -57,7 +59,7 @@ They are not signed with a certificate, since this is nobody's business but ours
 
 ![The first page](docs/start.png)
 
-Press `m` for Markdown or `d` for a Word document. Then:
+Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is written in LaTeX. Then:
 
 | | |
 | --- | --- |
@@ -84,20 +86,22 @@ It starts in full screen. `F11` leaves it, and `set nofullscreen` in the setting
 | `.md`, `.txt` and other plain text | As it is, line endings included. |
 | `.docx` | Typefaces, headings, lists, alignment and indents can be changed. Tables, pictures, notes, comments and everything else are kept in the file exactly as they were. |
 | `.doc` from Word 97–2003, and `.rtf` | The same, and tables and pictures come along. A `.doc` is saved with RTF in it, which is what Word itself did when others were meant to read it. If a file has something in it that cannot be shown or saved, such as comments or macros, you are told before anything is overwritten. |
-| `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. |
+| `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. The PDF lies beside it and is made anew each time you save. |
 | `.pdf` | Opens as LaTeX, and is made from any of the others. More about that below. |
 
 `space e` shows files and folders, `:e name` opens one, and you can drop a file anywhere in the window. The name you save under decides the format. Files that are protected by a password, or older than Word 97, do not open.
 
 ### PDF and LaTeX
 
-**Open a PDF** and Foxy Word finds the text in it again: columns, headings, lists, footnotes, tables, formulas, links and pictures. The text is LaTeX on the left, and the PDF lies on the right. It follows the cursor, and a click on a word in it puts the cursor there in the text. Save it as `.tex`, or as `.docx` or `.md` if you would rather have that.
+**Write a PDF.** Press `p` on the first page, or open a `.tex` file. The LaTeX is on the left and the PDF on the right. Each time you save `text.tex`, `text.pdf` is written over and shown anew, at the place where you are. A click on a word in the PDF puts the cursor there in the text. If something is wrong in the LaTeX you are told where, and `:make` goes to the line. `space v` puts the PDF away, and brings it back.
 
-This works with nearly every PDF that was made from a text. Scanned pages are pictures, and there is no text in them to get. Large formulas and complicated tables may need a hand, which is why the original stays where you can see it.
+**Open a PDF** and Foxy Word finds the text in it again: columns, headings, lists, footnotes, tables, formulas, links and pictures. When you save, the PDF is made anew from your text, and the one that you opened is kept beside it as `text-original.pdf`. Save as `.docx` or `.md` if you would rather have that.
 
-**Make a PDF** with `:export text.pdf`. LaTeX sets it if your computer has it, also when the text is Markdown or Word, and `$x^2$` in the text becomes a formula. `space v` shows the result beside the text and sets it anew each time you save. If something is wrong in the LaTeX, `:make` goes to the line.
+This works with nearly every PDF that was made from a text. Scanned pages are pictures, and there is no text in them to get. Large formulas and complicated tables may need a hand, which is why you can always switch to the original and compare.
 
-LaTeX does not come with the program. Without it, Markdown and Word files still become PDFs, in a plainer way, but a `.tex` file cannot be set. The smallest one to install is [Tectonic](https://tectonic-typesetting.github.io), which fetches what a document needs the first time it is needed:
+**Make a PDF of something else** with `:export text.pdf`. LaTeX sets Markdown and Word files too, and `$x^2$` in the text becomes a formula. `space v` shows the result beside the text.
+
+LaTeX does not come with the program. Without it, Foxy Word makes the PDFs itself, in a plainer way and without formulas, and leaves those that were there before alone. The smallest one to install is [Tectonic](https://tectonic-typesetting.github.io), which fetches what a document needs the first time it is needed:
 
 ```sh
 brew install tectonic
@@ -208,6 +212,7 @@ npm test           # the parts
 npm run e2e        # the whole program, as a person would use it
 npm run dist       # installers for this computer, in release/
 npm run icons      # after redrawing the fox
+npm run pictures   # the pictures in this file, after changing something that can be seen
 ```
 
 [`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. Fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts), and is not hard to redraw.

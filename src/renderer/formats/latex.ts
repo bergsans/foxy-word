@@ -181,8 +181,9 @@ const ifThere = (file: string, then: string): string => `\\IfFileExists{${file}}
 export interface Head {
   /** The kind of document. */
   kind?: 'article' | 'report';
-  /** What is in it decides the language, and which kind of LaTeX is needed. */
+  /** What is in it decides which kind of LaTeX is needed, and the language if nobody has said which it is. */
   text: string;
+  tongue?: string;
   /** Points: the size of the text and of the paper, and the white around it (left, top, right, bottom). */
   size?: number;
   paper?: [width: number, height: number];
@@ -194,7 +195,7 @@ export interface Head {
   more?: string[];
 }
 const PAPERS: [name: string, width: number, height: number][] = [['a4paper', 595, 842], ['letterpaper', 612, 792], ['a5paper', 420, 595], ['b5paper', 499, 709], ['legalpaper', 612, 1008]];
-export function headOf({ kind = 'article', text, size = 11, paper = [595, 842], margins, spaced, packages = [], more = [] }: Head): string {
+export function headOf({ kind = 'article', text, tongue = tongueOf(text), size = 11, paper = [595, 842], margins, spaced, packages = [], more = [] }: Head): string {
   const easy = isEasy(text);
   const [width, height] = paper;
   const known = PAPERS.find(([, w, h]) => Math.abs(w - width) < 4 && Math.abs(h - height) < 4)?.[0];
@@ -215,7 +216,7 @@ export function headOf({ kind = 'article', text, size = 11, paper = [595, 842], 
     ...(easy ? [] : ['  \\newcommand\\foxyfont[1]{\\ifdefined\\foxyfound\\else\\IfFontExistsTF{#1}{\\setmainfont{#1}\\def\\foxyfound{}}{}\\fi}', ...worldFonts(text).map((name) => `  \\foxyfont{${name}}`)]),
     '\\fi',
     // Quotation marks are quotation marks, and nothing that the language has made up.
-    ifThere(`${tongueOf(text)}.ldf`, `\\usepackage[${tongueOf(text)},shorthands=off]{babel}`),
+    ifThere(`${tongue}.ldf`, `\\usepackage[${tongue},shorthands=off]{babel}`),
     ...(spaced ? ['\\setlength{\\parindent}{0pt}', '\\setlength{\\parskip}{0.6\\baselineskip}'] : []),
     '\\usepackage[hidelinks]{hyperref}',
     ...more,
@@ -228,6 +229,22 @@ function worldFonts(text: string): string[] {
   if (/[\u4e00-\u9fff]/.test(text)) return ['Songti SC', 'SimSun', 'Noto Serif CJK SC'];
   return ['Times New Roman', 'CMU Serif', 'Liberation Serif', 'DejaVu Serif', 'FreeSerif'];
 }
+
+/** Everything but the text, and an empty line for it. */
+export const newLatex = (): string => `${headOf({ text: '', tongue: t('pdf.babel') })}\n\\begin{document}\n\n\n\n\\end{document}\n`;
+/** Where the text begins, and the line above it that is still for LaTeX. */
+export function beginningOf(latex: string): { above: number; at: number } | undefined {
+  const start = /\\begin\{document\}[ \t]*\n(?:\s*\n|%.*\n)*/.exec(latex);
+  if (!start) return undefined;
+  const at = start.index + start[0].length;
+  // Without any text it is one of the empty lines, with room on both sides if there is any.
+  const empty = latex.startsWith('\\end{document}', at) && at - start.index > 17;
+  return { above: start.index, at: !empty ? at : latex[at - 3] === '\n' ? at - 2 : at - 1 };
+}
+/** A chapter that belongs to something larger cannot be set on its own. */
+export const isWhole = (latex: string): boolean => /^[^%\n]*\\document(?:class|style)\b/m.test(latex);
+/** There is no text in it yet. */
+export const isBlank = (latex: string): boolean => /\\begin\{document\}(?:\s|%[^\n]*\n)*\\end\{document\}/.test(latex) || !latex.trim();
 
 // ---------------------------------------------------------------- the text of a PDF
 

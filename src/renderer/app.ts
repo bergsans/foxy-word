@@ -10,7 +10,7 @@ import { language, languageOf, locale, t } from '../shared/i18n';
 import { VIM_NEEDS } from '../shared/help';
 import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
 import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
-import { Beside, laterFrom, originOf, simpleName, takeText, type Original, type Taken } from './beside';
+import { Beside, laterFrom, originIn, originOf, simpleName, takeText, type Made, type Original, type Taken } from './beside';
 import { aboutText, countWords, fileName, isCode, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
 import { insertSlice, selectedSlice } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
@@ -23,6 +23,7 @@ import {
 } from './editor/vim';
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
 import { fromHtml, toHtml } from './formats/html';
+import { beginningOf, isWhole, newLatex } from './formats/latex';
 import { latexToMarkdown } from './formats/latex-read';
 import { installCapsLock } from './keys';
 import { openPdf, type Pdf } from './pdfjs';
@@ -34,7 +35,7 @@ import { openModal, picker } from './ui/modal';
 import { Output } from './ui/output';
 import { scrollBar } from './ui/scroll';
 import { settingsWindow } from './ui/settings';
-import { StartPage } from './ui/start';
+import { StartPage, type Choice } from './ui/start';
 import { Rhythm, StatusBar } from './ui/status';
 import { Tree } from './ui/tree';
 
@@ -47,6 +48,8 @@ interface OpenDocument {
   lost: string[];
   /** The PDF that the text was taken from. */
   original?: Original;
+  /** When the PDF that belongs to it was last written here. */
+  pdf?: number;
   code: boolean;
   path?: string;
   name: string;
@@ -66,10 +69,16 @@ const THEMES: Settings['theme'][] = ['acme', 'ember', 'slate', 'auto'];
 /** To measure how wide a character is, on average. */
 const SAMPLE = 'Det var en gång en räv som skrev så långa meningar att bläcket tog slut mitt i dem, och då fick han börja om från början nästa dag. ';
 
+/** The PDF that is made from a LaTeX file. */
+const pdfOf = (path: string): string => `${stemOf(path)}.pdf`;
+/** Macs and Windows take `Räv.pdf` and `räv.pdf` for the same file, however the dots are written. */
+const sameFile = (a: string, b?: string): boolean => a.normalize('NFC').toLowerCase() === b?.normalize('NFC').toLowerCase();
+const sameBytes = (a: Uint8Array, b?: Uint8Array): boolean => a.length === b?.length && a.every((byte, i) => byte === b[i]);
+
 /** Where to go on after the window has been built again. */
 interface Again {
   settings?: boolean;
-  format?: Format;
+  format?: Choice;
   at?: number;
   draft?: string;
   path?: string;
@@ -141,7 +150,7 @@ export class App {
     void this.takeClipboard();
     const again = takeAgain();
     if (again) await this.goOn(again, info);
-    else if (info.file) this.show(info.file);
+    else if (info.file) await this.receive(info.file);
     else this.start.show(info.recent, info.drafts, info.problem);
     this.describe();
     document.body.classList.add('is-ready');
@@ -156,7 +165,7 @@ export class App {
   private async startOver(settingsOpen = false): Promise<void> {
     const { doc } = this;
     await this.keepDraft();
-    const again: Again = { settings: settingsOpen, ...(doc && { format: doc.format, at: doc.view.state.selection.main.head, ...(doc.dirty ? { draft: doc.id } : { path: doc.path }) }) };
+    const again: Again = { settings: settingsOpen, ...(doc && { format: this.choice(), at: doc.view.state.selection.main.head, ...(doc.dirty ? { draft: doc.id } : { path: doc.path }) }) };
     sessionStorage.setItem(AGAIN, JSON.stringify(again));
     location.reload();
   }
@@ -295,14 +304,56 @@ export class App {
     this.doc = undefined;
   }
 
-  private fresh(format: Format, byMouse = false): void {
+  /** The kind of document this is, among those that one can begin with. */
+  private choice(): Choice {
+    return this.doc && isTex(this.doc.view.state) ? 'pdf' : (this.doc?.format ?? 'md');
+  }
+  private fresh(choice: Choice, byMouse = false): void {
     const { settings } = this;
-    this.use(format === 'docx' ? { format, text: '', meta: newMeta(settings.docfont, settings.paragraphs) } : { format, text: '' }, { name: t('say.untitled') });
+    const about = { name: t('say.untitled') };
+    if (choice === 'docx') this.use({ format: choice, text: '', meta: newMeta(settings.docfont, settings.paragraphs) }, about);
+    else if (choice === 'md') this.use({ format: choice, text: '' }, about);
+    else {
+      this.use({ format: 'md', tex: true, text: newLatex(), hint: t('say.write') }, about);
+      this.toTheText();
+      void this.beside.show('set');
+    }
     if (byMouse) enterInsert(this.doc!.view);
+  }
+  /** The first lines are for LaTeX. What somebody wants to see is the text. */
+  private toTheText(): void {
+    const { view } = this.doc!;
+    const place = isTex(view.state) && beginningOf(view.state.doc.toString());
+    if (!place) return;
+    view.dispatch({ selection: { anchor: place.at } });
+    requestAnimationFrame(() => {
+      if (view.state.selection.main.head === place.at) view.dispatch({ effects: EditorView.scrollIntoView(place.above, { y: 'start', yMargin: 70 }) });
+    });
+  }
+
+  /** A file that somebody has opened. If the text of a PDF lies beside it, that is what there is to write in. */
+  private async receive(file: OpenedFile): Promise<void> {
+    if (kindOf(file.bytes, file.name) !== 'pdf') this.show(file);
+    else {
+      const text = await this.api.read(`${stemOf(file.path)}.tex`).catch(() => undefined);
+      if (!text) return void this.showPdf(file); // That can take a while, and there is something to see meanwhile.
+      this.show(text);
+      this.status.say(t('pdf.textBeside', { name: text.name }));
+    }
+    if (this.doc) this.toTheText();
+    await this.withPdf();
+  }
+  /** A LaTeX file comes with its PDF, if there is room for both and nobody has put it away. */
+  private async withPdf(): Promise<void> {
+    const { doc } = this;
+    if (!doc || !isTex(doc.view.state) || !this.beside.isWanted || this.page.clientWidth < 900 || !isWhole(doc.view.state.doc.toString())) return;
+    // What was made from it the last time will do, if nothing has been written since.
+    const last = doc.path && !doc.dirty ? await this.api.read(pdfOf(doc.path), true).catch(() => undefined) : undefined;
+    if (this.doc !== doc) return;
+    void this.beside.show(doc.path || !doc.original ? 'set' : 'original', last && last.modified >= doc.modified! && !sameFile(last.path, doc.original?.path) ? last.bytes : undefined);
   }
 
   private show(file: OpenedFile, about: Partial<OpenDocument> = {}): void {
-    if (kindOf(file.bytes, file.name) === 'pdf') return void this.showPdf(file);
     try {
       const code = file.path === this.rcPath || isCode(file.path);
       const loaded = loadDocument(file.bytes, file.name, code, this.settings);
@@ -320,7 +371,7 @@ export class App {
   /** The same document in another shape. What lies beside it stays there. */
   private showAgain(file: OpenedFile): void {
     const beside = this.beside.isOpen ? this.beside.pane.showing : undefined;
-    this.show(file, this.doc?.original && { original: this.doc.original });
+    this.show(file, { ...(this.doc?.original && { original: this.doc.original }), pdf: this.doc?.pdf });
     if (beside) void this.beside.show(beside);
   }
 
@@ -347,20 +398,13 @@ export class App {
     doc.frame.inert = false;
     if (!taken) return;
     const { view } = doc;
-    const start = /\\begin\{document\}\n(?:\s*\n|%.*\n)*/.exec(taken.latex)!;
-    // On a page of pictures there is an empty line to begin on.
-    const at = taken.words ? start.index + start[0].length : start.index + '\\begin{document}\n\n'.length;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: taken.latex }, annotations: Transaction.addToHistory.of(false),
-      // The first lines are for LaTeX. What somebody wants to see is the text.
-      selection: { anchor: at },
-    });
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: taken.latex }, annotations: Transaction.addToHistory.of(false) });
+    this.toTheText();
     doc.saved = { text: view.state.doc };
     this.words = countWords(readable(view.state));
     this.rhythm.reset(this.words);
     this.changed(false);
     view.focus();
-    requestAnimationFrame(() => view.dispatch({ effects: EditorView.scrollIntoView(start.index, { y: 'start', yMargin: 70 }) }));
     this.api.note(file.path, aboutText(readable(view.state)));
     const partly = taken.words && taken.empty.length ? ` ${t('pdf.partly', { count: taken.empty.length, pages: taken.empty.slice(0, 12).join(', ') + (taken.empty.length > 12 ? ' …' : '') })}` : '';
     this.status.say(taken.words ? t('pdf.read', { count: taken.pages }) + partly : t('pdf.scanned'), true);
@@ -371,7 +415,7 @@ export class App {
     if (!force && !(await this.mayLeave())) return;
     this.status.say(''); // What was said was about something else.
     try {
-      this.show(await this.api.read(path));
+      await this.receive(await this.api.read(path));
     } catch (error) {
       this.complain((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
     }
@@ -395,6 +439,7 @@ export class App {
     doc.saved = { text: doc.view.state.doc.append(doc.view.state.toText('\0')) };
     this.changed(false);
     this.status.say(t('say.recovered'));
+    void this.withPdf();
   }
 
   private async showStart(problem?: string): Promise<void> {
@@ -431,7 +476,7 @@ export class App {
   private async write(name: string, force: boolean, moveThere = false): Promise<boolean> {
     const { doc } = this;
     if (!doc) return false;
-    const { state } = doc.view;
+    let { state } = doc.view;
     const near = doc.path ?? doc.original?.path;
     const extension = doc.format === 'docx' ? '.docx' : isTex(state) ? '.tex' : '.md';
     let path = doc.path;
@@ -446,8 +491,13 @@ export class App {
       if (!/\.[^./\\]+$/.test(path)) path += extension;
     }
     const target = path!;
-    if (/\.pdf$/i.test(target)) return this.exportPdf(target, asked || force ? 'any' : 'none');
+    if (/\.pdf$/i.test(target)) {
+      // LaTeX gets its PDF whenever it is saved, so it is the text that has to be saved.
+      if (isTex(state) && !doc.path) return this.write(`${stemOf(target)}.tex`, force);
+      return this.exportPdf(target, asked || force ? 'any' : 'none');
+    }
     const same = target === doc.path;
+    const moves = same || !doc.path || moveThere || asked;
     const kind = same ? doc.kind : kindFor(target);
     if (same && doc.lost.length && !(await this.api.confirm(t('dialog.losing', { name: doc.name }), t('dialog.losingWhat', { what: doc.lost.join(', ') }), t('dialog.saveAnyway'), t('dialog.cancel')))) return false;
     // Markdown can become LaTeX and the other way around. Other texts stay what they are.
@@ -455,6 +505,8 @@ export class App {
     const beside = t('say.pictures', { name: stemOf(fileName(target)) });
     const folder = tex ? simpleName(beside) : beside;
     try {
+      const old = tex && moves ? await this.keepOldPdf(doc, target) : undefined;
+      state = doc.view.state;
       const written = await writeDocument(state, kind, this.settings, { crlf: doc.crlf, folder: tex ? folder : encodeURI(folder), tex });
       const result = await this.api.save({ path: target, bytes: written.bytes, modified: same && !force ? doc.modified : undefined, mustBeNew: !same && !asked && !force });
       if (!result.ok) {
@@ -471,7 +523,7 @@ export class App {
       if (!isCode(target)) this.api.note(target, aboutText(readable(state)));
       this.words = countWords(readable(state)); // The count may be a moment behind.
       const says = t('say.saved', { name: fileName(target), count: this.words }) + lost;
-      if (same || !doc.path || moveThere || asked) {
+      if (moves) {
         await this.api.removeDraft(doc.id);
         if (formatOf(kind) !== doc.format || tex !== isTex(state)) {
           // It has become a document of the other kind, so it is shown as one.
@@ -484,11 +536,12 @@ export class App {
           doc.modified = result.modified;
           doc.saved = { text: state.doc, rich: state.field(richField, false), meta: state.field(metaField, false) };
           this.changed(false);
-          this.beside.saved();
         }
         this.describe();
       }
       this.status.say(says);
+      if (moves && tex && isWhole(this.doc!.view.state.doc.toString())) void this.savePdf(this.beside.set('save'), old);
+      else if (moves) this.beside.saved();
       if (target === this.rcPath) this.useRc(state.doc.toString());
       else void this.afterSave(target);
       return true;
@@ -515,10 +568,20 @@ export class App {
     }
   }
 
-  private quit(force: boolean): void {
+  private async quit(force: boolean): Promise<void> {
     if (!force && this.doc?.dirty) return this.status.say(t('say.unsavedQuit'), true);
-    if (force && this.doc) void this.api.removeDraft(this.doc.id).then(() => this.api.closeWindow());
-    else this.api.closeWindow();
+    if (force && this.doc) await this.api.removeDraft(this.doc.id);
+    if (force || (await this.finished())) this.api.closeWindow();
+  }
+  private leaving = false;
+  /** Closing waits for a PDF that is on its way, unless somebody asks once more. False when it came to nothing. */
+  private async finished(): Promise<boolean> {
+    if (!this.jobs.size || this.leaving) return true;
+    this.leaving = true;
+    this.status.say(t('pdf.finishing'), true);
+    const well = (await Promise.all(this.jobs)).every(Boolean);
+    this.leaving = false;
+    return well;
   }
 
   // -------------------------------------------------------------- while you write
@@ -611,7 +674,7 @@ export class App {
     const { doc } = this;
     const title = doc ? `${doc.name}${doc.dirty ? '*' : ''}` : 'Foxy Word';
     document.title = title;
-    this.api.describe({ title, path: doc?.path, dirty: !!doc?.dirty, format: doc?.format });
+    this.api.describe({ title, path: doc?.path, dirty: !!doc?.dirty, busy: this.jobs.size > 0, format: doc?.format });
     this.tree.refresh();
   }
 
@@ -663,14 +726,17 @@ export class App {
       case 'larger': case 'smaller': return this.resize(id === 'larger' ? 1 : -1);
       case 'clips': return this.clips.toggle();
       case 'pdf': return this.beside.toggle();
-      case 'make': return void this.beside.remake();
+      case 'make': {
+        const made = this.beside.remake();
+        return void (doc?.path && !doc.dirty && isTex(doc.view.state) && this.savePdf(made));
+      }
       // From the text to what is on either side of it.
       case 'to-left': return this.tree.isOpen ? this.tree.focus() : undefined;
       case 'to-right': return this.beside.isOpen ? this.beside.pane.focus() : undefined;
       case 'zoom-in': return this.zoom(1);
       case 'zoom-out': return this.zoom(-1);
       case 'zoom-reset': return this.change('fontsize', findOption('fontsize')!.default);
-      case 'quit': return this.quit(false);
+      case 'quit': return void this.quit(false);
       case 'font': return void this.chooseFont();
     }
     if (!doc || !view) return;
@@ -691,7 +757,7 @@ export class App {
     switch (id) {
       case 'save': return void this.write('', false);
       case 'save-as': return void this.write('?', false, true);
-      case 'write-quit': return void (doc.dirty ? this.write('', false) : Promise.resolve(true)).then((ok) => ok && this.quit(false));
+      case 'write-quit': return void (doc.dirty ? this.write('', false) : Promise.resolve(true)).then((ok) => void (ok && this.quit(false)));
       case 'undo': return void undo(view);
       case 'redo': return void redo(view);
       case 'select-all':
@@ -917,17 +983,74 @@ export class App {
     });
   }
 
+  /** PDFs that are on their way to a file. */
+  private readonly jobs = new Set<Promise<boolean>>();
+  /** A LaTeX file and its PDF go together. `old` is what the one that was there before is called now. */
+  private savePdf(making: Promise<Made | undefined>, old?: string): Promise<boolean> {
+    const doc = this.doc!;
+    const path = pdfOf(doc.path!);
+    const name = fileName(path);
+    const work = async (): Promise<boolean> => {
+      const made = await making;
+      if (!made || sameFile(path, doc.original?.path)) return true; // A newer one is on its way.
+      if ('problem' in made) {
+        const seen = this.doc === doc && this.beside.isOpen && !this.leaving;
+        if (!made.empty && !seen) this.status.say(this.doc === doc ? made.problem : `${name}: ${made.problem}`, true);
+        return !!made.empty;
+      }
+      // Without LaTeX it is plainer, and then it does not take the place of something better.
+      const result = await this.api.save({ path, bytes: made.pdf, ...(made.why && { modified: doc.pdf, mustBeNew: !doc.pdf }) });
+      if (result.ok) doc.pdf = result.modified;
+      this.status.say(result.ok ? (old ? t('say.pdfAgain', { name, old }) : t('say.pdf', { name })) : result.reason === 'failed' ? t('say.noPdf', { reason: result.message }) : t('say.pdfLeft', { name }), !result.ok || !!old);
+      return result.ok || result.reason !== 'failed';
+    };
+    const job = work().finally(() => {
+      this.jobs.delete(job);
+      this.describe();
+    });
+    this.jobs.add(job);
+    this.describe();
+    return job;
+  }
+
+  /**
+   * The PDF that is made from a text gets the name of the text. If something else has that name,
+   * such as the PDF that the text was taken from, it is kept under another one.
+   */
+  private async keepOldPdf(doc: OpenDocument, target: string): Promise<string | undefined> {
+    const { original } = doc;
+    const path = pdfOf(target);
+    if (target === doc.path && !sameFile(path, original?.path)) return undefined; // That one was made from this text.
+    const old = await this.api.read(path, true).catch(() => undefined);
+    if (!old) return undefined;
+    for (let n = 1; ; n++) {
+      const name = `${t('say.oldPdf', { name: stemOf(fileName(path)) })}${n > 1 ? `-${n}` : ''}.pdf`;
+      const there = path.slice(0, path.length - fileName(path).length) + name;
+      const result = await this.api.save({ path: there, bytes: old.bytes, mustBeNew: true });
+      if (!result.ok && result.reason === 'exists') continue;
+      if (!result.ok) throw new Error(result.message);
+      doc.pdf = old.modified;
+      if (original && (sameFile(path, original.path) || sameBytes(old.bytes, original.bytes))) {
+        Object.assign(original, { path: there, name, bytes: old.bytes });
+        // The text says where it comes from.
+        const at = originIn(doc.view.state.doc.toString());
+        if (at) doc.view.dispatch({ changes: { ...at, insert: name }, annotations: Transaction.addToHistory.of(false) });
+      }
+      return name;
+    }
+  }
+
   /** Making a PDF again takes the place of the last one, but never of the one that the text was taken from. */
   private async exportPdf(name: string, replace: 'any' | 'none' | 'last' = 'last'): Promise<boolean> {
     const { doc } = this;
     if (!doc) return false;
     const from = doc.path ?? (doc.original ? this.api.resolve(doc.name, doc.original.path) : undefined);
-    const suggested = `${from ? stemOf(from) : suggestName(doc.view.state)}${doc.original ? '-2' : ''}.pdf`;
+    const suggested = `${from ? stemOf(from) : suggestName(doc.view.state)}${from && sameFile(`${stemOf(from)}.pdf`, doc.original?.path) ? '-2' : ''}.pdf`;
     const target = name ? this.api.resolve(/\.pdf$/i.test(name) ? name : `${name}.pdf`, from) : await this.api.saveDialog(suggested, 'pdf');
     this.focus();
     if (!target) return false;
     this.status.say(t('pdf.setting'), true);
-    const made = await this.beside.make(doc, true);
+    const made = await this.beside.make(doc, 'export');
     if (!made) {
       this.status.say('');
       return false;
@@ -936,7 +1059,7 @@ export class App {
       this.status.say(made.problem, true);
       return false;
     }
-    const result = await this.api.save({ path: target, bytes: made.pdf, mustBeNew: replace === 'none' || (replace === 'last' && !!name && target === doc.original?.path) });
+    const result = await this.api.save({ path: target, bytes: made.pdf, mustBeNew: replace === 'none' || (replace === 'last' && !!name && sameFile(target, doc.original?.path)) });
     const stopped = made.broken ? ` ${made.why}` : '';
     this.status.say(result.ok ? t('say.pdf', { name: fileName(target) }) + stopped : result.reason === 'exists' ? t('say.exists', { name: fileName(target) }) : t('say.noPdf', { reason: result.message }), !result.ok || !!stopped);
     return result.ok;
@@ -952,14 +1075,14 @@ export class App {
       changed: () => this.refresh(),
       command: {
         write: (name, force) => this.write(name, force),
-        quit: (force) => this.quit(force),
+        quit: (force) => void this.quit(force),
         edit: (name, force) => {
           if (!name) return void (this.doc?.path && this.open(this.doc.path, true));
           const path = /^\$(FOXYRC|MYVIMRC)$/i.test(name) ? this.rcPath : this.api.resolve(name, this.doc?.path);
           if (this.doc?.dirty && !force) return this.status.say(t('say.unsavedOpen'), true);
           void this.open(path, force);
         },
-        fresh: () => this.fresh(this.doc?.format ?? 'md'),
+        fresh: () => this.fresh(this.choice()),
         read: (name) => void this.api.read(this.api.resolve(name, this.doc?.path)).then(async (file) => {
           const view = this.doc!.view;
           if (kindOf(file.bytes, file.name) === 'pdf') {
@@ -998,7 +1121,7 @@ export class App {
     api.on('open', (path) => void this.open(path));
     api.on('rc', (text) => text !== this.rc && this.useRc(text));
     api.on('fullscreen', (on) => this.framed(!on));
-    api.on('close', () => void this.mayLeave().then((yes) => yes && api.closeWindow()));
+    api.on('close', () => void (async () => ((await this.mayLeave()) && (await this.finished()) ? api.closeWindow() : api.stay()))());
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.settle());
     window.addEventListener('keydown', (event) => {
       if (event.target instanceof Element && event.target.closest('dialog, .cm-editor')) return;

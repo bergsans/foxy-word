@@ -57,7 +57,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     EditorView.lineWrapping,
     indentUnit.of('  '),
     EditorState.tabSize.of(4),
-    rich ? [richText(content.rich ?? plain(1), content.meta!), richClipboard] : content.tex ? latexMode() : content.code ? [] : markdownMode(settings.conceal),
+    rich ? [richText(content.rich ?? plain(1), content.meta!), richClipboard] : content.tex ? latexMode(content.hint) : content.code ? [] : markdownMode(settings.conceal),
     // LaTeX has ways of its own to write dashes and quotation marks.
     content.code || content.tex ? [] : typography(hooks.settings),
     placeholder(content.hint ?? ''),

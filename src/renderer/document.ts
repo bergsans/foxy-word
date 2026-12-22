@@ -216,7 +216,8 @@ export function paper(state: EditorState, settings: Settings): { html: string; f
 
 /** A name for a document that has none: its heading, or its first words. */
 export function suggestName(state: EditorState): string {
-  for (const line of state.doc.iterLines()) {
+  const title = isTex(state) && /^[^%\n]*\\title\{([^{}]+)\}/m.exec(state.doc.toString())?.[1];
+  for (const line of isTex(state) ? [title || '', ...readable(state).split('\n')] : state.doc.iterLines()) {
     const words = line.replace(/^[\s#>*-]+/, '').replace(/[*_`~\ufffc\f]/g, '').replace(/[\\/:"<>|?]/g, '').trim();
     if (words) return words.split(/\s+/).slice(0, 6).join(' ').slice(0, 50).replace(/[.,;:!]+$/, '');
   }

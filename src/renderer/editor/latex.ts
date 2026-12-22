@@ -1,6 +1,6 @@
 // LaTeX in the editor. What is a command steps back, and what it does to the text can be seen.
 import { Facet, RangeSetBuilder, type EditorState, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { t } from '../../shared/i18n';
 import type { BlockStyle, Formatter, InlineStyle } from './format';
 import type { TextRange } from './richtext';
@@ -29,8 +29,32 @@ const mark = Decoration.mark({ class: 'tex-mark' });
 const math = Decoration.mark({ class: 'tex-math' });
 const comment = Decoration.mark({ class: 'tex-comment' });
 
-function build(view: EditorView): DecorationSet {
+class Hint extends WidgetType {
+  constructor(private readonly text: string) {
+    super();
+  }
+  eq(other: Hint): boolean {
+    return other.text === this.text;
+  }
+  toDOM(): HTMLElement {
+    const dom = document.createElement('span');
+    dom.className = 'cm-placeholder';
+    dom.textContent = this.text;
+    dom.ariaHidden = 'true';
+    return dom;
+  }
+}
+/** The line where the text goes, while there is none. */
+function emptyLine(view: EditorView): number | undefined {
+  const { doc } = view.state;
+  const found = doc.length < 5000 ? /\\begin\{document\}(\n{2,})\\end\{document\}/.exec(doc.toString()) : undefined;
+  return found ? found.index + '\\begin{document}'.length + Math.floor(found[1].length / 2) : undefined;
+}
+
+function build(view: EditorView, hint: string): DecorationSet {
   const found: { from: number; to: number; look: Decoration; line?: boolean }[] = [];
+  const empty = hint ? emptyLine(view) : undefined;
+  if (empty !== undefined) found.push({ from: empty, to: empty, look: Decoration.widget({ widget: new Hint(hint), side: 1 }) });
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to; ) {
       const line = view.state.doc.lineAt(pos);
@@ -53,23 +77,24 @@ function build(view: EditorView): DecorationSet {
     }
   }
   const builder = new RangeSetBuilder<Decoration>();
-  for (const { from, to, look } of found.sort((a, b) => a.from - b.from || Number(!!b.line) - Number(!!a.line) || b.to - a.to)) if (from < to || look.spec.class?.startsWith('p-')) builder.add(from, to, look);
+  for (const { from, to, look } of found.sort((a, b) => a.from - b.from || Number(!!b.line) - Number(!!a.line) || b.to - a.to)) if (from < to || look.spec.widget || look.spec.class?.startsWith('p-')) builder.add(from, to, look);
   return builder.finish();
 }
 
 const latex = Facet.define<true>();
 export const isTex = (state: EditorState): boolean => state.facet(latex).length > 0;
 
-const looks = ViewPlugin.fromClass(class {
+const looks = (hint: string): Extension => ViewPlugin.fromClass(class {
   decorations: DecorationSet;
   constructor(view: EditorView) {
-    this.decorations = build(view);
+    this.decorations = build(view, hint);
   }
   update(update: ViewUpdate): void {
-    if (update.docChanged || update.viewportChanged) this.decorations = build(update.view);
+    if (update.docChanged || update.viewportChanged) this.decorations = build(update.view, hint);
   }
 }, { decorations: (plugin) => plugin.decorations });
-export const latexMode = (): Extension => [latex.of(true), looks];
+/** `hint` is shown where the text goes, while there is none. */
+export const latexMode = (hint = ''): Extension => [latex.of(true), looks(hint)];
 
 /** In a list, Enter gives the next item. On an empty one it ends the list. */
 export function nextItem(view: EditorView): boolean {

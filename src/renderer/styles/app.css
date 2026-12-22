@@ -29,7 +29,7 @@
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--paper); color: var(--ink); }
 body { font: 15px/1.45 var(--ui); -webkit-font-smoothing: antialiased; opacity: 0; }
 body.is-ready { opacity: 1; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: default; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
 button:focus-visible, [tabindex='0']:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
 input { font: inherit; color: inherit; background: none; border: 0; padding: 0; outline: 0; caret-color: var(--accent); }
 input::placeholder { color: var(--faint); opacity: 1; }
@@ -112,7 +112,10 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .fw-numbers { width: 100%; }
 .fw-numbers .cm-gutterElement { padding: 0 1.5em 0 0 !important; text-align: right; line-height: calc(var(--text-size) * var(--leading)); font-variant-numeric: tabular-nums; }
 .fw-numbers .fw-current { color: var(--accent); }
-.cm-placeholder { color: var(--faint); font-style: italic; }
+.fw-numbers .is-aside { text-align: left; padding: 0 0 0 calc(3em - 3ch) !important; }
+.cm-placeholder { color: var(--faint) !important; font-style: italic; }
+/* Room for the first lines, which are for LaTeX, to go up and away. */
+.is-tex .cm-content { padding-bottom: 78vh !important; }
 .cm-cursor, .cm-dropCursor { border-left: 2px solid var(--accent) !important; margin-left: -1px; }
 .cm-fat-cursor { background: var(--accent) !important; color: var(--paper) !important; opacity: .85; border: 0 !important; outline: 0 !important; }
 .cm-editor:not(.cm-focused) .cm-fat-cursor { background: none !important; color: transparent !important; box-shadow: inset 0 0 0 1px var(--accent); }
@@ -199,7 +202,7 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .companion .fox, .start-fox .fox, .fox-figure .fox { --fox-ink: var(--soft); }
 .companion .fox { opacity: .34; }
 .start-fox .fox, .fox-figure { opacity: .5; }
-.companion .fox, .start-fox .fox, .fox-figure, .fox-bubble, .fox-help { transition: opacity .35s ease; }
+.companion .fox, .start-fox .fox, .fox-figure, .fox-help { transition: opacity .35s ease; }
 button:hover > .fox, button:focus-visible > .fox, .fox-figure.is-awake { opacity: 1; }
 .is-quiet .companion .fox { opacity: .22; }
 /* What he is for, in the same way as the keys in the opposite corner. */
@@ -208,36 +211,39 @@ button:hover > .fox, button:focus-visible > .fox, .fox-figure.is-awake { opacity
 .fox-help kbd:last-of-type { margin-right: 3px; }
 button:hover > .fox-help { color: var(--ink); }
 button:hover > .fox-help kbd { color: var(--accent); opacity: 1; }
-.fox-bubble { position: absolute; z-index: 2; right: calc(100% - 6px); bottom: calc(100% - 36px); width: 278px; padding: 11px 17px 14px; background: var(--paper); border: 1px solid var(--edge); color: var(--ink); font: 17px/1.42 var(--book); text-align: left; opacity: 0; pointer-events: none; }
+.fox-bubble { position: absolute; z-index: 2; right: calc(100% - 6px); bottom: calc(100% - 36px); width: 278px; padding: 11px 17px 14px; background: var(--paper); border: 1px solid var(--edge); color: var(--ink); font: 17px/1.42 var(--book); text-align: left; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s .35s, background-color .2s ease; }
 .fox-bubble i { display: block; font-size: 22px; line-height: 1.25; margin-bottom: 3px; }
 .fox-bubble::after { content: ''; position: absolute; right: 26px; bottom: -8.5px; width: 15px; height: 15px; background: inherit; border: solid var(--edge); border-width: 0 1px 1px 0; transform: skewX(30deg) rotate(45deg); }
-button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .fox-bubble { opacity: 1; }
+button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .fox-bubble { opacity: 1; visibility: visible; transition-delay: 0s; }
+/* The same tint as the windows on the first page get when somebody points at them. */
+.fox-bubble:hover { background: color-mix(in srgb, var(--select) 45%, var(--paper)); }
 .start-fox .fox-bubble { right: calc(100% + 4px); bottom: calc(100% - 74px); }
 .is-quiet .fox-help, .is-quiet .fox-bubble { opacity: 0; }
+.is-quiet .fox-bubble { visibility: hidden; }
 @container middle (max-width: 1000px) { .companion { width: 84px; } }
 @container middle (max-width: 860px) { .companion { display: none; } }
 @media (max-width: 860px) { .companion { display: none; } }
 
 /* ------------------------------------------------------------ the first page */
 .start { position: absolute; inset: 0; z-index: 2; background: var(--paper); outline: 0; overflow: auto; display: grid; place-items: center; }
-.start-page { width: min(800px, 100% - 96px); padding: 48px 0 56px; }
+.start-page { width: min(1240px, 100% - 96px); padding: 48px 0 clamp(56px, 20vh, 200px); }
 .start-title { font: italic 34px/1.2 var(--book); margin-bottom: 26px; }
 .start-problem { margin: -8px 0 24px; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); font-size: 16px; line-height: 1.45; }
-.sheets { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.sheets, .start-lists { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .sheet { display: flex; flex-direction: column; }
 .sheet-tag { display: flex; align-items: center; gap: 9px; background: var(--tag); border: 1px solid var(--edge); padding: 5px 10px; font: 700 15px/1.3 var(--ui); }
 .sheet-box { width: 10px; height: 10px; background: var(--edge); }
 .sheet-key { margin-left: auto; }
 .sheet-key kbd { font-size: 15px; }
 .sheet-text { display: flex; flex-direction: column; border: 1px solid var(--edge); border-top: 0; padding: 18px 20px 24px; min-height: 172px; }
-.sheet-md .sheet-text { font: 15px/1.6 var(--mono); }
-.sheet-md .sheet-text > span:empty { height: 1.6em; }
+:is(.sheet-md, .sheet-pdf) .sheet-text { font: 15px/1.6 var(--mono); }
+:is(.sheet-md, .sheet-pdf) .sheet-text > span:empty { height: 1.6em; }
 .sheet-docx .sheet-text { font: 18px/1.5 var(--book); }
 .sheet-h1 { font-size: 27px; line-height: 1.2; margin-bottom: 10px; }
 .sheet-docx .sheet-text > span:last-child { text-indent: 1.35em; }
 .sheet-about { padding: 9px 1px 0; color: var(--soft); font-size: 14px; }
 .sheet:hover .sheet-text, .sheet:focus-visible .sheet-text { background: color-mix(in srgb, var(--select) 45%, var(--paper)); }
-.start-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 34px; }
+.start-lists { margin-top: 34px; }
 .start-lists h2 { font: italic 19px/1.3 var(--book); margin-bottom: 4px; }
 .start-list li { display: flex; border-top: 1px solid var(--hair); }
 .start-list button { display: flex; gap: 10px; align-items: baseline; flex: 1; padding: 6px 2px; min-width: 0; }
@@ -251,7 +257,10 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 .start-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 34px 0 0 -7px; color: var(--soft); }
 .start-fox { position: absolute; right: 34px; bottom: 18px; width: clamp(110px, 14vw, 205px); }
 @media (max-width: 1180px) { .start-fox { width: 112px; right: 18px; } }
-@media (max-width: 760px), (max-height: 600px) { .sheets, .start-lists { grid-template-columns: 1fr; } .start-fox { display: none; } }
+/* He keeps quiet where he would have to talk over something else. */
+@media (max-height: 760px) { .start-fox.is-telling:not(:hover, :focus-visible) > .fox-bubble { opacity: 0; visibility: hidden; } }
+/* In a small window the names say enough. */
+@media (max-width: 860px), (max-height: 600px) { .sheets, .start-lists { grid-template-columns: 1fr; gap: 14px; } .sheet-text { display: none; } .sheet:hover .sheet-tag { background: var(--select); } .start-fox { display: none; } }
 
 /* ------------------------------------------------------------ files */
 .tree { grid-area: tree; position: relative; width: 268px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--edge); }
@@ -260,9 +269,10 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 .tree-title:hover { color: var(--accent); }
 .tree-filter { padding: 8px 16px; border-bottom: 1px solid var(--hair); }
 .tree-list { flex: 1; overflow: auto; outline: 0 !important; padding: 9px 0 20px; scrollbar-width: none; }
+.tree-title, .tree-row, .pick, .pdf-page { cursor: pointer; }
 .tree-row { position: relative; display: flex; align-items: baseline; padding: 3px 12px 3px calc(17px + var(--depth) * 17px); white-space: nowrap; }
 /* One hairline for each folder you are in. */
-.tree-row::before { content: ''; position: absolute; left: 21px; top: 0; bottom: 0; width: calc(var(--depth) * 17px); background: repeating-linear-gradient(90deg, var(--hair) 0 1px, transparent 1px 17px); }
+.tree-row::before { content: ''; position: absolute; left: 21px; top: 0; bottom: 0; width: calc(var(--depth) * 17px - 1px); background: repeating-linear-gradient(90deg, var(--hair) 0 1px, transparent 1px 17px); }
 .tree-row:hover { background: color-mix(in srgb, var(--select) 40%, transparent); }
 .tree-row.is-at { background: var(--select); }
 .tree-name { overflow: hidden; text-overflow: ellipsis; }
