@@ -49,8 +49,12 @@ export function stop(key: string): void {
 /** How a script is started when it does not say so itself. */
 const RUNNERS: Record<string, string[]> = {
   '.sh': ['sh'], '.bash': ['bash'], '.zsh': ['zsh'], '.py': [windows ? 'python' : 'python3'], '.js': ['node'], '.mjs': ['node'], '.rb': ['ruby'], '.pl': ['perl'], '.awk': ['awk', '-f'], '.sed': ['sed', '-f'],
-  '.ps1': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'], '.bat': ['cmd', '/c'], '.cmd': ['cmd', '/c'],
+  '.ps1': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'], '.bat': [], '.cmd': [],
 };
+
+/** In Windows, everything goes through a console that is told to speak UTF-8. Otherwise ö comes back as something else. */
+const inConsole = (words: string[]): { file: string; args: string[] } => ({ file: 'cmd.exe', args: ['/d', '/s', '/c', `"chcp 65001>nul & ${words.join(' ')}"`] });
+const quoted = (word: string): string => (/^[\w.\\/:-]+$/.test(word) ? word : `"${word}"`);
 
 async function commandOf(request: ShellRequest): Promise<{ file: string; args: string[] }> {
   if (request.script) {
@@ -58,12 +62,16 @@ async function commandOf(request: ShellRequest): Promise<{ file: string; args: s
     const args = request.args ?? [];
     const executable = !windows && (await access(script, constants.X_OK).then(() => true, () => false));
     if (executable && /^#!/.test((await readFile(script, 'utf8')).slice(0, 2))) return { file: script, args };
-    const [runner, ...options] = RUNNERS[extname(script).toLowerCase()] ?? (windows ? ['cmd', '/c'] : ['sh']);
-    return { file: runner, args: [...options, script, ...args] };
+    const runner = RUNNERS[extname(script).toLowerCase()] ?? (windows ? [] : ['sh']);
+    if (windows) return inConsole([...runner, script, ...args].map(quoted));
+    return { file: runner[0], args: [...runner.slice(1), script, ...args] };
   }
   const shell = request.shell || usualShell();
-  if (/(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(shell)) return { file: shell, args: ['-NoProfile', '-Command', request.command] };
-  if (/(^|[\\/])cmd(\.exe)?$/i.test(shell)) return { file: shell, args: ['/d', '/s', '/c', `"${request.command}"`] };
+  const powerShell = /(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(shell);
+  if (!windows) return { file: shell, args: [...(powerShell ? ['-NoProfile', '-Command'] : ['-c']), request.command] };
+  if (/(^|[\\/])cmd(\.exe)?$/i.test(shell)) return inConsole([request.command]);
+  // Encoded, a command can have any quotation marks it likes.
+  if (powerShell) return inConsole([quoted(shell), '-NoProfile', '-EncodedCommand', Buffer.from(request.command, 'utf16le').toString('base64')]);
   return { file: shell, args: ['-c', request.command] };
 }
 
