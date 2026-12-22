@@ -20,6 +20,7 @@ files:
   - '!node_modules/node-llama-cpp/llama/{gitRelease.bundle,addon,gpuInfo,cmake,toolchains,xpack}/**'
   - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
   - '!node_modules/node-llama-cpp/templates/**'
+  - '!node_modules/{cmake-js,node-api-headers,tar,chownr,minipass,minizlib,@isaacs/fs-minipass,rc,deep-extend,ini,minimist,strip-json-comments,url-join}/**'
   - '!node_modules/**/*.{d.ts,map,md,ts}'
 # Beside the program, where they can be read.
 extraResources:

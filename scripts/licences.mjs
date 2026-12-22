@@ -37,6 +37,7 @@ export const watching = {
 };
 /** A package that goes along as it is, with everything that it needs. */
 async function alongWith(name, from, seen = new Set()) {
+  if (name === 'cmake-js') return; // Stays at home. See electron-builder.yml.
   for (let at = from; ; at = dirname(at)) {
     const folder = join(at, 'node_modules', name);
     if (existsSync(join(folder, 'package.json'))) {
