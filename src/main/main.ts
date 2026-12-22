@@ -82,8 +82,9 @@ function createWindow(file?: string): BrowserWindow {
   const others = windows.size;
   const dark = wanted.theme === 'ember' || wanted.theme === 'slate' || (wanted.theme === 'auto' && nativeTheme.shouldUseDarkColors);
   const last = lastBounds();
+  const room = screen.getPrimaryDisplay().workAreaSize;
   const window = new BrowserWindow({
-    width: 1240, height: 840, ...last, ...(others && last.x !== undefined ? { x: last.x + 24 * others, y: last.y! + 24 * others } : {}),
+    width: Math.min(1240, room.width), height: Math.min(840, room.height), ...last, ...(others && last.x !== undefined ? { x: last.x + 24 * others, y: last.y! + 24 * others } : {}),
     minWidth: 480, minHeight: 360, show: false, title: 'Foxy Word', autoHideMenuBar: true,
     backgroundColor: wanted.theme === 'slate' ? '#353a45' : dark ? '#35302a' : '#fffff0',
     icon: process.platform === 'linux' ? join(here, 'icon.png') : undefined,
