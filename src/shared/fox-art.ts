@@ -20,7 +20,8 @@ const HEAD = 'M40 121C68 117 88 102 104 80 114 72 124 68 131 67 133 40 141 16 15
 const BODY = 'M120 164C120 176 116 190 110 204 98 232 97 262 101 292 101 306 98 314 92 318 84 322 82 328 88 333H206C226 326 236 306 236 282 234 238 214 196 183 165Z';
 const TAIL = 'M204 334C268 344 318 314 318 264 318 224 290 206 288 164 256 200 268 232 260 258 254 280 244 294 228 302Z';
 /** What is red on a fox. The rest of him is paper. */
-const COAT = 'M204 334C268 344 318 314 318 264 317 244 310 230 303 217L294 228 287 216 279 229 270 219 262 232C264 262 254 290 230 302ZM183 165C214 196 234 238 236 282 236 306 226 326 206 334H142C146 302 142 262 140 232 138 206 140 186 146 170ZM40 121C68 117 88 102 104 80 114 72 124 68 131 67 133 40 141 16 156 -4 171 16 178 46 174 76 186 90 191 110 187 128 176 142 158 144 144 134 130 126 116 130 104 136 84 144 60 140 40 121Z';
+const BRUSH = 'M190 330L204 334C268 344 318 314 318 264 317 244 310 230 303 217L294 228 287 216 279 229 270 219 262 232C264 262 254 290 230 302L200 290Z';
+const COAT = 'M183 165C214 196 234 238 236 282 236 306 226 326 206 334H142C146 302 142 262 140 232 138 206 140 186 146 170ZM40 121C68 117 88 102 104 80 114 72 124 68 131 67 133 40 141 16 156 -4 171 16 178 46 174 76 186 90 191 110 187 128 176 142 158 144 144 134 130 126 116 130 104 136 84 144 60 140 40 121Z';
 
 const LINES: Stroke[] = [
   // Tail
@@ -55,7 +56,7 @@ const TILDE = 'M-13 3C-10 -5 -4 -6 0 -1 4 4 10 3 13 -4';
 function draw(weight: number): string {
   const ink = (strokes: Stroke[]) => fill(strokes.map(([path, widths, every]) => pen(path, widths.map((w) => w * weight), every)).join(''), INK);
   return [
-    fill(TAIL + BODY + HEAD, PAPER), fill(COAT, FUR, ' class="fox-coat"'),
+    fill(TAIL + BODY + HEAD, PAPER), fill(BRUSH, FUR, ' class="fox-coat"'), fill(COAT, FUR, ' class="fox-coat"'),
     ink(LINES), fill(SOCKS + EAR + NOSE, INK),
     // Open and closed eyes are always there. Styles decide which ones show.
     `<g class="fox-awake"><ellipse cx="111" cy="111" rx="7" ry="8" fill="${INK}"/><circle cx="108.6" cy="109" r="2.6" fill="${PAPER}"/>${fill(LID, FUR, ' class="fox-coat"')}${ink([
