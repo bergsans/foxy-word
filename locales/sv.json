@@ -186,8 +186,13 @@
     "onlyDoc": "Det finns bara i DOC. Spara som .docx med :w namn.docx om du behöver det.",
     "indent": "Nya stycken börjar med indrag, som i en bok.",
     "blankLine": "Blankrad mellan styckena, som i ett brev.",
-    "count_one": "{{words}} ord, {{characters}} tecken, {{paragraphs}} stycken. Tar {{count}} minut att läsa.",
-    "count_other": "{{words}} ord, {{characters}} tecken, {{paragraphs}} stycken. Tar {{count}} minuter att läsa.",
+    "count": "{{words}}, {{characters}}, {{paragraphs}}. Tar {{minutes}} att läsa.",
+    "characters_one": "{{count}} tecken",
+    "characters_other": "{{count}} tecken",
+    "paragraphs_one": "{{count}} stycke",
+    "paragraphs_other": "{{count}} stycken",
+    "minutes_one": "{{count}} minut",
+    "minutes_other": "{{count}} minuter",
     "points": "{{size}} punkter",
     "pdf": "{{name}} är klar.",
     "noPdf": "Det blev ingen PDF: {{reason}}"
@@ -686,9 +691,9 @@
         "words": "svenskt tangentbord å ä ö hakparentes klammer mac layout"
       },
       "language": {
-        "title": "Byta språk",
+        "title": "Byta språk i programmet",
         "more": "Programmet kan svenska och engelska. Med auto följer det datorn.",
-        "words": "språk svenska engelska översättning language english swedish"
+        "words": "svenska engelska språk language english swedish"
       },
       "insert": {
         "title": "Börja skriva vid markören",
@@ -1084,9 +1089,9 @@
         "words": "infoga fil läsa in"
       },
       "drafts": {
-        "title": "Hitta osparad text",
+        "title": "Få tillbaka osparad text efter en krasch",
         "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat ligger utkastet på startsidan nästa gång.",
-        "words": "kraschade försvann återställa utkast osparat glömde spara säkerhetskopia"
+        "words": "kraschade krasch datorn dog försvann borta återställa utkast osparat glömde spara säkerhetskopia"
       },
       "autosave": {
         "title": "Spara automatiskt",
@@ -1104,7 +1109,7 @@
       "foxyrc": {
         "title": "Inställningsfilen foxyrc",
         "more": "Samma språk som en vimrc: set-rader och egna tangenter med nmap, imap och vmap. Ändringar gäller så fort du sparar.",
-        "words": "konfigurationsfil vimrc dotfiles egna tangenter mappa om nmap imap"
+        "words": "var ligger inställningsfilen konfigurationsfil vimrc dotfiles egna tangenter mappa om nmap imap"
       },
       "map": {
         "title": "Göra egna tangenter",
@@ -1186,7 +1191,7 @@
       "scripts": {
         "title": "Egna skript",
         "more": "Lägg skript i mappen scripts bredvid foxyrc, så dyker de upp i listan. De får texten in och det de skriver ut ersätter den.",
-        "words": "skriptmapp mina skript egna kommandon lägga till skript"
+        "words": "bash skript skriptmapp mina egna kommandon lägga till skript"
       },
       "aftersave": {
         "title": "Köra ett skript varje gång du sparar",

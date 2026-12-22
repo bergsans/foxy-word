@@ -186,8 +186,13 @@
     "onlyDoc": "Only DOC has that. Save as .docx with :w name.docx if you need it.",
     "indent": "New paragraphs are indented, as in a book.",
     "blankLine": "A blank line between the paragraphs, as in a letter.",
-    "count_one": "{{words}} words, {{characters}} characters, {{paragraphs}} paragraphs. Takes {{count}} minute to read.",
-    "count_other": "{{words}} words, {{characters}} characters, {{paragraphs}} paragraphs. Takes {{count}} minutes to read.",
+    "count": "{{words}}, {{characters}}, {{paragraphs}}. Takes {{minutes}} to read.",
+    "characters_one": "{{count}} character",
+    "characters_other": "{{count}} characters",
+    "paragraphs_one": "{{count}} paragraph",
+    "paragraphs_other": "{{count}} paragraphs",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
     "points": "{{size}} points",
     "pdf": "{{name}} is ready.",
     "noPdf": "There was no PDF: {{reason}}"
@@ -681,14 +686,14 @@
         "words": "stuck cancel help strange mode cannot get out close"
       },
       "swedish": {
-        "title": "Swedish keys",
+        "title": "Keys on a Swedish keyboard",
         "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time. Turn it off with :set noswedishkeys.",
         "words": "swedish keyboard å ä ö brackets braces mac layout"
       },
       "language": {
-        "title": "Change language",
+        "title": "Change the language of the program",
         "more": "The program speaks Swedish and English. With auto it follows the computer.",
-        "words": "language swedish english translation svenska engelska"
+        "words": "swedish english language svenska engelska"
       },
       "insert": {
         "title": "Start writing at the cursor",
@@ -1084,9 +1089,9 @@
         "words": "insert file read in include"
       },
       "drafts": {
-        "title": "Find text you did not save",
+        "title": "Get back unsaved text after a crash",
         "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, the draft is on the first page next time.",
-        "words": "crashed disappeared recover draft unsaved forgot to save backup lost"
+        "words": "crashed computer died gone lost recover draft unsaved disappeared forgot to save backup"
       },
       "autosave": {
         "title": "Save automatically",
@@ -1104,7 +1109,7 @@
       "foxyrc": {
         "title": "The settings file foxyrc",
         "more": "The same language as a vimrc: set lines, and your own keys with nmap, imap and vmap. Changes apply as soon as you save.",
-        "words": "configuration file vimrc dotfiles own keys remap nmap imap"
+        "words": "where is the configuration file vimrc dotfiles own keys remap nmap imap"
       },
       "map": {
         "title": "Make your own keys",
@@ -1186,7 +1191,7 @@
       "scripts": {
         "title": "Your own scripts",
         "more": "Put scripts in the folder scripts next to foxyrc and they turn up in the list. They are given the text, and what they print takes its place.",
-        "words": "script folder my scripts own commands add script"
+        "words": "bash script script folder my own commands add"
       },
       "aftersave": {
         "title": "Run a script every time you save",

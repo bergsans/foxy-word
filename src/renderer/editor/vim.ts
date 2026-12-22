@@ -178,7 +178,8 @@ function operators(): void {
     const [{ from, to }] = operated(view, ranges, args.linewise);
     const [first, last] = [view.state.doc.lineAt(from).number, view.state.doc.lineAt(to).number];
     const range = cm.state.vim.visualMode ? "'<,'>" : first === last ? '.' : `.,.+${last - first}`;
-    setTimeout(() => commandLine(view, `${range}!`));
+    // As soon as the operator is done, so that no key gets there first.
+    queueMicrotask(() => commandLine(view, `${range}!`));
     return startOf(ranges);
   });
   Vim.mapCommand('!', 'operator', 'fox-filter', { linewise: true }, {});
@@ -487,7 +488,12 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
     return () => {};
   };
   cm.on('vim-mode-change', () => host.changed());
-  cm.on('vim-keypress', () => host.changed());
+  cm.on('vim-keypress', () => {
+    // An operator typed twice means the whole line, but in `iiw` the second i belongs to the target.
+    const { inputState } = cm.state.vim!;
+    if (inputState.operator === 'fox-italic' && inputState.operatorShortcut?.endsWith('i')) inputState.operatorShortcut += ' ';
+    host.changed();
+  });
   view.scrollDOM.classList.add('cm-vimMode');
 }
 

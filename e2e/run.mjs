@@ -302,6 +302,31 @@ const tests = {
     await it.end();
   },
 
+  async 'does what the help says'() {
+    /** What is there, what is pressed at the start of it, and what is there then. */
+    const promises = [
+      ['one two three', 'daw', 'two three'], ['one two three', 'wD', 'one '], ['One. Two. Three.', 'wwdas', 'One. Three.'], ['a\nb\nc\nd', '3dd', 'd'],
+      ['one two', 'wciwnew<Esc>', 'one new'], ['a (b c) d', 'f(lci(x<Esc>', 'a (x) d'], ['one two', 'gUiw', 'ONE two'], ['abc', 'xp', 'bac'], ['one\ntwo', 'ddp', 'two\none'],
+      ['one\ntwo', '"ayyjdd"ap', 'one\none'], ['a\nb\nc', 'qaIx<Esc>jq2@a', 'xa\nxb\nxc'], ['a b c d', 'dw.', 'c d'], ['a b', 'dwu', 'a b'], ['ab\nab', '<Control+v>jIx<Esc>', 'xab\nxab'],
+      ['old old\nold', ':%s/old/new/g<CR>', 'new new\nnew'], ['old\nold\nold', 'Vj:s/old/new/g<CR>', 'new\nnew\nold'], ['ab cd ab', '*x', 'ab cd b'], ['a k b k', '/k<CR>nx', 'a k b '],
+      ['one two', '<Space>biw', '**one** two'], ['one two', '<Space>iiw', '*one* two'], ['One. Two.', '<Space>iis', '*One.* Two.'], ['one two', '<Space>siw', '~~one~~ two'], ['a b', '<Space>bb', '**a b**'],
+      ['one two', 'veB<Esc>', '**one** two'], ['one two', 'veI<Esc>', '*one* two'], ['a', '<Space>1', '# a'], ['# a', '<Space>0', 'a'], ['a', '<Space>q', '> a'], ['a', '<Space>l', '- a'], ['a', '<Space>o', '1. a'],
+      ['b\na', ':%!sort<CR>', 'a\nb'], ['b\na', '!ipsort<CR>', 'a\nb'], ['One. Two.', ')x', 'One. wo.'], ['a\n\nb', '}x', 'a\n\nb'],
+    ];
+    const it = await begin(undefined, 'set nofullscreen\nset notypography\nset noconceal\nset language=sv\n');
+    await it.keys('m');
+    for (const [before, keys, after] of promises) {
+      await it.command('%d');
+      await it.keys('i');
+      await it.page.evaluate((text) => document.execCommand('insertText', false, text), before);
+      await it.keys('<Esc>gg0');
+      await it.keys(keys);
+      await it.page.waitForTimeout(/[:!]/.test(keys) ? 400 : 60);
+      assert.equal((await it.text()).replace(/\n$/, ''), after, `${keys} on ${JSON.stringify(before)}`);
+    }
+    await it.end();
+  },
+
   async 'answers about the program and nothing else'() {
     const it = await begin();
     await it.keys('m');

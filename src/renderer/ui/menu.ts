@@ -99,8 +99,9 @@ export class TagLine {
     this.dom.hidden = false;
     if (this.pending) {
       const item = ITEMS.find((it) => it.id === this.pending)!;
-      const twice = [item.key.repeat(2), 'line'] as const;
-      this.dom.replaceChildren(h('span.tag-lead', null, `${t(`menu.items.${item.id}`)}:`), h('div.tag-group', null, [...TARGETS, twice].map(([keys, target]) => h('span.word', null, h('kbd', null, keys), t(`menu.targets.${target}`)))));
+      // Except for italics, where ii is the beginning of iiw.
+      const twice = item.id === 'italic' ? [] : [[item.key.repeat(2), 'line'] as const];
+      this.dom.replaceChildren(h('span.tag-lead', null, `${t(`menu.items.${item.id}`)}:`), h('div.tag-group', null, [...TARGETS, ...twice].map(([keys, target]) => h('span.word', null, h('kbd', null, keys), t(`menu.targets.${target}`)))));
       return;
     }
     const focused = this.dom.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;

@@ -378,6 +378,7 @@ export class App {
       for (const picture of written.pictures) await this.api.save({ path: this.api.resolve(`${folder}/${picture.name}`, target), bytes: picture.bytes });
       const lost = written.lost.length ? ` ${t('say.lost', { what: written.lost.join(', ') })}` : '';
       if (!isCode(target)) this.api.note(target, aboutText(state.doc.toString()));
+      this.words = countWords(state.doc.toString()); // The count may be a moment behind.
       const says = t('say.saved', { name: fileName(target), count: this.words }) + lost;
       if (same || !doc.path || moveThere || asked) {
         await this.api.removeDraft(doc.id);
@@ -569,7 +570,7 @@ export class App {
       case 'font': return void this.chooseFont();
     }
     if (!doc || !view) return;
-    const ranges = targetRanges(view.state);
+    const ranges = targetRanges(view.state, modeOf(view) === 'normal');
     if (INLINE.includes(id as InlineStyle) || BLOCK.includes(id as BlockStyle)) {
       if (doc.code) return this.status.say(t('say.plainText'));
       const formatter = formatterFor(view.state);
@@ -611,8 +612,11 @@ export class App {
       case 'count': {
         const text = view.state.doc.toString();
         const paragraphs = text.split('\n').filter((line) => line.trim()).length;
-        const minutes = Math.max(1, Math.round(this.words / 220));
-        return this.status.say(t('say.count', { words: this.words, characters: text.replace(/\n/g, '').length, paragraphs, count: minutes }), true);
+        const words = countWords(text);
+        return this.status.say(t('say.count', {
+          words: t('status.words', { count: words }), characters: t('say.characters', { count: text.replace(/\n/g, '').length }),
+          paragraphs: t('say.paragraphs', { count: paragraphs }), minutes: t('say.minutes', { count: Math.max(1, Math.round(words / 220)) }),
+        }), true);
       }
       case 'copy': return this.copy(view);
       case 'cut':

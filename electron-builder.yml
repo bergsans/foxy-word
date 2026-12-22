@@ -8,6 +8,8 @@ directories:
   buildResources: build
 artifactName: Foxy-Word-${version}-${os}-${arch}.${ext}
 npmRebuild: false
+# The languages in locales/. The system uses the list to choose one for the program.
+electronLanguages: [en, en-US, sv]
 files:
   - dist/**
   - '!dist/help-for-tests.mjs'
@@ -24,8 +26,8 @@ asarUnpack:
   - node_modules/**
   - dist/fox-worker.js
 fileAssociations:
-  - { ext: md, name: Markdown, description: Markdown-text, role: Editor, rank: Alternate, mimeType: text/markdown }
-  - { ext: docx, name: Word-dokument, description: Word-dokument, role: Editor, rank: Alternate, mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+  - { ext: md, name: Markdown, description: Markdown text, role: Editor, rank: Alternate, mimeType: text/markdown }
+  - { ext: docx, name: Word document, description: Word document, role: Editor, rank: Alternate, mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
 
 mac:
   category: public.app-category.productivity

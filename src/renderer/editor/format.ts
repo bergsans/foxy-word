@@ -42,10 +42,11 @@ const richFormatter: Formatter = {
 export const formatterFor = (state: EditorState): Formatter => (isRich(state) ? richFormatter : markdownFormatter);
 
 /** The selection, or the word the cursor is in. Empty when there is neither. */
-export function targetRanges(state: EditorState): TextRange[] {
+export function targetRanges(state: EditorState, onLetter: boolean): TextRange[] {
   const ranges = state.selection.ranges.filter((r) => !r.empty).map(({ from, to }) => ({ from, to }));
   if (ranges.length) return ranges;
   const { head } = state.selection.main;
   const word = state.wordAt(head);
-  return [word && word.from < head && word.to > head ? { from: word.from, to: word.to } : { from: head, to: head }];
+  // In normal mode the cursor stands on a letter, and otherwise between two of them.
+  return [word && (onLetter ? word.from <= head : word.from < head) && word.to > head ? { from: word.from, to: word.to } : { from: head, to: head }];
 }

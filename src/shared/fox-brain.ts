@@ -4,7 +4,7 @@
 // word it produces into this form, and the form only has room for names of entries in
 // help.ts. What reaches the screen is text that was written for the program. A question
 // that tries to talk the model into something else can, at worst, get the wrong entry.
-import { compose, HELP, helpById, search, type Composed, type HelpEntry, type Target, type Verb } from './help';
+import { compose, HELP, helpById, search, TARGETS, VERBS, type Composed, type HelpEntry, type Target, type Verb } from './help';
 import { language, type Language } from './i18n';
 
 /** The only thing the model can say: whether the question belongs here, and up to three names from the list. */
@@ -82,13 +82,17 @@ export function readAnswer(raw: string, question: string): FoxReply {
     .map((id) => (typeof id === 'string' ? helpById.get(id) : undefined))
     .filter((entry, i, all): entry is HelpEntry => !!entry && all.indexOf(entry) === i)
     .slice(0, 3);
-  return { entries, commands: entries.length ? understand(question) : [], answered: entries.length > 0 };
+  return reply(entries, question);
+}
+function reply(entries: HelpEntry[], question: string): FoxReply {
+  if (entries.length) return { entries, commands: understand(question), answered: true };
+  const spelled = explain(question);
+  return { ...spelled, answered: spelled.entries.length + spelled.commands.length > 0 };
 }
 
 /** What the fox can say before the model is awake, or without one. */
 export function answerWithoutModel(question: string, format?: 'md' | 'docx'): FoxReply {
-  const entries = search(question, format, 3);
-  return { entries, commands: entries.length ? understand(question) : [], answered: entries.length > 0 };
+  return reply(search(question, format, 3), question);
 }
 
 // ---------------------------------------------------------------- "ta bort tre meningar" → d3is
@@ -113,6 +117,17 @@ const WITH: [RegExp, Target][] = [
   [/\b(ord|ordet|orden|words?)\b/, 'word'],
 ];
 const NUMBERS: Record<string, number> = { två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, åtta: 8, nio: 9, tio: 10, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+/** The other way around: a command that stands in the question, as in "what does d3is do". */
+export function explain(question: string): Pick<FoxReply, 'entries' | 'commands'> {
+  const words = question.split(/\s+/).map((word) => word.replace(/^["'”“’‘]+|["'”“’‘?!.,]+$/g, '')).filter((word) => word.length > 1);
+  // These two only have keys as examples.
+  const entries = HELP.filter((entry) => entry.id !== 'start' && entry.id !== 'grammar' && entry.keys.some((keys) => words.includes(keys.replace(/<CR>$/, '')))).slice(0, 3);
+  const verbs = Object.keys(VERBS) as Verb[];
+  const targets = Object.keys(TARGETS) as Target[];
+  const commands = entries.length ? [] : words.flatMap((word) => verbs.flatMap((verb) => targets.map((target) => compose(verb, target, Number(/\d+/.exec(word)?.[0] ?? 1))).filter(({ keys }) => keys === word)));
+  return { entries, commands: commands.slice(0, 1) };
+}
 
 /** Finds a verb, a target and a number in a question, and says it in Vim. */
 export function understand(question: string): Composed[] {
