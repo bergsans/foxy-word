@@ -497,6 +497,8 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
     if (text) say(text, options?.duration === 0);
     return () => {};
   };
+  const { openDialog } = cm;
+  cm.openDialog = (prompt, ...rest) => openDialog.call(cm, asked(prompt), ...rest);
   cm.on('vim-mode-change', () => host.changed());
   cm.on('vim-keypress', () => {
     // An operator typed twice means the whole line, but in `iiw` the second i belongs to the target.
@@ -507,13 +509,21 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   view.scrollDOM.classList.add('cm-vimMode');
 }
 
+/** What it asks on the command line. Its note about regular expressions is left out. */
+function asked(prompt: Element): Element {
+  prompt.querySelectorAll(':scope > span + span').forEach((note) => note.remove());
+  const word = prompt.querySelector('strong');
+  if (word) word.parentElement!.textContent = `${t('vim.replaceWith', { new: word.textContent ?? '' })} `;
+  return prompt;
+}
+
 /** The engine speaks English, and in its own way. */
 function translate(message: string): string | undefined {
-  const text = message.replace(/Press ENTER or type command to continue$/, '').trim();
+  const text = message.replace(/^Error: |Press ENTER or type command to continue$/g, '').trim();
   const rules: [RegExp, (m: RegExpExecArray) => string | undefined][] = [
     [/^(\d+) lines yanked/, (m) => (Number(m[1]) > 2 ? t('vim.copied', { count: Number(m[1]) }) : undefined)],
     [/^Not an editor command "?:?(.*?)"?$/, (m) => t('vim.noCommand', { name: m[1] })],
-    [/^No matches for (.*?)(?: \(.*)?$/, () => t('vim.noMatch')],
+    [/^(No match(es)? |Pattern not )found|^No matches for /, () => t('vim.noMatch')],
     [/^Found (\d+) matches for pattern/, (m) => t('vim.matches', { count: Number(m[1]) })],
     [/^Unknown option: (.*)$/, (m) => t('set.unknown', { name: m[1] })],
     [/^No such mapping: (.*)$/, (m) => t('vim.notMapped', { keys: m[1] })],
@@ -521,6 +531,12 @@ function translate(message: string): string | undefined {
     [/^Invalid regex: (.*)$/i, (m) => t('vim.badPattern', { pattern: m[1] })],
     [/^No previous (substitute )?regular expression/, () => t('vim.noSearch')],
     [/^Mark not set/, () => t('vim.noMark')],
+    [/^No word under cursor/, () => t('vim.noWord')],
+    [/^Argument (is )?required|^Regular Expression missing/, () => t('vim.incomplete')],
+    [/^Substitutions should be/, () => t('vim.substitute')],
+    [/^(?:Invalid argument|Trailing characters): (.*)$/, (m) => t('vim.cannotUse', { what: m[1] })],
+    [/^-+Registers-+\s*(.*)$/s, (m) => t('vim.registers', { list: m[1].trim().replace(/\s*\n\s*/g, '   ') || t('vim.none') })],
+    [/^-+Marks-+\s*mark\tline\tcol\s*(.*)$/s, (m) => t('vim.marks', { list: m[1].trim().replace(/\t(\d+)\t(\d+)/g, (_, line, column) => ` ${Number(line) + 1}, ${column}`).replace(/\n/g, '   ') || t('vim.none') })],
     [/^Codemirror-vim version.*/, () => t('vim.version')],
   ];
   for (const [pattern, say] of rules) {

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { _electron, chromium } from 'playwright';
 import { createServer } from 'vite';
+import { fewer, packed } from './colours.mjs';
 
 const CHAPTER = 'The novel/Chapters/01-the-key.md';
 const TEXT = `# The fox and the key
@@ -23,15 +24,6 @@ The clock struck four -- and the rain had started again...`;
 const scenes = {
   start: { address: { rc: 'theme=acme' } },
   ...Object.fromEntries(['acme', 'ember', 'slate'].map((theme) => [theme, { size: [1180, 760, 1180], address: { empty: '', rc: `theme=${theme}` }, act: write }])),
-  normal: {
-    address: { empty: '', rc: 'theme=acme' },
-    async act(page) {
-      await write(page);
-      await keys(page, 'Escape', 'g', 'g', '3', 'j');
-      await page.mouse.move(700, 300);
-      await page.mouse.move(720, 310);
-    },
-  },
   working: {
     address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
     async act(page) {
@@ -95,6 +87,7 @@ const server = await createServer({ logLevel: 'error', server: { port: 5175 } })
 await server.listen();
 const browser = await chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, args: ['--no-sandbox'] });
 const desk = await browser.newPage();
+await desk.evaluate(`Object.assign(window, { fewer: ${fewer}, packed: ${packed} })`);
 await mkdir('docs', { recursive: true });
 for (const name of names) {
   const { size: [width, height, pixels] = [1360, 850, 1800], address, act, whole } = scenes[name];
@@ -110,55 +103,23 @@ for (const name of names) {
     await page.close();
   }
   if (!png) continue;
-  const small = await fewer(png);
-  await writeFile(`docs/${name}.png`, small);
-  console.log(`${name.padEnd(8)} ${Math.round(small.length / 1024)} KB`);
+  const done = await small(png);
+  await writeFile(`docs/${name}.png`, done);
+  console.log(`${name.padEnd(8)} ${Math.round(done.length / 1024)} KB`);
 }
 await browser.close();
 await server.close();
 
-/** The same picture with 256 colours, which is a third of the size and looks the same. */
-async function fewer(png) {
+/** The same picture with fewer colours. */
+async function small(png) {
   const { width, height, palette, pixels } = await desk.evaluate(async (data) => {
     const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const { width, height } = picture;
     const pen = new OffscreenCanvas(width, height).getContext('2d');
     pen.drawImage(picture, 0, 0);
-    const rgba = new Uint32Array(pen.getImageData(0, 0, width, height).data.buffer);
-    const counts = new Map();
-    for (const colour of rgba) counts.set(colour, (counts.get(colour) ?? 0) + 1);
-    const all = [...counts].sort((a, b) => b[1] - a[1]).map(([colour, count]) => ({ colour, count, rgb: [colour & 255, (colour >> 8) & 255, (colour >> 16) & 255] }));
-    const apart = (a, b) => (a[0] - b[0]) ** 2 * 2 + (a[1] - b[1]) ** 2 * 4 + (a[2] - b[2]) ** 2;
-    const nearest = (rgb, among) => {
-      let [best, least] = [0, Infinity];
-      for (let i = 0; i < among.length; i++) {
-        const far = apart(rgb, among[i]);
-        if (far < least) [best, least] = [i, far];
-      }
-      return [best, least];
-    };
-    // The most common ones that differ from each other, and then the middle of what is near each of them.
-    let palette = [];
-    for (let room = 600; palette.length < 256 && room > 4; room /= 2) {
-      for (const { rgb } of all) if (palette.length < 256 && (!palette.length || nearest(rgb, palette)[1] > room)) palette.push(rgb);
-    }
-    const common = palette.slice(0, 8);
-    for (let turn = 0; turn < 4; turn++) {
-      const sums = palette.map(() => [0, 0, 0, 0]);
-      for (const { rgb, count } of all) {
-        const sum = sums[nearest(rgb, palette)[0]];
-        rgb.forEach((value, i) => (sum[i] += value * count));
-        sum[3] += count;
-      }
-      // Large areas keep exactly the colour that they have.
-      palette = palette.map((rgb, i) => (i < common.length || !sums[i][3] ? rgb : sums[i].slice(0, 3).map((sum) => Math.round(sum / sums[i][3]))));
-    }
-    const index = new Map(all.map(({ colour, rgb }) => [colour, nearest(rgb, palette)[0]]));
-    const pixels = new Uint8Array(rgba.length);
-    rgba.forEach((colour, i) => (pixels[i] = index.get(colour)));
-    let text = '';
-    for (let i = 0; i < pixels.length; i += 32768) text += String.fromCharCode(...pixels.subarray(i, i + 32768));
-    return { width, height, palette, pixels: btoa(text) };
+    const colours = new Uint32Array(pen.getImageData(0, 0, width, height).data.buffer);
+    const { palette, index } = window.fewer(colours, 256);
+    return { width, height, palette, pixels: window.packed(Uint8Array.from(colours, (colour) => index.get(colour))) };
   }, Buffer.from(png).toString('base64'));
   const rows = Buffer.from(pixels, 'base64');
   const lines = Buffer.alloc((width + 1) * height);

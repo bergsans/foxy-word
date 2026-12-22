@@ -73,8 +73,9 @@ export class PdfPane {
     return this.leaves.length;
   }
 
-  open(name: string, view: View, both: boolean): void {
-    if (view !== this.view || !this.isOpen) this.clear();
+  /** What was there goes away, unless something takes its place in a moment. */
+  open(name: string, view: View, both: boolean, soon = false): void {
+    if ((view !== this.view && !soon) || !this.isOpen) this.clear();
     this.dom.hidden = false;
     this.view = view;
     this.name.textContent = name;
@@ -109,6 +110,7 @@ export class PdfPane {
     this.pages.replaceChildren(...this.leaves.map((leaf) => leaf.dom));
     this.say('');
     this.pages.scrollTop = place * this.pages.scrollHeight;
+    this.fresh = !stay;
     this.draw();
   }
   private clear(): void {
@@ -219,8 +221,12 @@ export class PdfPane {
     this.host.point(number, down, words);
   }
 
+  /** It has just come, and goes straight to where it should be. */
+  private fresh = false;
   private scroll(top: number): void {
-    this.pages.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(top - this.pages.scrollTop) > this.pages.clientHeight * 3 ? 'auto' : 'smooth' });
+    const { fresh } = this;
+    this.fresh = false;
+    this.pages.scrollTo({ top, behavior: fresh || matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(top - this.pages.scrollTop) > this.pages.clientHeight * 3 ? 'auto' : 'smooth' });
   }
 
   /** The keys that everybody knows, and the ones that somebody who uses Vim tries first. */

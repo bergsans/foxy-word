@@ -523,6 +523,27 @@ const tests = {
     await it.end();
   },
 
+  async 'has words of its own for what Vim says'() {
+    const it = await begin(undefined, 'set nofullscreen\nset language=sv\n');
+    await it.keys('m');
+    await it.keys('iett ord<Esc>');
+    const prompt = () => it.page.locator('.bar-command').innerText();
+    await it.keys('/');
+    assert.equal((await prompt()).trim(), '/');
+    await it.keys('<Esc>');
+    await it.command('%s/ord/nytt/gc');
+    assert.match(await prompt(), /^Byta mot ”nytt”\? y ja, n nej/);
+    await it.keys('y');
+    assert.equal(await it.text(), 'ett nytt');
+    await it.keys('ma');
+    for (const [line, said] of [['nix', 'Kommandot :nix finns inte'], ['s/borta/x/', 'Hittar inget som passar'], ['reg a', /^Register: "a/], ['marks a', 'Märken (rad, kolumn): a 1, 4'], ['delm', 'Det saknas något i kommandot'], ["'x,'yd", 'Märket finns inte']]) {
+      await it.command(line);
+      if (said instanceof RegExp) assert.match(await it.message(), said);
+      else assert.equal(await it.message(), said, line);
+    }
+    await it.end();
+  },
+
   async 'does what the help says'() {
     /** What is there, what is pressed at the start of it, and what is there then. */
     const promises = [

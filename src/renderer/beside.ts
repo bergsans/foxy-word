@@ -219,7 +219,7 @@ export class Beside {
     // What was there stays there below it.
     if ('problem' in made) return this.pane.say(made.problem, !made.empty);
     const first = !this.pane.count || this.pane.showing !== 'set';
-    this.pane.open(`${stemOf(subject.name)}.pdf`, 'set', !!subject.original);
+    this.pane.open(`${stemOf(subject.name)}.pdf`, 'set', !!subject.original, true);
     await this.pane.show(made.pdf, !first);
     if (made.why) this.pane.tell(t('pdf.without'), made.why);
     if (made.why && isTex(subject.view.state)) this.pane.say(`${made.why} ${t('pdf.meanwhile')}`);

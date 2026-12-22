@@ -411,6 +411,14 @@
     "badPattern": "Sökmönstret går inte att läsa: {{pattern}}",
     "noSearch": "Inget tidigare sökord",
     "noMark": "Märket finns inte",
+    "noWord": "Det finns inget ord under markören",
+    "incomplete": "Det saknas något i kommandot",
+    "substitute": "Skriv det som :s/gammalt/nytt/",
+    "cannotUse": "Går inte att använda här: {{what}}",
+    "registers": "Register: {{list}}",
+    "marks": "Märken (rad, kolumn): {{list}}",
+    "none": "inga",
+    "replaceWith": "Byta mot ”{{new}}”? y ja, n nej, a alla, l den här och inga fler, q sluta",
     "version": "Foxy Word med codemirror-vim",
     "wrapsItself": "Raderna bryts av sig själva i DOC. Ange ett kommando med :set formatprg= om gq ska göra något annat."
   },
@@ -1085,7 +1093,7 @@
       },
       "files": {
         "title": "Visa mappar och filer",
-        "more": "Fäller ut filpanelen till vänster. j och k flyttar, l eller Retur öppnar, h fäller ihop och Esc går tillbaka till texten.",
+        "more": "Vecklar ut filpanelen till vänster, och fäller in den igen. j och k flyttar, l eller Retur öppnar, h fäller ihop en mapp och Esc går tillbaka till texten. Ctrl-W h går till panelen.",
         "words": "filpanel filträd mapp katalog sidopanel mappstruktur bläddra explorer sidebar"
       },
       "files-change": {

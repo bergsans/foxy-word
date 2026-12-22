@@ -411,6 +411,14 @@
     "badPattern": "The pattern cannot be read: {{pattern}}",
     "noSearch": "No earlier search",
     "noMark": "There is no such mark",
+    "noWord": "There is no word under the cursor",
+    "incomplete": "Something is missing in the command",
+    "substitute": "Write it as :s/old/new/",
+    "cannotUse": "Cannot be used here: {{what}}",
+    "registers": "Registers: {{list}}",
+    "marks": "Marks (line, column): {{list}}",
+    "none": "none",
+    "replaceWith": "Replace with “{{new}}”? y yes, n no, a all, l this one and no more, q stop",
     "version": "Foxy Word with codemirror-vim",
     "wrapsItself": "Lines wrap by themselves in DOC. Give a command with :set formatprg= if gq should do something else."
   },
@@ -1085,7 +1093,7 @@
       },
       "files": {
         "title": "Show folders and files",
-        "more": "Unfolds the file panel on the left. j and k move, l or Return opens, h folds, and Esc goes back to the text.",
+        "more": "Unfolds the file panel on the left, and folds it away again. j and k move, l or Return opens, h folds a folder, and Esc goes back to the text. Ctrl-W h goes to the panel.",
         "words": "file panel file tree folder directory sidebar structure browse explorer"
       },
       "files-change": {

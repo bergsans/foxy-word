@@ -1,8 +1,8 @@
 # Foxy Word
 
-A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
+![A recording: somebody writes, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, and turns a PDF into LaTeX and back](docs/demo.gif)
 
-![Writing in Foxy Word](docs/normal.png)
+A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
 It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim. When you write, everything but the text goes away. It speaks English and Swedish.
 
@@ -213,6 +213,7 @@ npm run e2e        # the whole program, as a person would use it
 npm run dist       # installers for this computer, in release/
 npm run icons      # after redrawing the fox
 npm run pictures   # the pictures in this file, after changing something that can be seen
+npm run demo       # the recording at the top
 ```
 
 [`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. Fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts), and is not hard to redraw.

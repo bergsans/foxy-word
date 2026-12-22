@@ -71,12 +71,10 @@ export class Tree {
   }
 
   async toggle(): Promise<void> {
-    if (this.isOpen && this.dom.contains(document.activeElement)) return this.hide();
-    if (!this.isOpen) {
-      if (!this.root) await this.setRoot(await this.startFolder());
-      if (!this.root) return this.choose();
-      this.dom.hidden = false;
-    }
+    if (this.isOpen) return this.hide();
+    if (!this.root) await this.setRoot(await this.startFolder());
+    if (!this.root) return this.choose();
+    this.dom.hidden = false;
     await this.reveal(this.host.current().path);
     this.list.focus();
   }
