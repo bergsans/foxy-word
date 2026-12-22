@@ -1,0 +1,1296 @@
+{
+  "start": {
+    "title": "Vad ska du skriva?",
+    "md": "Ren text med enkla tecken. Går att öppna överallt.",
+    "docx": "Word-dokument. Du ser formen medan du skriver.",
+    "sample": {
+      "title": "Räven och tangenten",
+      "line": "Någon hade *stulit* Esc.",
+      "again": "**Igen.**"
+    },
+    "recent": "Bläcket har knappt torkat",
+    "drafts": "Räven tog vara på",
+    "discard": "släng",
+    "discardDraft": "Släng utkastet ”{{name}}”",
+    "open": "Öppna fil",
+    "folder": "Mapp",
+    "settings": "Inställningar",
+    "fox": "Fråga räven"
+  },
+  "menu": {
+    "title": "Meny",
+    "more": "Fler",
+    "fewer": "Färre",
+    "items": {
+      "new": "Nytt",
+      "files": "Filer",
+      "save": "Spara",
+      "clips": "Urklipp",
+      "pdf": "PDF",
+      "bold": "Fet",
+      "italic": "Kursiv",
+      "underline": "Understruken",
+      "strike": "Genomstruken",
+      "highlight": "Överstrykning",
+      "code": "Kod",
+      "clear": "Rensa",
+      "h1": "Rubrik",
+      "h2": "Mellanrubrik",
+      "h3": "Underrubrik",
+      "body": "Brödtext",
+      "quote": "Citat",
+      "bullet": "Lista",
+      "number": "Numrerad",
+      "indent-style": "Indrag",
+      "align-left": "Vänster",
+      "align-center": "Centrera",
+      "align-right": "Höger",
+      "align-justify": "Raka kanter",
+      "font": "Typsnitt",
+      "theme": "Tema",
+      "focus": "Fokus",
+      "fullscreen": "Helskärm",
+      "scripts": "Skript",
+      "settings": "Inställningar",
+      "fox": "Räven"
+    },
+    "targets": {
+      "word": "ordet",
+      "sentence": "meningen",
+      "paragraph": "stycket",
+      "rest": "resten av raden",
+      "three": "tre ord",
+      "line": "hela raden"
+    },
+    "cornerFiles": "Visa filer (mellanslag e)",
+    "cornerMenu": "Meny (mellanslag)"
+  },
+  "status": {
+    "fox": "Hjälp: fråga räven hur man gör (F1)",
+    "file": "Visa i filpanelen",
+    "rhythm": "Ord du skrivit, minut för minut",
+    "words_one": "{{count}} ord",
+    "words_other": "{{count}} ord",
+    "selected_one": "{{selected}} av {{count}} ord",
+    "selected_other": "{{selected}} av {{count}} ord"
+  },
+  "files": {
+    "title": "Filer",
+    "up": "Upp",
+    "above": "Mappen ovanför",
+    "change": "Byt mapp",
+    "changeHint": "{{folder}}\nKlicka för att byta mapp",
+    "filter": "Filtrera",
+    "keys": {
+      "new": "ny fil",
+      "folder": "ny mapp",
+      "rename": "byt namn",
+      "trash": "släng",
+      "filter": "filtrera",
+      "text": "till texten"
+    },
+    "unsaved": "Osparat",
+    "none": "Inget passar.",
+    "empty": "Här finns inga dokument än. Tryck a för att börja på ett.",
+    "unreadable": "Mappen går inte att läsa: {{folder}}",
+    "trash": {
+      "question": "Släng ”{{name}}”?",
+      "detail": "Den hamnar i papperskorgen och går att ta tillbaka därifrån.",
+      "yes": "Släng",
+      "no": "Behåll"
+    }
+  },
+  "clips": {
+    "title": "Urklipp",
+    "choose": "väljer",
+    "paste": "klistrar in i texten",
+    "empty": "Här hamnar det du kopierar och klipper ut."
+  },
+  "output": {
+    "title": "Utdata",
+    "stop": "Avbryt",
+    "insert": "Sätt in",
+    "copy": "Kopiera",
+    "running": "Kör …",
+    "code": "(felkod {{code}})",
+    "empty": "Klart. Kommandot skrev ingenting."
+  },
+  "fox": {
+    "title": "Räven",
+    "help": "hjälp",
+    "bubble": {
+      "title": "Kör du fast?",
+      "text": "Klicka och fråga med egna ord: ”{{example}}” Då letar jag upp tangenterna och visar hur man gör."
+    },
+    "placeholder": "Hur gör jag …",
+    "ask": "Fråga",
+    "greeting": "Fråga om en tangent eller om hur man gör något.",
+    "hints": [
+      "Hur sparar jag som Word?",
+      "Vad betyder ciw?",
+      "Jag råkade radera allt!"
+    ],
+    "thinking": "Hm …",
+    "wakingUp": "Hm … Jag ska bara vakna.",
+    "glad": [
+      "Så här gör du.",
+      "Det här kan jag.",
+      "Det tog mig också ett tag att lära mig.",
+      "Jag får slå upp det själv ibland.",
+      "Varsågod."
+    ],
+    "sorry": [
+      "Det vet jag ingenting om. Jag kan bara det här programmet, men det kan jag rätt bra.",
+      "Nu frågar du fel räv. Jag kan tangenter och inställningar, inget annat.",
+      "Jag är bara en räv med för liten hatt. Fråga hellre hur man gör något här."
+    ],
+    "none": "Inget i listan passar.",
+    "near": "Eller kanske:",
+    "model": {
+      "absent": "Jag söker bland orden i listan. Med en språkmodell förstår jag hela frågor. Den är öppen, körs bara på din dator och kan inte prata om annat än programmet.",
+      "fetch": "Hämta den",
+      "fetchSize": "Hämta den ({{size}})",
+      "fetching": "Hämtar språkmodellen: {{done}} av {{total}}. Du kan skriva under tiden.",
+      "cancel": "Avbryt",
+      "waking": "Räven vaknar …",
+      "awake": "Frågorna stannar på din dator.",
+      "broken": "{{reason}} Så länge söker jag bland orden i listan.",
+      "again": "Försök igen",
+      "unknown": "Jag känner inte till modellen ”{{model}}”.",
+      "missing": "Modellen finns inte: {{path}}.",
+      "cannotStart": "Språkmodellen gick inte att starta på den här datorn.",
+      "notFetched": "Modellen gick inte att hämta. {{reason}}",
+      "noRoom": "Det får inte plats på disken.",
+      "server": "Servern svarade {{status}}.",
+      "incomplete": "Filen blev inte hel.",
+      "offline": "Är du ansluten till nätet?"
+    }
+  },
+  "say": {
+    "write": "Tryck i eller klicka här, och skriv.",
+    "untitled": "Utan namn",
+    "saved_one": "{{name}} sparad, {{count}} ord.",
+    "saved_other": "{{name}} sparad, {{count}} ord.",
+    "notSaved": "Det gick inte att spara: {{reason}}",
+    "lost": "{{kind}} kan inte bära med sig {{what}}.",
+    "unread": "Det här finns i filen men går inte att visa här: {{what}}.",
+    "lostLooks": "typsnitt, storlek och färg",
+    "lostObjects": "en del objekt från Word",
+    "lostPictures": "bilder",
+    "lostAlignment": "justering",
+    "lostPageBreaks": "sidbrytningar",
+    "pictures": "{{name}}-bilder",
+    "picture": "bild-{{number}}",
+    "exists": "{{name}} finns redan. Lägg till ! för att skriva över den.",
+    "readOnly": "Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.",
+    "unreadable": "{{name}}: {{reason}}",
+    "recovered": "Utkastet är tillbaka. Spara det med :w.",
+    "unsavedQuit": "Du har inte sparat. :wq sparar och avslutar, :q! avslutar ändå.",
+    "unsavedOpen": "Du har inte sparat. Lägg till ! för att öppna ändå.",
+    "theme": "Tema: {{name}}",
+    "focus": "Fokus: {{name}}",
+    "plainText": "Det här är en ren textfil. Den har ingen formatering.",
+    "notInLatex": "Det kräver ett paket i LaTeX, så det får du skriva själv.",
+    "onlyDoc": "Det finns bara i DOC. Spara som .docx med :w namn.docx om du behöver det.",
+    "indent": "Nya stycken börjar med indrag, som i en bok.",
+    "blankLine": "Blankrad mellan styckena, som i ett brev.",
+    "count": "{{words}}, {{characters}}, {{paragraphs}}. Tar {{minutes}} att läsa.",
+    "characters_one": "{{count}} tecken",
+    "characters_other": "{{count}} tecken",
+    "paragraphs_one": "{{count}} stycke",
+    "paragraphs_other": "{{count}} stycken",
+    "minutes_one": "{{count}} minut",
+    "minutes_other": "{{count}} minuter",
+    "points": "{{size}} punkter",
+    "pdf": "{{name}} är klar.",
+    "noPdf": "Det blev ingen PDF: {{reason}}"
+  },
+  "shell": {
+    "missing": "Skriv ett kommando efter !",
+    "failed": "Kommandot misslyckades, så texten är orörd.",
+    "late": "Texten ändrades medan kommandot körde, så svaret lades inte in.",
+    "same": "Kommandot ändrade ingenting.",
+    "lines_one": "{{count}} rad från {{command}}",
+    "lines_other": "{{count}} rader från {{command}}",
+    "notFound": "Hittar inte {{program}} på datorn.",
+    "tooMuch": "Kommandot skrev ut för mycket och avbröts.",
+    "stopped": "Kommandot avbröts."
+  },
+  "scripts": {
+    "all": "Kör skript på hela texten",
+    "selection": "Kör skript på det markerade",
+    "search": "Sök skript",
+    "none": "Här finns inga skript än.",
+    "foot": "Skripten får texten in, och det de skriver ut tar dess plats.",
+    "folder": "Öppna mappen",
+    "unknown": "Det finns inget skript som heter {{name}}.",
+    "examples": {
+      "sort": {
+        "file": "sortera",
+        "title": "Sortera raderna",
+        "about": "I bokstavsordning. Tomma rader försvinner."
+      },
+      "outline": {
+        "file": "disposition",
+        "title": "Visa dispositionen",
+        "about": "Behåller bara rubrikerna i en MD-fil. Ångra med u."
+      },
+      "pdf": {
+        "file": "pandoc-pdf",
+        "title": "Gör en PDF bredvid filen med pandoc",
+        "about": "Passar för :set aftersave=pandoc-pdf.sh. Kräver att pandoc är installerat.",
+        "first": "Spara filen först."
+      }
+    }
+  },
+  "fonts": {
+    "title": "Typsnitt",
+    "document": "Typsnitt i dokumentet",
+    "selection": "Typsnitt för det markerade",
+    "search": "Sök typsnitt",
+    "points": "Punkter",
+    "about": {
+      "ET Book": "Edward Tuftes bokstil, efter Bembo från 1495",
+      "Literata": "Bokstil, gjord för långa texter på skärm",
+      "EB Garamond": "Efter Claude Garamonts stilar från 1500-talet",
+      "IM Fell English": "Engelskt boktryck från 1600-talet, ojämnheterna med",
+      "Go": "Från tecknarna bakom Plan 9:s Lucida",
+      "Go Mono": "Samma familj med fast bredd och klackar",
+      "iA Writer Quattro": "Skrivmaskin med moderna proportioner",
+      "Courier Prime": "Skrivmaskin och filmmanus",
+      "Atkinson Hyperlegible": "Extra tydliga bokstäver"
+    }
+  },
+  "settings": {
+    "title": "Inställningar",
+    "on": "På",
+    "off": "Av",
+    "less": "Mindre",
+    "more": "Mer",
+    "foot": "Allt står i filen foxyrc, i samma språk som en vimrc.",
+    "openFile": "Öppna den",
+    "groups": {
+      "look": "Utseende",
+      "writing": "Skrivande",
+      "keys": "Tangenter",
+      "fox": "Räven",
+      "scripts": "Skript"
+    }
+  },
+  "dialog": {
+    "close": "Stäng",
+    "cancel": "Avbryt",
+    "none": "Inget passar.",
+    "open": "Öppna",
+    "save": "Spara",
+    "dontSave": "Spara inte",
+    "saveAnyway": "Spara ändå",
+    "losing": "Allt i ”{{name}}” går inte att spara härifrån.",
+    "losingWhat": "Det här försvinner ur filen: {{what}}. Spara under ett nytt namn om du vill ha kvar originalet.",
+    "wantToSave": "Vill du spara ”{{name}}”?",
+    "otherwiseLost": "Annars försvinner det du har ändrat.",
+    "changedByOthers": "{{name}} har ändrats av någon annan",
+    "theirsLost": "Sparar du nu försvinner de ändringarna.",
+    "chooseFolder": "Välj mapp",
+    "choose": "Välj",
+    "documents": "Dokument",
+    "allFiles": "Alla filer",
+    "word": "Word-dokument",
+    "oldWord": "Word 97–2003",
+    "noSuggestions": "Inga förslag",
+    "addWord": "Lägg till ”{{word}}” i ordlistan"
+  },
+  "bar": {
+    "about": "Om Foxy Word",
+    "settings": "Inställningar …",
+    "services": "Tjänster",
+    "hide": "Göm Foxy Word",
+    "hideOthers": "Göm övriga",
+    "showAll": "Visa alla",
+    "quit": "Avsluta Foxy Word",
+    "file": "Arkiv",
+    "new": "Nytt dokument",
+    "newWindow": "Nytt fönster",
+    "open": "Öppna …",
+    "recent": "Senaste",
+    "clearRecent": "Töm listan",
+    "showFiles": "Visa filer",
+    "save": "Spara",
+    "saveAs": "Spara som …",
+    "pdf": "Exportera som PDF …",
+    "close": "Stäng",
+    "edit": "Redigera",
+    "undo": "Ångra",
+    "redo": "Gör om",
+    "cut": "Klipp ut",
+    "copy": "Kopiera",
+    "paste": "Klistra in",
+    "selectAll": "Markera allt",
+    "find": "Sök",
+    "count": "Räkna ord",
+    "format": "Format",
+    "bulletList": "Punktlista",
+    "numberedList": "Numrerad lista",
+    "font": "Typsnitt …",
+    "indentStyle": "Indrag eller blankrad",
+    "pageBreak": "Sidbrytning",
+    "script": "Kör skript …",
+    "view": "Visa",
+    "larger": "Större text",
+    "smaller": "Mindre text",
+    "usualSize": "Vanlig storlek",
+    "beside": "PDF bredvid texten",
+    "nextTheme": "Byt tema",
+    "window": "Fönster",
+    "minimize": "Minimera",
+    "zoom": "Zooma",
+    "front": "Visa överst",
+    "help": "Hjälp",
+    "website": "Foxy Word på GitHub",
+    "licence": "Fri programvara. Gör vad du vill med den, på egen risk."
+  },
+  "error": {
+    "missing": "Filen finns inte: {{path}}",
+    "keptOut": "Du har inte rätt att läsa {{name}}.",
+    "keptOutMac": "macOS släpper inte in Foxy Word i mappen där {{name}} ligger. Tillåt det i Systeminställningar, under Integritet och säkerhet och sedan Filer och mappar.",
+    "folder": "Det är en mapp: {{path}}",
+    "tooBig": "{{name}} är för stor för Foxy Word",
+    "oldWord": "Filen är från före Word 97, och det formatet läser inte Foxy Word. Öppna den i LibreOffice och spara den som .docx.",
+    "locked": "Filen är skyddad med lösenord. Öppna den i Word och ta bort skyddet först.",
+    "lockedPdf": "PDF:en är skyddad med lösenord.",
+    "brokenPdf": "Den är trasig, eller så är den ingen PDF.",
+    "wordTooBig": "Filen är för stor för att öppnas.",
+    "notWord": "Den heter som en Word-fil, men innehållet är något annat ({{reason}}).",
+    "noDocument": "Det finns inget Word-dokument i filen.",
+    "exists": "Filen finns redan",
+    "nameExists": "{{name}} finns redan.",
+    "badName": "Namnet får inte innehålla / eller \\",
+    "reasons": {
+      "EACCES": "du har inte rätt att skriva där",
+      "EPERM": "du har inte rätt att skriva där",
+      "ENOSPC": "disken är full",
+      "EROFS": "disken går inte att skriva på",
+      "ENAMETOOLONG": "namnet är för långt",
+      "EISDIR": "det är en mapp",
+      "EEXIST": "det finns redan något med det namnet",
+      "ENOENT": "den finns inte längre",
+      "EBUSY": "filen används av ett annat program"
+    }
+  },
+  "word": {
+    "contents": "Innehållsförteckning",
+    "columnBreak": "Spaltbrytning",
+    "tableName": "Tabell",
+    "picture": "Bild",
+    "formula": "Formel",
+    "object": "Objekt",
+    "table": "Tabellen sparas som den är. Den går inte att redigera här.",
+    "kept": "Sparas som det är. Går inte att redigera här."
+  },
+  "set": {
+    "unclear": "Förstår inte ”{{what}}”",
+    "notOff": "{{name}} går inte att slå av med ”no”",
+    "onOrOff": "{{name}} är på eller av: skriv {{name}} eller no{{name}}",
+    "number": "{{name}} ska vara ett tal",
+    "between": "{{name}} kan vara mellan {{min}} och {{max}}",
+    "oneOf": "{{name}} kan vara {{choices}}",
+    "unknown": "Det finns ingen inställning som heter ”{{name}}”"
+  },
+  "vim": {
+    "copied": "{{count}} rader kopierade",
+    "noCommand": "Kommandot :{{name}} finns inte",
+    "noMatch": "Hittar inget som passar",
+    "matches_one": "{{count}} träff.",
+    "matches_other": "{{count}} träffar.",
+    "notMapped": "Tangenten är inte mappad: {{keys}}",
+    "cannotMap": "Kan inte mappa: {{keys}}",
+    "badPattern": "Sökmönstret går inte att läsa: {{pattern}}",
+    "noSearch": "Inget tidigare sökord",
+    "noMark": "Märket finns inte",
+    "version": "Foxy Word med codemirror-vim",
+    "wrapsItself": "Raderna bryts av sig själva i DOC. Ange ett kommando med :set formatprg= om gq ska göra något annat."
+  },
+  "rc": {
+    "problem": "foxyrc rad {{line}}: {{problem}}",
+    "unclear": "foxyrc: förstår inte {{what}}",
+    "map": "{{command}} behöver en tangent och vad den ska göra",
+    "unmap": "{{command}} behöver en tangent",
+    "unknown": "Känner inte igen ”{{command}}”",
+    "starter": {
+      "title": "Inställningar för Foxy Word. Samma språk som en vimrc: allt efter \" är en kommentar.",
+      "how": "Ändra här och spara, eller använd reglagen (mellanslag och sedan komma). Räven kan svara på frågor.",
+      "theme": "acme, ember, slate eller auto",
+      "linewidth": "tecken per rad",
+      "focus": "tona ned allt utom stycket du är i",
+      "typewriter": "håll raden mitt på skärmen",
+      "window": "starta i ett fönster",
+      "keys": "Egna tangenter:",
+      "script": "mitt-skript.sh"
+    }
+  },
+  "keys": {
+    "Space": "mellanslag",
+    "CR": "Retur",
+    "Tab": "Tabb",
+    "BS": "Backsteg",
+    "Shift": "Skift"
+  },
+  "time": {
+    "clock": "{{hours}}.{{minutes}}",
+    "today": "i dag {{time}}",
+    "yesterday": "i går {{time}}"
+  },
+  "compose": {
+    "verbs": {
+      "delete": "Raderar {{what}}.",
+      "change": "Raderar {{what}} och låter dig skriva något nytt.",
+      "copy": "Kopierar {{what}}.",
+      "select": "Markerar {{what}}.",
+      "bold": "Sätter {{what}} i fetstil.",
+      "italic": "Kursiverar {{what}}.",
+      "underline": "Stryker under {{what}}.",
+      "capitals": "Gör {{what}} till versaler.",
+      "small": "Gör {{what}} till gemener."
+    },
+    "targets": {
+      "word_one": "ordet",
+      "word_other": "{{count}} ord framåt",
+      "sentence_one": "meningen",
+      "sentence_other": "{{count}} meningar",
+      "paragraph_one": "stycket",
+      "paragraph_other": "{{count}} stycken",
+      "rest": "resten av raden",
+      "brackets": "det som står inom parentesen",
+      "quotes": "det som står inom citattecknen"
+    }
+  },
+  "options": {
+    "language": {
+      "label": "Språk",
+      "help": "Språket i programmet. Följ datorn väljer svenska om datorn är på svenska, och annars engelska.",
+      "choices": {
+        "auto": "Följ datorn",
+        "sv": "Svenska",
+        "en": "English"
+      }
+    },
+    "theme": {
+      "label": "Tema",
+      "help": "Acme är ljusgult som i Plan 9, glöd är varmt och mörkt, skiffer är blågrått. Följ datorn växlar mellan acme och glöd.",
+      "choices": {
+        "auto": "Följ datorn",
+        "acme": "Acme",
+        "ember": "Glöd",
+        "slate": "Skiffer"
+      }
+    },
+    "docfont": {
+      "label": "Typsnitt för nya DOC",
+      "help": "Typsnittet som nya Word-dokument börjar med."
+    },
+    "mdfont": {
+      "label": "Typsnitt för MD",
+      "help": "Typsnittet som Markdown-filer visas med. Det sparas inte i filen."
+    },
+    "fontsize": {
+      "label": "Textstorlek på skärmen",
+      "help": "Hur stor brödtexten visas, i bildpunkter. Ändrar inte dokumentet."
+    },
+    "lineheight": {
+      "label": "Radavstånd",
+      "help": "Avståndet mellan raderna på skärmen."
+    },
+    "linewidth": {
+      "label": "Radlängd",
+      "help": "Ungefär hur många tecken som får plats på en rad innan den bryts på skärmen."
+    },
+    "number": {
+      "label": "Radnummer",
+      "help": "Visar radens nummer i marginalen."
+    },
+    "relativenumber": {
+      "label": "Relativa radnummer",
+      "help": "Räknar raderna från markören, så att du ser direkt att 5j går fem rader ned."
+    },
+    "cursorline": {
+      "label": "Band på raden",
+      "help": "Ett genomskinligt band visar raden du står på."
+    },
+    "clock": {
+      "label": "Klocka",
+      "help": "Visar klockan i statusraden, bra i helskärm."
+    },
+    "fullscreen": {
+      "label": "Helskärm",
+      "help": "Programmet startar i helskärm. F11 växlar tillfälligt."
+    },
+    "quiet": {
+      "label": "Göm allt medan jag skriver",
+      "help": "I skrivläge syns bara texten. Radnummer och statusrad kommer tillbaka i normalläge."
+    },
+    "focus": {
+      "label": "Fokus",
+      "help": "Tonar ned allt utom stycket eller meningen du är i.",
+      "choices": {
+        "off": "Av",
+        "paragraph": "Stycke",
+        "sentence": "Mening"
+      }
+    },
+    "typewriter": {
+      "label": "Håll raden i mitten",
+      "help": "Raden du skriver på stannar mitt på skärmen, som på en skrivmaskin."
+    },
+    "paragraphs": {
+      "label": "Styckeindelning i nya DOC",
+      "help": "Nya stycken får indrag som i en bok, eller blankrad som i ett brev.",
+      "choices": {
+        "indent": "Indrag",
+        "space": "Blankrad"
+      }
+    },
+    "typography": {
+      "label": "Snygga tecken",
+      "help": "Raka citattecken, -- och ... blir typografiska medan du skriver. Backsteg direkt efter tar tillbaka det."
+    },
+    "quotes": {
+      "label": "Citattecken",
+      "help": "Svenska citattecken ser likadana ut på båda sidor, engelska gör det inte.",
+      "choices": {
+        "auto": "Följ språket",
+        "sv": "”svenska”",
+        "en": "“engelska”"
+      }
+    },
+    "conceal": {
+      "label": "Göm Markdown-tecken",
+      "help": "Stjärnor och nummertecken syns bara på raden där markören är."
+    },
+    "spell": {
+      "label": "Stavningskontroll",
+      "help": "Stryker under felstavade ord. Högerklicka på ordet för förslag. En Mac använder systemets egen ordlista. På Windows och Linux hämtas en från nätet första gången."
+    },
+    "autosave": {
+      "label": "Spara automatiskt",
+      "help": "Sparar filen någon sekund efter att du slutat skriva. Osparad text finns alltid kvar som utkast."
+    },
+    "latex": {
+      "label": "LaTeX",
+      "help": "Sätter PDF:er med LaTeX, om det finns på datorn. Annars skriver Foxy Word ut dem själv."
+    },
+    "displaylines": {
+      "label": "j och k följer raderna på skärmen",
+      "help": "Utan siffra går j och k en synlig rad i taget. Med siffra, som 5j, räknas hela stycken."
+    },
+    "swedishkeys": {
+      "label": "Svenska tangenter",
+      "help": "I normalläge går ö och ä till förra och nästa stycke, och Ö och Ä till förra och nästa mening. Slipper Alt på svenskt tangentbord."
+    },
+    "clickinsert": {
+      "label": "Klick går till skrivläge",
+      "help": "Klicka i texten och skriv. Drar du över text hamnar du i stället i visuellt läge."
+    },
+    "capslock": {
+      "label": "Caps Lock",
+      "help": "Som Esc tar den dig tillbaka till normalläge, och bokstäverna förblir små. Gäller bara i Foxy Word.",
+      "choices": {
+        "escape": "Esc",
+        "normal": "Caps Lock"
+      }
+    },
+    "clipboard": {
+      "label": "Samma urklipp som datorn",
+      "help": "Det du kopierar och klipper ut går att klistra in i andra program, och det som ligger i datorns urklipp är det som p klistrar in.",
+      "choices": {
+        "unnamed": "På",
+        "off": "Av"
+      }
+    },
+    "ignorecase": {
+      "label": "Sök utan att skilja på stora och små bokstäver",
+      "help": "Gäller sökning med / och ?."
+    },
+    "smartcase": {
+      "label": "… om jag inte skriver en stor bokstav",
+      "help": "En versal i sökordet gör att stora och små bokstäver skiljs åt."
+    },
+    "fox": {
+      "label": "Visa räven",
+      "help": "Räven sitter nere till höger och blundar medan du skriver. Han går att fråga med F1 även när han är gömd."
+    },
+    "model": {
+      "label": "Språkmodell",
+      "help": "gemma-4-e2b, gemma-4-e4b, sökvägen till en GGUF-fil, ollama:namn eller adressen till en egen server."
+    },
+    "formatprg": {
+      "label": "Kommando för gq",
+      "help": "Texten skickas genom det här kommandot när du formaterar med gq. Tomt betyder att gq bryter raderna."
+    },
+    "aftersave": {
+      "label": "Kör efter att jag sparat",
+      "help": "Ett skript ur skriptmappen eller ett kommando. Får filens sökväg som första argument.",
+      "placeholder": "mitt-skript.sh"
+    },
+    "shell": {
+      "label": "Skal",
+      "help": "Programmet som kör kommandon och skript, till exempel /bin/zsh.",
+      "placeholder": "datorns vanliga skal"
+    }
+  },
+  "help": {
+    "groups": {
+      "start": "Komma igång",
+      "modes": "Lägen",
+      "move": "Flytta markören",
+      "change": "Ändra text",
+      "select": "Markera",
+      "format": "Formatera",
+      "paragraphs": "Stycken",
+      "search": "Sök och ersätt",
+      "files": "Filer",
+      "look": "Utseende",
+      "scripts": "Skript",
+      "fox": "Räven"
+    },
+    "examples": {
+      "fox": "räv",
+      "old": "gammalt",
+      "new": "nytt",
+      "chapter": "kapitel",
+      "name": "namn",
+      "topic": "fetstil",
+      "text": "text",
+      "address": "adress",
+      "script": "till-pdf"
+    },
+    "entries": {
+      "start": {
+        "title": "Så fungerar det i korthet",
+        "more": "Tryck i för att skriva och Esc när du är klar. I normalläge är tangenterna kommandon: de flyttar markören, raderar och formaterar. :w sparar.",
+        "words": "börja nybörjare hur funkar vim lära grunder skriva kan inte skriva inget händer"
+      },
+      "menu": {
+        "title": "Öppna menyn",
+        "more": "Mellanslag i normalläge öppnar menyn högst upp. Bokstaven framför varje ord är genvägen. Med musen klickar du på de tre strecken uppe till vänster.",
+        "words": "hamburgarmeny knappar verktygsfält var finns knapparna genvägar kommandon mus"
+      },
+      "grammar": {
+        "title": "Vims grammatik: verb och sedan mål",
+        "more": "Först vad du vill göra (d radera, c byta ut, y kopiera), sedan med vad (iw ord, is mening, ap stycke). Lär du dig ett nytt verb fungerar det med alla mål du redan kan.",
+        "words": "kombinera operator rörelse textobjekt hur hänger det ihop logik språk"
+      },
+      "count": {
+        "title": "Göra något flera gånger",
+        "more": "Skriv en siffra före kommandot. De relativa radnumren i marginalen visar vilken siffra du behöver.",
+        "words": "antal upprepa siffra många rader nummer"
+      },
+      "repeat": {
+        "title": "Göra om det senaste",
+        "more": "Punkten upprepar din senaste ändring på ett nytt ställe, även formatering.",
+        "words": "upprepa samma igen repetera punkt en gång till"
+      },
+      "undo": {
+        "title": "Ångra",
+        "more": "Fungerar även för formatering.",
+        "words": "ångra tillbaka misstag fel återställ backa"
+      },
+      "redo": {
+        "title": "Göra om det du ångrat",
+        "words": "gör om redo ångra ångringen framåt"
+      },
+      "commandline": {
+        "title": "Skriva ett kommando",
+        "more": "Kolon öppnar kommandoraden längst ned. Retur kör kommandot, Esc stänger, och pil upp tar fram det förra.",
+        "words": "kolon kommandorad ex kommando"
+      },
+      "cancel": {
+        "title": "Avbryta ett halvt kommando",
+        "more": "Esc tar dig alltid tillbaka till normalläge. Tryck hellre en gång för mycket än en för lite.",
+        "words": "fastnat avbryt hjälp konstigt läge kommer inte ut stäng"
+      },
+      "swedish": {
+        "title": "Svenska tangenter",
+        "more": "I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget. Slå av med :set noswedishkeys.",
+        "words": "svenskt tangentbord å ä ö hakparentes klammer mac layout"
+      },
+      "language": {
+        "title": "Byta språk i programmet",
+        "more": "Programmet kan svenska och engelska. Med auto följer det datorn.",
+        "words": "svenska engelska språk language english swedish"
+      },
+      "insert": {
+        "title": "Börja skriva vid markören",
+        "more": "i skriver före tecknet du står på, a skriver efter det. Du kan också klicka i texten: då hamnar du i skrivläge precis där.",
+        "words": "skrivläge insert infoga skriva text mata in"
+      },
+      "insert-ends": {
+        "title": "Skriva först eller sist på raden",
+        "more": "I hoppar till radens början och A till slutet, och båda börjar skriva.",
+        "words": "början slutet av raden lägg till sist först"
+      },
+      "open-line": {
+        "title": "Börja på ett nytt stycke",
+        "more": "o öppnar en ny rad under, O en ny rad ovanför.",
+        "words": "ny rad under ovanför nytt stycke radbrytning"
+      },
+      "escape": {
+        "title": "Sluta skriva och gå till normalläge",
+        "more": "Caps Lock fungerar som Esc så länge du är i Foxy Word, eftersom räven har tagit den andra.",
+        "words": "normalläge lämna skrivläget escape klar caps lock capslock"
+      },
+      "capslock": {
+        "title": "Få tillbaka vanliga Caps Lock",
+        "more": "Annars fungerar tangenten som Esc här, och bara här. Ett ord i versaler gör du med gUiw.",
+        "words": "caps lock capslock versaler stora bokstäver tangent"
+      },
+      "replace-mode": {
+        "title": "Skriva över text",
+        "more": "Varje tecken du skriver ersätter ett gammalt, tills du trycker Esc.",
+        "words": "ersättningsläge insert tangenten skriva över"
+      },
+      "one-command": {
+        "title": "Göra ett enda kommando mitt i skrivandet",
+        "more": "Ctrl+O i skrivläge låter dig göra ett kommando och fortsätter sedan i skrivläge.",
+        "words": "tillfälligt kommando från skrivläge"
+      },
+      "move": {
+        "title": "Ett steg åt varje håll",
+        "more": "h vänster, j ned, k upp, l höger. Piltangenterna fungerar också. Med siffra, som 5j, räknas hela stycken.",
+        "words": "pilar upp ner vänster höger navigera röra"
+      },
+      "words": {
+        "title": "Ord för ord",
+        "more": "w till nästa ord, b till det förra, e till ordets slut.",
+        "words": "hoppa ord nästa föregående"
+      },
+      "line-ends": {
+        "title": "Till styckets början eller slut",
+        "more": "g0 och g$ gör samma sak för raden du ser på skärmen.",
+        "words": "början slutet av raden home end"
+      },
+      "sentences": {
+        "title": "Mening för mening",
+        "more": "På svenskt tangentbord: Ö och Ä, alltså med Skift.",
+        "words": "nästa mening föregående mening hoppa"
+      },
+      "paragraphs": {
+        "title": "Stycke för stycke",
+        "more": "På svenskt tangentbord: ö och ä.",
+        "words": "nästa stycke föregående stycke hoppa klammer"
+      },
+      "document-ends": {
+        "title": "Till dokumentets början eller slut",
+        "words": "överst nederst första raden sista raden början slutet"
+      },
+      "go-to-line": {
+        "title": "Till ett visst radnummer",
+        "words": "gå till rad nummer hoppa"
+      },
+      "find-character": {
+        "title": "Till ett visst tecken på raden",
+        "more": "fk hoppar till nästa k, tk stannar precis före det, och ; upprepar.",
+        "words": "hoppa till bokstav tecken hitta på raden"
+      },
+      "scroll": {
+        "title": "Bläddra en halv eller hel sida",
+        "more": "Ctrl+D och Ctrl+U går en halv sida ned och upp, Ctrl+F och Ctrl+B en hel.",
+        "words": "scrolla sida page up page down bläddra"
+      },
+      "center": {
+        "title": "Lägga raden mitt på skärmen",
+        "more": "zt lägger den överst och zb nederst.",
+        "words": "centrera vyn skärmen mitten"
+      },
+      "jump-back": {
+        "title": "Tillbaka dit du var",
+        "more": "Ctrl+O går bakåt bland dina hopp och Ctrl+I framåt.",
+        "words": "gå tillbaka hopplista förra stället"
+      },
+      "marks": {
+        "title": "Sätta ett märke och hitta tillbaka",
+        "more": "ma lägger märket a där du står. Apostrof och a tar dig tillbaka.",
+        "words": "bokmärke märke mark kom ihåg plats"
+      },
+      "delete-char": {
+        "title": "Radera ett tecken",
+        "words": "ta bort bokstav sudda delete"
+      },
+      "delete-word": {
+        "title": "Radera ordet",
+        "more": "daw tar hela ordet du står i, dw tar från markören till nästa ord.",
+        "words": "ta bort ord sudda klipp"
+      },
+      "delete-sentence": {
+        "title": "Radera meningen",
+        "words": "ta bort mening stryka"
+      },
+      "delete-paragraph": {
+        "title": "Radera stycket",
+        "more": "I DOC är varje stycke en rad, så dd räcker.",
+        "words": "ta bort stycke rad radera hela raden stryka"
+      },
+      "delete-to-end": {
+        "title": "Radera resten av raden",
+        "words": "ta bort till slutet resten"
+      },
+      "delete-all": {
+        "title": "Radera allt",
+        "more": "u ångrar om du inte menade det.",
+        "words": "tömma dokumentet ta bort allting rensa"
+      },
+      "change-word": {
+        "title": "Byta ut ordet",
+        "more": "Ordet försvinner och du kan skriva ett nytt direkt. Det nya får samma formatering.",
+        "words": "ändra ersätta ord skriva om"
+      },
+      "change-sentence": {
+        "title": "Skriva om meningen",
+        "words": "byt ut ändra mening"
+      },
+      "change-paragraph": {
+        "title": "Skriva om stycket",
+        "words": "byt ut ändra stycke rad"
+      },
+      "change-quotes": {
+        "title": "Byta ut det som står inom parentes eller citattecken",
+        "more": "Fungerar med raka citattecken och med alla sorters parenteser.",
+        "words": "inuti inom citattecken parentes ändra"
+      },
+      "replace-char": {
+        "title": "Byta ett tecken",
+        "more": "r och sedan det nya tecknet.",
+        "words": "ersätta en bokstav rätta stavfel"
+      },
+      "copy": {
+        "title": "Kopiera",
+        "more": "y kopierar det du pekar ut: yiw ordet, yis meningen, yap stycket, yy raden. Det hamnar i datorns vanliga urklipp, med formateringen.",
+        "words": "kopiera yank urklipp copy"
+      },
+      "paste": {
+        "title": "Klistra in",
+        "more": "p klistrar in efter markören och P före. Det som ligger i datorns urklipp är alltid det som klistras in.",
+        "words": "klistra in paste sätt in urklipp"
+      },
+      "cut": {
+        "title": "Klippa ut",
+        "more": "Allt du raderar med d hamnar i urklipp. Klistra in det med p.",
+        "words": "klipp ut cut flytta"
+      },
+      "move-paragraph": {
+        "title": "Flytta ett stycke",
+        "more": "Klipp ut stycket med dd, gå dit du vill ha det och tryck p.",
+        "words": "flytta stycke rad upp ner byta plats ordning"
+      },
+      "swap": {
+        "title": "Byta plats på två tecken eller rader",
+        "more": "xp byter plats på två bokstäver, ddp flyttar ned raden ett steg.",
+        "words": "kasta om bokstäver byta plats"
+      },
+      "clips": {
+        "title": "Se det du har kopierat",
+        "more": "Visar en ruta med det du senast kopierat och klippt ut. Klicka på något, eller tryck dess siffra, så är det det som p klistrar in.",
+        "words": "urklipp historik kopieringar buffert ruta lista clipboard tidigare kopierat"
+      },
+      "registers": {
+        "title": "Spara flera urklipp",
+        "more": "Citattecken och en bokstav väljer register. \"ayy kopierar raden till a, och \"ap klistrar in den.",
+        "words": "register flera urklipp lådor"
+      },
+      "join": {
+        "title": "Slå ihop med raden under",
+        "words": "sammanfoga förena rader stycken ta bort radbrytning"
+      },
+      "case": {
+        "title": "Stora och små bokstäver",
+        "more": "~ byter på ett tecken, gUiw gör ordet till versaler och guiw till gemener.",
+        "words": "versaler gemener stor bokstav liten bokstav"
+      },
+      "macro": {
+        "title": "Spela in och spela upp",
+        "more": "qa börjar spela in, q slutar och @a spelar upp. 10@a gör det tio gånger.",
+        "words": "makro automatisera spela in upprepa många"
+      },
+      "soft-break": {
+        "title": "Radbrytning utan nytt stycke",
+        "more": "Skift och Retur i skrivläge.",
+        "words": "mjuk radbrytning ny rad samma stycke dikt"
+      },
+      "visual": {
+        "title": "Markera text",
+        "more": "v markerar tecken för tecken och V hela rader. Flytta sedan markören och välj vad som ska hända. Drar du med musen hamnar du i visuellt läge av dig självt.",
+        "words": "välj text selektera shift pilar mus dra"
+      },
+      "visual-paragraph": {
+        "title": "Markera ett ord, en mening eller ett stycke",
+        "words": "välj hela stycket ordet meningen"
+      },
+      "select-all": {
+        "title": "Markera allt",
+        "words": "hela dokumentet välj allt"
+      },
+      "visual-block": {
+        "title": "Markera en kolumn",
+        "more": "Ctrl+V markerar en ruta. I skriver före den på alla rader samtidigt.",
+        "words": "block kolumn rektangel flera rader samtidigt"
+      },
+      "reselect": {
+        "title": "Markera samma sak igen",
+        "words": "förra markeringen"
+      },
+      "bold": {
+        "title": "Fetstil",
+        "more": "Mellanslag, b och sedan vad: biw ordet, bis meningen, bb hela stycket. I markerad text räcker det med B, alltså Skift och b. Samma tangenter tar bort fetstilen.",
+        "words": "fet fetstil fetstilt bold tjock halvfet stark"
+      },
+      "italic": {
+        "title": "Kursivt",
+        "more": "Mellanslag, i och sedan vad, till exempel iiw för ordet. I markerad text räcker det med I, alltså Skift och i.",
+        "words": "kursiv kursivera italic luta sned"
+      },
+      "underline": {
+        "title": "Understruket",
+        "words": "stryka under understrykning underline"
+      },
+      "strike": {
+        "title": "Genomstruket",
+        "words": "stryka över överstrykning genomstruken strikethrough"
+      },
+      "highlight": {
+        "title": "Överstrykningspenna",
+        "words": "markera gult highlight färgpenna framhäva"
+      },
+      "code": {
+        "title": "Kod",
+        "words": "monospace programkod fast bredd"
+      },
+      "clear": {
+        "title": "Ta bort formatering",
+        "more": "Gäller det markerade, eller ordet du står i.",
+        "words": "rensa formatering vanlig text nollställ"
+      },
+      "heading": {
+        "title": "Rubrik",
+        "more": "1 är störst. Du kan också börja raden med # och mellanslag.",
+        "words": "rubrik överskrift titel kapitel heading nivå"
+      },
+      "body": {
+        "title": "Vanlig brödtext",
+        "words": "ta bort rubrik normal brödtext vanlig"
+      },
+      "quote": {
+        "title": "Citat",
+        "more": "Du kan också börja raden med > och mellanslag.",
+        "words": "blockcitat citera indraget"
+      },
+      "font": {
+        "title": "Byta typsnitt",
+        "more": "Med markerad text i DOC gäller valet bara den, annars hela dokumentet. I MD ändras bara hur det ser ut på skärmen.",
+        "words": "typsnitt font teckensnitt stil bokstäver garamond courier"
+      },
+      "font-size": {
+        "title": "Ändra textens storlek i dokumentet",
+        "more": "Markera text och tryck + eller -. Hela dokumentets storlek väljs i samma lista som typsnittet, med mellanslag f.",
+        "words": "storlek punkter större mindre teckenstorlek"
+      },
+      "align": {
+        "title": "Vänster, centrerat, höger eller raka kanter",
+        "words": "justera centrera högerställ marginaljustera raka kanter mitten"
+      },
+      "link": {
+        "title": "Länk",
+        "more": "Skrivs så i MD. I DOC följer länkar med när du klistrar in text.",
+        "words": "länka webbadress url hyperlänk"
+      },
+      "indent-style": {
+        "title": "Styckeindelning: indrag eller blankrad",
+        "more": "Mellanslag p växlar i dokumentet du har öppet. Inställningen paragraphs bestämmer hur nya DOC börjar: indent eller space.",
+        "words": "styckeindelning indrag blankrad mellanrum mellan stycken första raden avstånd"
+      },
+      "indent": {
+        "title": "Flytta in eller ut ett stycke",
+        "more": "I listor ändrar det nivån. Tabb och Skift+Tabb gör samma sak i skrivläge.",
+        "words": "indrag marginal in ut nivå tabb"
+      },
+      "bullets": {
+        "title": "Punktlista",
+        "more": "Du kan också börja raden med - och mellanslag. Retur på en tom punkt avslutar listan.",
+        "words": "lista punkter punktlista streck uppräkning"
+      },
+      "numbers": {
+        "title": "Numrerad lista",
+        "more": "Du kan också börja raden med 1. och mellanslag.",
+        "words": "numrerad lista siffror ordnad"
+      },
+      "end-list": {
+        "title": "Avsluta en lista",
+        "more": "Tryck Retur på en tom punkt i skrivläge.",
+        "words": "komma ur listan sluta punkter"
+      },
+      "reflow": {
+        "title": "Bryta om raderna i ett stycke",
+        "more": "Med :set formatprg= kan gq köra ett eget kommando i stället, till exempel prettier.",
+        "words": "radbryt formatera om stycke wrap radlängd gq"
+      },
+      "page-break": {
+        "title": "Sidbrytning",
+        "more": "I skrivläge. Resten av texten hamnar på en ny sida.",
+        "words": "ny sida sidbrytning"
+      },
+      "typography": {
+        "title": "Typografiska citattecken och tankstreck",
+        "more": "Raka citattecken, två bindestreck och tre punkter blir typografiska medan du skriver. Backsteg direkt efter tar tillbaka det. Slå av med :set notypography.",
+        "words": "citattecken tankstreck ellips tre punkter raka automatisk rättning"
+      },
+      "search": {
+        "title": "Söka",
+        "more": "n går till nästa träff och N till den förra.",
+        "words": "hitta leta sök find ord i texten"
+      },
+      "search-word": {
+        "title": "Söka efter ordet du står på",
+        "more": "* söker framåt och # bakåt.",
+        "words": "samma ord nästa förekomst"
+      },
+      "clear-search": {
+        "title": "Släcka sökträffarna",
+        "words": "ta bort gul markering sökning"
+      },
+      "substitute": {
+        "title": "Ersätta överallt",
+        "more": "Lägg till c på slutet, alltså gc, så frågar programmet vid varje träff.",
+        "words": "byt ut alla ersätt sök och ersätt replace"
+      },
+      "substitute-selection": {
+        "title": "Ersätta bara i det markerade",
+        "more": "Markera först. När du trycker : fylls området i av sig självt.",
+        "words": "ersätt i markering stycke"
+      },
+      "save": {
+        "title": "Spara",
+        "words": "spara skriv fil save"
+      },
+      "save-as": {
+        "title": "Spara med nytt namn eller i nytt format",
+        "more": "Namnet bestämmer vad det blir: .docx eller .doc är Word, .rtf är RTF, .md är Markdown, .tex är LaTeX och .pdf är en PDF. Texten görs om åt dig.",
+        "words": "spara som konvertera word markdown byt format exportera docx doc rtf md tex latex gammalt word"
+      },
+      "quit": {
+        "title": "Avsluta",
+        "more": ":wq och ZZ sparar först. :q! stänger utan att spara.",
+        "words": "stänga lämna avsluta exit hur kommer jag ut vim"
+      },
+      "files": {
+        "title": "Visa mappar och filer",
+        "more": "Fäller ut filpanelen till vänster. j och k flyttar, l eller Retur öppnar, h fäller ihop och Esc går tillbaka till texten.",
+        "words": "filpanel filträd mapp katalog sidopanel mappstruktur bläddra explorer sidebar"
+      },
+      "files-change": {
+        "title": "Skapa, byta namn på och slänga filer",
+        "more": "I filpanelen: a gör en ny fil, A en ny mapp, r byter namn och d slänger i papperskorgen.",
+        "words": "ny mapp döp om radera fil ta bort fil filpanel"
+      },
+      "open": {
+        "title": "Öppna en fil",
+        "words": "öppna fil ladda dokument"
+      },
+      "new": {
+        "title": "Nytt dokument",
+        "more": "Sedan väljer du MD eller DOC med m eller d.",
+        "words": "ny fil skapa nytt dokument börja"
+      },
+      "formats": {
+        "title": "Skillnaden mellan MD och DOC",
+        "more": "MD är ren text med enkla tecken för rubriker och fetstil, och går att öppna överallt. DOC är en Word-fil där du ser formateringen direkt och kan välja typsnitt.",
+        "words": "markdown word skillnad vilket format välja md doc docx"
+      },
+      "pdf": {
+        "title": "Göra en PDF",
+        "more": "Den sätts med LaTeX om det finns på datorn. Annars gör Foxy Word den på egen hand.",
+        "words": "pdf exportera skriva ut print spara som pdf"
+      },
+      "pdf-beside": {
+        "title": "Se texten som PDF bredvid",
+        "more": "Den sätts om när du sparar. Klicka på ett ord i PDF:en så går markören dit i texten. Om LaTeX hittar ett fel går :make till raden. Ctrl-W l flyttar till PDF:en, där j och k rullar och Esc går tillbaka.",
+        "words": "förhandsgranska förhandsvisning preview visa pdf bredvid sida vid sida resultat sätta kompilera latex layout"
+      },
+      "pdf-open": {
+        "title": "Göra om en PDF till text",
+        "more": "Öppna den som vilken fil som helst. Du får texten som LaTeX till vänster och PDF:en till höger. Spara som .docx eller .md om du hellre vill ha det. Inskannade sidor är bilder, och där finns ingen text att hämta.",
+        "words": "öppna läsa pdf till text göra om till word till latex konvertera omvandla original inskannad ocr redigera ändra i pdf"
+      },
+      "latex": {
+        "title": "Skriva i LaTeX",
+        "more": "Filer som slutar på .tex är LaTeX. LaTeX följer inte med, men utan det kan Foxy Word ändå göra PDF:er av MD och DOC. På en Mac är Tectonic enklast: brew install tectonic. MacTeX, MiKTeX och TeX Live går lika bra. :set nolatex gör PDF:er utan.",
+        "words": "latex tex tectonic mactex miktex texlive installera matematik formler formel ekvation"
+      },
+      "insert-file": {
+        "title": "Sätta in en annan fil i texten",
+        "words": "infoga fil läsa in"
+      },
+      "drafts": {
+        "title": "Få tillbaka osparad text efter en krasch",
+        "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat ligger utkastet på startsidan nästa gång.",
+        "words": "kraschade krasch datorn dog försvann återställa utkast osparat glömde spara säkerhetskopia"
+      },
+      "autosave": {
+        "title": "Spara automatiskt",
+        "words": "automatisk sparning autospara"
+      },
+      "words-count": {
+        "title": "Räkna ord och tecken",
+        "more": "Antalet ord står också i statusraden längst ned.",
+        "words": "antal ord ordräknare tecken lästid statistik"
+      },
+      "settings": {
+        "title": "Öppna inställningarna",
+        "words": "inställningar konfigurera anpassa ändra alternativ preferences"
+      },
+      "foxyrc": {
+        "title": "Inställningsfilen foxyrc",
+        "more": "Samma språk som en vimrc: set-rader och egna tangenter med nmap, imap och vmap. Ändringar gäller så fort du sparar.",
+        "words": "var ligger inställningsfilen konfigurationsfil vimrc dotfiles egna tangenter mappa om nmap imap"
+      },
+      "map": {
+        "title": "Göra egna tangenter",
+        "more": "Lägg raden i foxyrc för att behålla den. nmap gäller normalläge, imap skrivläge och vmap markerad text.",
+        "words": "mappa tangent genväg egen kortkommando ändra tangent"
+      },
+      "theme": {
+        "title": "Byta tema",
+        "more": "Mellanslag t går till nästa. Teman: acme (ljust), ember (varmt mörkt), slate (blågrått) och auto.",
+        "words": "mörkt läge ljust läge färger tema dark mode bakgrund"
+      },
+      "zoom": {
+        "title": "Större eller mindre text på skärmen",
+        "more": "Plus och minus i normalläge. Ändrar bara hur det ser ut för dig, inte dokumentet.",
+        "words": "zooma större text mindre text förstora läsa bättre"
+      },
+      "fullscreen": {
+        "title": "Helskärm",
+        "more": "Programmet startar i helskärm. Lägg ”set nofullscreen” i foxyrc om det ska starta i ett fönster.",
+        "words": "fullskärm fönster lämna helskärm fullscreen"
+      },
+      "focus": {
+        "title": "Tona ned allt utom det du skriver på",
+        "more": "Mellanslag z växlar mellan stycke, mening och av.",
+        "words": "fokus koncentration distraktionsfritt zen dimma"
+      },
+      "typewriter": {
+        "title": "Hålla raden mitt på skärmen",
+        "words": "skrivmaskinsläge centrera rad"
+      },
+      "line-numbers": {
+        "title": "Radnummer",
+        "more": "Numren räknas från raden du står på, så att du ser att 5j går fem rader ned. De göms medan du skriver.",
+        "words": "relativa radnummer dölja visa siffror i marginalen"
+      },
+      "cursorline": {
+        "title": "Bandet på raden där du är",
+        "more": "Ett genomskinligt band visar raden du står på. Slå på det igen med :set cursorline.",
+        "words": "markera raden aktuell rad rektangel band streck"
+      },
+      "quiet": {
+        "title": "Välja vad som syns medan du skriver",
+        "more": "Normalt göms radnummer och statusrad i skrivläge. noquiet låter dem vara kvar.",
+        "words": "distraktionsfri gömma statusrad radnummer försvinner"
+      },
+      "line-width": {
+        "title": "Bredare eller smalare text",
+        "more": "linewidth är ungefär antalet tecken per rad, lineheight är radavståndet.",
+        "words": "radlängd marginaler bredd radavstånd kolumn"
+      },
+      "spell": {
+        "title": "Stavningskontroll",
+        "more": "Högerklicka på ett understruket ord för förslag.",
+        "words": "rättstavning stavfel felstavat ordlista"
+      },
+      "conceal": {
+        "title": "Visa eller gömma Markdown-tecknen",
+        "more": "Normalt syns stjärnor och nummertecken bara på raden du står på.",
+        "words": "stjärnor syns inte markdown tecken dölj visa"
+      },
+      "filter": {
+        "title": "Köra text genom ett kommando",
+        "more": "! och ett mål, till exempel !ip för stycket. Skriv sedan kommandot. Resultatet ersätter texten, och formateringen i DOC följer med. :%! tar hela dokumentet.",
+        "words": "skalskript shell script terminal filter formatera pipe kommando bash sortera"
+      },
+      "pipe-out": {
+        "title": "Skicka text till ett kommando och se svaret",
+        "more": "Texten ändras inte. Svaret visas under den. Markera först om bara en del ska skickas.",
+        "words": "kör kod node python utdata output resultat shell"
+      },
+      "shell": {
+        "title": "Köra ett kommando",
+        "words": "terminal shell kommando köra program"
+      },
+      "insert-output": {
+        "title": "Sätta in svaret från ett kommando",
+        "words": "infoga utdata datum dagens datum resultat"
+      },
+      "scripts": {
+        "title": "Egna skript",
+        "more": "Lägg skript i mappen scripts bredvid foxyrc, så dyker de upp i listan. De får texten in och det de skriver ut ersätter den.",
+        "words": "bash skript skriptmapp mina egna kommandon lägga till skript"
+      },
+      "aftersave": {
+        "title": "Köra ett skript varje gång du sparar",
+        "more": "Skriptet får filens sökväg som första argument.",
+        "words": "automatiskt efter sparning pandoc pdf hook formatera filen"
+      },
+      "formatprg": {
+        "title": "Välja vad gq kör",
+        "words": "formatera prettier pandoc fmt gq formatprg"
+      },
+      "fox": {
+        "title": "Fråga räven",
+        "more": "Du kan också klicka på honom. Han svarar bara på frågor om tangenter och om hur programmet används.",
+        "words": "hjälp fråga räven assistent ai"
+      },
+      "fox-private": {
+        "title": "Vart tar mina frågor vägen?",
+        "more": "Ingenstans. Språkmodellen körs på din dator, och varken frågor eller texter skickas iväg. Nätet används bara när du hämtar modellen. Slår du på stavningskontrollen använder en Mac den ordlista som redan finns i systemet. På Windows och Linux hämtas en från nätet första gången.",
+        "words": "integritet privat internet molnet skickas data säkerhet ai språkmodell"
+      },
+      "fox-model": {
+        "title": "Byta språkmodell",
+        "more": "gemma-4-e2b är standard. gemma-4-e4b är större och träffsäkrare. Du kan också ange en egen GGUF-fil eller ollama:namn.",
+        "words": "modell ai gemma ollama llama gguf öppen större"
+      },
+      "fox-hide": {
+        "title": "Gömma räven",
+        "words": "ta bort räven dölj stör"
+      }
+    }
+  },
+  "lost": {
+    "comments": "kommentarer",
+    "changes": "spårade ändringar",
+    "shapes": "figurer och textrutor",
+    "formulas": "formler",
+    "pictures": "vissa bilder",
+    "objects": "inbäddade objekt",
+    "macros": "makron"
+  },
+  "pdf": {
+    "page": "Sida {{number}}",
+    "original": "Originalet",
+    "set": "Resultatet",
+    "reading": "Läser {{name}} …",
+    "progress": "Läser sida {{done}} av {{all}} …",
+    "read_one": "{{count}} sida är nu LaTeX. Spara den med :w.",
+    "read_other": "{{count}} sidor är nu LaTeX. Spara dem med :w.",
+    "scanned": "Det finns ingen text i den här PDF:en. Sidorna är bilder, så du får skriva av dem själv.",
+    "partly_one": "På sidan {{pages}} finns ingen text att hämta.",
+    "partly_other": "På sidorna {{pages}} finns ingen text att hämta.",
+    "setting": "Sätter texten …",
+    "slow": "Sätter texten … Första gången kan det ta någon minut, när LaTeX hämtar det som behövs.",
+    "empty": "Här finns inget att sätta än.",
+    "failed": "LaTeX stannade: {{reason}}",
+    "failedAt": "LaTeX stannade på rad {{line}}: {{reason}}",
+    "unknown": "okänt fel",
+    "late": "det tog för lång tid",
+    "without": "utan LaTeX",
+    "missing": "LaTeX finns inte på den här datorn. Tectonic är minst att installera: tectonic-typesetting.github.io. TeX Live och MiKTeX går lika bra.",
+    "missingMac": "LaTeX finns inte på den här datorn. Enklast är att installera Tectonic med: brew install tectonic. MacTeX går lika bra."
+  }
+}

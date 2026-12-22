@@ -1,0 +1,395 @@
+// The part of Foxy Word that is a program among other programs: windows, files, commands
+// and the language model. The window itself is an ordinary web page with no rights at all,
+// and asks for everything through the list in shared/api.ts.
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeTheme, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Draft, FileChange, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
+import { kindFor, newMeta, OPENABLE, type FileKind } from '../shared/document';
+import { language, languageOf, setLanguage, t } from '../shared/i18n';
+import { BODY } from '../shared/rich';
+import { writeDocx, writeParts } from '../renderer/formats/docx-write';
+import { writeRtf } from '../renderer/formats/rtf-write';
+import { capsOff } from './caps';
+import { configFolder, rcPath, rcSaved, readRc, settings, watchRc, writeRc } from './config';
+import { changeFiles, drafts, FolderWatch, listFolder, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
+import { Fox } from './fox';
+import { cleanUp, typeset } from './latex';
+import { buildMenu } from './menu';
+import { run, scriptFolder, scripts, searchPath, stop } from './shell';
+
+const mac = process.platform === 'darwin';
+const here = dirname(fileURLToPath(import.meta.url));
+const devUrl = process.env.FOXY_DEV_URL;
+const HOME = devUrl ?? 'app://foxy/';
+
+if (process.env.FOXY_DATA) app.setPath('userData', process.env.FOXY_DATA);
+app.setName('Foxy Word');
+
+// ---------------------------------------------------------------- the page
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
+};
+/** Only what came with the program may run, and nothing may be sent anywhere. */
+const POLICY = [
+  // pdf.js reads some kinds of pictures with WebAssembly, which comes with the program as well.
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' blob: data:", "connect-src 'self'",
+  "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+].join('; ');
+function serve(): void {
+  const root = join(here, 'renderer');
+  protocol.handle('app', async (request) => {
+    const { host, pathname } = new URL(request.url);
+    const file = normalize(join(root, decodeURIComponent(pathname === '/' ? '/index.html' : pathname)));
+    if (host !== 'foxy' || !file.startsWith(root)) return new Response(null, { status: 403 });
+    try {
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff' } });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
+
+// ---------------------------------------------------------------- windows
+
+interface Open {
+  window: BrowserWindow;
+  /** The file it starts with. */
+  file?: string;
+  watch: FolderWatch;
+  dirty: boolean;
+  mayClose: boolean;
+  /** The page is there to listen. */
+  ready: boolean;
+  /** When it was last given a file. */
+  given: number;
+}
+const windows = new Map<number, Open>();
+let quitting = false;
+
+const boundsFile = () => join(app.getPath('userData'), 'window.json');
+function lastBounds(): Partial<Electron.Rectangle> {
+  try {
+    const bounds = JSON.parse(readFileSync(boundsFile(), 'utf8')) as Electron.Rectangle;
+    const { workArea } = screen.getDisplayMatching(bounds);
+    const visible = bounds.x < workArea.x + workArea.width - 80 && bounds.x + bounds.width > workArea.x + 80 && bounds.y >= workArea.y - 5 && bounds.y < workArea.y + workArea.height - 60;
+    return visible ? bounds : { width: bounds.width, height: bounds.height };
+  } catch {
+    return {};
+  }
+}
+
+function createWindow(file?: string): BrowserWindow {
+  const wanted = settings();
+  const others = windows.size;
+  const dark = wanted.theme === 'ember' || wanted.theme === 'slate' || (wanted.theme === 'auto' && nativeTheme.shouldUseDarkColors);
+  const last = lastBounds();
+  const room = screen.getPrimaryDisplay().workAreaSize;
+  const window = new BrowserWindow({
+    width: Math.min(1240, room.width), height: Math.min(840, room.height), ...last, ...(others && last.x !== undefined ? { x: last.x + 24 * others, y: last.y! + 24 * others } : {}),
+    minWidth: 480, minHeight: 360, show: false, title: 'Foxy Word', autoHideMenuBar: true,
+    backgroundColor: wanted.theme === 'slate' ? '#353a45' : dark ? '#35302a' : '#fffff0',
+    icon: process.platform === 'linux' ? join(here, 'icon.png') : undefined,
+    // On a Mac, `fullscreen: false` would mean that the window may never fill the screen.
+    ...(mac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: 8 } } : { fullscreen: wanted.fullscreen }),
+    webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
+  });
+  const { id } = window.webContents;
+  const open: Open = { window, file, dirty: false, mayClose: false, ready: false, given: file ? Date.now() : 0, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
+  windows.set(id, open);
+
+  window.once('ready-to-show', () => {
+    window.show();
+    if (mac && wanted.fullscreen) window.setFullScreen(true);
+  });
+  // The page leaves room for the buttons that a Mac puts on a window, but not in full screen.
+  const full = () => send(window, 'fullscreen', window.isFullScreen());
+  for (const event of ['enter-full-screen', 'leave-full-screen', 'resize', 'focus'] as const) window.on(event as 'resize', full);
+  const keepBounds = () => {
+    if (!window.isFullScreen() && !window.isMinimized()) try {
+      writeFileSync(boundsFile(), JSON.stringify(window.getNormalBounds()));
+    } catch {
+      // Then it opens in the middle of the screen next time.
+    }
+  };
+  window.on('close', (event) => {
+    keepBounds();
+    if (open.mayClose || !open.dirty) return;
+    event.preventDefault();
+    send(window, 'close');
+  });
+  window.on('closed', () => {
+    open.watch.set([]);
+    windows.delete(id);
+  });
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openLink(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(HOME)) event.preventDefault();
+  });
+  window.webContents.on('context-menu', (_event, info) => contextMenu(window, info));
+  window.webContents.on('did-start-loading', () => (open.ready = false));
+  // If the page falls over, the drafts are still there. Start it again.
+  window.webContents.on('render-process-gone', (_event, { reason }) => reason !== 'clean-exit' && !window.isDestroyed() && window.webContents.reload());
+  void window.loadURL(devUrl ?? 'app://foxy/index.html');
+  return window;
+}
+
+const send = (window: BrowserWindow, event: string, ...values: unknown[]): void => {
+  if (!window.isDestroyed()) window.webContents.send(`foxy:${event}`, ...values);
+};
+const toAll = (event: string, ...values: unknown[]): void => windows.forEach(({ window }) => send(window, event, ...values));
+const front = (): BrowserWindow | undefined => BrowserWindow.getFocusedWindow() ?? [...windows.values()].at(-1)?.window;
+const openLink = (url: string): void => {
+  if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+};
+
+function contextMenu(window: BrowserWindow, info: Electron.ContextMenuParams): void {
+  const items: MenuItemConstructorOptions[] = [];
+  if (info.misspelledWord) {
+    for (const word of info.dictionarySuggestions) items.push({ label: word, click: () => window.webContents.replaceMisspelling(word) });
+    if (!info.dictionarySuggestions.length) items.push({ label: t('dialog.noSuggestions'), enabled: false });
+    items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: info.misspelledWord }), click: () => window.webContents.session.addWordToSpellCheckerDictionary(info.misspelledWord) }, { type: 'separator' });
+  }
+  const act = (id: string) => () => send(window, 'command', id);
+  if (info.selectionText) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
+  items.push({ label: t('bar.paste'), click: act('paste') });
+  if (info.selectionText) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
+  Menu.buildFromTemplate(items).popup({ window });
+}
+
+// ---------------------------------------------------------------- what the page may ask for
+
+/** Only our own page, in the main frame of one of our own windows. */
+function asker(event: IpcMainEvent | IpcMainInvokeEvent): Open {
+  const open = windows.get(event.sender.id);
+  if (!open || event.senderFrame !== event.sender.mainFrame || !event.senderFrame?.url.startsWith(HOME)) throw new Error('Not allowed');
+  return open;
+}
+const answer = <A extends unknown[], R>(name: string, work: (open: Open, ...args: A) => R | Promise<R>): void =>
+  ipcMain.handle(`foxy:${name}`, (event, ...args) => work(asker(event), ...(args as A)));
+const obey = <A extends unknown[]>(name: string, work: (open: Open, ...args: A) => void): void =>
+  void ipcMain.on(`foxy:${name}`, (event, ...args) => work(asker(event), ...(args as A)));
+const path = (value: unknown): string => {
+  if (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0')) throw new Error('That is not a path');
+  return value;
+};
+
+/** Menus and questions in the language that is chosen in foxyrc. */
+function speak(): void {
+  const wanted = languageOf(settings().language, app.getLocale());
+  if (wanted !== language()) fox.letSleep(); // He has read his list in the other language.
+  setLanguage(wanted);
+  Menu.setApplicationMenu(mac ? buildMenu((id) => front() && send(front()!, 'command', id), () => {}) : null);
+}
+
+const fox = new Fox((state) => toAll('fox-state', state));
+const emptyWord = (name: string) => {
+  const { docfont, paragraphs } = settings();
+  const empty = { text: '', lines: [BODY], spans: [], meta: newMeta(docfont, paragraphs) };
+  return kindFor(name) === 'docx' ? writeDocx(empty) : writeRtf(writeParts(empty)).bytes;
+};
+
+function listen(): void {
+  answer('start', async (open): Promise<StartInfo> => {
+    const { file, window } = open;
+    open.file = undefined; // Only the first time. After that the window decides for itself.
+    open.ready = true;
+    const opened = file ? await readDocument(file).catch((error: Error) => error) : undefined;
+    const problem = opened instanceof Error ? opened.message : undefined;
+    if (opened && !(opened instanceof Error)) void remember(opened.path);
+    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, problem, recent: await recent(), drafts: await drafts() };
+  });
+
+  // Files
+  answer('openDialog', async ({ window }) => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: t('dialog.open'), buttonLabel: t('dialog.open'), properties: ['openFile'],
+      // On a Mac, a file that is not on the list goes grey and cannot be chosen, and nothing says why.
+      ...(!mac && { filters: [{ name: t('dialog.documents'), extensions: OPENABLE.map((e) => e.slice(1)) }, { name: t('dialog.allFiles'), extensions: ['*'] }] }),
+    });
+    return filePaths[0];
+  });
+  answer('saveDialog', async ({ window }, name: string, kind: FileKind) => {
+    const kinds = [
+      { name: 'Markdown', extensions: ['md'] }, { name: t('dialog.word'), extensions: ['docx'] }, { name: t('dialog.oldWord'), extensions: ['doc'] }, { name: 'RTF', extensions: ['rtf'] },
+      { name: 'LaTeX', extensions: ['tex'] }, { name: 'PDF', extensions: ['pdf'] },
+    ];
+    // The first one is what the system adds to a name without an ending.
+    const first = kinds.find(({ extensions: [ending] }) => ending === kind) ?? kinds.find(({ extensions: [ending] }) => name.toLowerCase().endsWith(`.${ending}`)) ?? kinds[0];
+    const { filePath } = await dialog.showSaveDialog(window, {
+      title: t('dialog.save'), buttonLabel: t('dialog.save'), defaultPath: isAbsolute(name) ? name : join(app.getPath('documents'), name),
+      filters: kind === 'pdf' ? [first] : [first, ...kinds.filter((each) => each !== first)],
+    });
+    return filePath || undefined;
+  });
+  answer('read', async (_open, file: string, aside = false) => {
+    const opened = await readDocument(path(file));
+    if (opened.path !== rcPath() && !aside) void remember(opened.path);
+    return opened;
+  });
+  answer('save', async (open, request: SaveRequest) => {
+    const result = await saveDocument({ ...request, path: path(request.path) });
+    if (result.ok && request.path === rcPath()) {
+      const text = new TextDecoder().decode(request.bytes);
+      rcSaved(text);
+      speak();
+      windows.forEach((other) => other !== open && send(other.window, 'rc', text));
+    }
+    // A PDF that has been made here is finished. It is the text that somebody comes back to.
+    if (result.ok && OPENABLE.includes(extname(request.path).toLowerCase()) && !/\.pdf$/i.test(request.path)) void remember(request.path);
+    return result;
+  });
+  answer('printPdf', async ({ window }) => {
+    // The colour behind the page would show in the margins of the paper.
+    const behind = window.getBackgroundColor();
+    window.setBackgroundColor('#ffffff');
+    try {
+      return new Uint8Array(await window.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true }));
+    } finally {
+      window.setBackgroundColor(behind);
+    }
+  });
+  answer('typeset', ({ window }, request: TypesetRequest) => typeset(`${window.webContents.id}${request.aside ? ' aside' : ''}`, { ...request, source: String(request.source), path: request.path && path(request.path) }));
+  answer('recent', () => recent());
+  obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'words'>) => void noteRecent(path(file), about));
+  obey('openWindow', (_open, file?: string) => createWindow(file && path(file)));
+
+  // The file panel
+  answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: t('dialog.chooseFolder'), buttonLabel: t('dialog.choose'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
+  answer('list', (_open, folder: string) => listFolder(path(folder)));
+  answer('change', (_open, change: FileChange) => {
+    path('path' in change ? change.path : change.folder);
+    return changeFiles(change, emptyWord);
+  });
+  obey('watch', (open, folders: string[]) => open.watch.set(folders.map(path)));
+
+  // The window
+  obey('describe', (open, state: { title: string; path?: string; dirty: boolean }) => {
+    open.dirty = state.dirty;
+    if (open.window.isDestroyed()) return;
+    open.window.setTitle(state.title);
+    if (mac) {
+      open.window.setRepresentedFilename(state.path ?? '');
+      open.window.setDocumentEdited(state.dirty);
+    }
+  });
+  obey('frame', ({ window }, _visible: boolean, colours: { paper: string }) => /^#[0-9a-f]{6}$/i.test(colours.paper) && window.setBackgroundColor(colours.paper));
+  obey('fullScreen', ({ window }, on?: boolean) => window.setFullScreen(on ?? !window.isFullScreen()));
+  obey('closeWindow', (open) => {
+    open.mayClose = true;
+    open.window.close();
+    if (quitting) app.quit();
+  });
+  answer('askToSave', async ({ window }, title: string) => {
+    const { response } = await dialog.showMessageBox(window, { type: 'none', message: t('dialog.wantToSave', { name: title }), detail: t('dialog.otherwiseLost'), buttons: [t('dialog.save'), t('dialog.dontSave'), t('dialog.cancel')], defaultId: 0, cancelId: 2 });
+    if (response === 2) quitting = false;
+    return (['save', 'discard', 'cancel'] as const)[response];
+  });
+  answer('confirm', async ({ window }, message: string, detail: string, yes: string, no: string) => (await dialog.showMessageBox(window, { type: 'none', message, detail, buttons: [yes, no], defaultId: 1, cancelId: 1 })).response === 0);
+
+  // Settings and drafts
+  answer('writeRc', async (open, text: string) => {
+    await writeRc(String(text));
+    speak();
+    windows.forEach((other) => other !== open && send(other.window, 'rc', text));
+  });
+  answer('writeDraft', (_open, draft: Draft) => writeDraft(draft));
+  answer('readDraft', (_open, id: string) => readDraft(id));
+  answer('removeDraft', (_open, id: string) => removeDraft(id));
+
+  // Commands
+  answer('run', ({ window }, request: ShellRequest) => run(`${window.webContents.id}:${request.id}`, request));
+  obey('stop', ({ window }, id: number) => stop(`${window.webContents.id}:${id}`));
+  answer('scripts', () => scripts());
+  obey('openScriptFolder', () => void scripts().then(() => shell.openPath(scriptFolder())));
+
+  answer('readClipboard', async () => {
+    const text = await clipboard.readText().catch(() => '');
+    const item = (await clipboard.read().catch(() => [])).find(({ types }) => types.includes('text/html'));
+    return { text, html: item ? await item.getType('text/html').then((blob) => blob.text()).catch(() => '') : '' };
+  });
+  obey('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => void clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]).catch(() => {}));
+  obey('openLink', (_open, url: string) => openLink(url));
+  obey('capsOff', () => capsOff());
+  obey('spelling', (_open, on: boolean) => {
+    // On a Mac the system does it. Elsewhere a dictionary is fetched the first time it is switched on.
+    session.defaultSession.setSpellCheckerEnabled(on);
+    if (on && !mac) session.defaultSession.setSpellCheckerLanguages(['sv', 'en-US'].filter((l) => session.defaultSession.availableSpellCheckerLanguages.includes(l)));
+  });
+
+  // The fox
+  answer('foxState', (_open, model: string) => fox.state(String(model)));
+  obey('foxFetch', (_open, model: string) => void fox.fetch(String(model)));
+  obey('foxCancel', () => fox.cancel());
+  answer('foxForget', (_open, model: string) => fox.forget(String(model)));
+  obey('foxAsk', ({ window }, model: string, id: number, question: string) => void fox.ask(String(model), Number(id), question).then((reply) => send(window, 'fox-answer', reply)));
+}
+
+// ---------------------------------------------------------------- start and stop
+
+const fileIn = (args: string[], from: string): string | undefined => {
+  const name = args.slice(app.isPackaged ? 1 : 2).find((arg) => !arg.startsWith('-') && /\.\w+$/.test(arg));
+  return name && resolve(from, name);
+};
+const show = (file: string): void => {
+  // Several files can come at once, and then each of them should be seen.
+  const free = [...windows.values()].find(({ window, dirty, given }) => !dirty && !window.isDestroyed() && Date.now() - given > 2000);
+  if (!free) return void createWindow(file);
+  free.given = Date.now();
+  if (free.ready) send(free.window, 'open', file);
+  else free.file = file;
+  free.window.show();
+};
+
+/** Finder may send the first files long before there is a window to show them in. */
+let waiting: string[] | undefined = [];
+app.on('open-file', (event, file) => {
+  event.preventDefault();
+  if (waiting) waiting.push(file);
+  else show(file);
+});
+
+if (!process.env.FOXY_DATA && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', (_event, args, from) => {
+    const file = fileIn(args, from);
+    if (file) show(file);
+    else createWindow();
+  });
+  void app.whenReady().then(async () => {
+    session.defaultSession.setSpellCheckerEnabled(false);
+    // The page needs none of the things that a web page can ask for, except the list of typefaces.
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow((permission as string) === 'local-fonts'));
+    session.defaultSession.setPermissionCheckHandler((_contents, permission) => (permission as string) === 'local-fonts');
+    if (!devUrl) serve();
+    listen();
+    await mkdir(configFolder(), { recursive: true }).catch(() => {});
+    setLanguage(languageOf('auto', app.getLocale())); // foxyrc is written in it, the first time.
+    speak();
+    watchRc((text) => {
+      speak();
+      toAll('rc', text);
+    });
+    const files = waiting?.length ? waiting : [fileIn(process.argv, process.cwd())];
+    waiting = undefined;
+    for (const file of files) createWindow(file);
+    void searchPath(); // Takes a moment, and is wanted the first time a command runs.
+    app.on('activate', () => windows.size || createWindow());
+  });
+  app.on('before-quit', () => (quitting = true));
+  // `:q` in the last window means that you are done.
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => {
+    fox.letSleep();
+    cleanUp();
+  });
+}
+

@@ -1,0 +1,531 @@
+// Vim. The engine is @replit/codemirror-vim; this file teaches it about writing:
+// formatting operators, paragraphs, Swedish keys, scripts, and our own commands.
+import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
+import { Prec, type Extension } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import type { Mapping } from '../../shared/foxyrc';
+import { t } from '../../shared/i18n';
+import type { Settings } from '../../shared/options';
+import { cut, isPlain, type Slice } from '../../shared/rich';
+import { paragraphLines } from './focus';
+import { formatterFor, type InlineStyle } from './format';
+import { isTex, nextItem } from './latex';
+import { insertNewlineContinueMarkup } from './markdown';
+import { isRich, registerFlag, remember, richField, takeDeleted } from './richtext';
+import { useInsertCheck } from './typing';
+
+export type Mode = 'normal' | 'insert' | 'visual' | 'visual line' | 'visual block' | 'replace';
+
+/** What the commands need from the rest of the program. */
+export interface VimHost {
+  settings(): Settings;
+  /** Runs something from the menu, by its id. */
+  act(id: string): void;
+  command: {
+    write(name: string, force: boolean): Promise<boolean>;
+    quit(force: boolean): void;
+    edit(name: string, force: boolean): void;
+    fresh(): void;
+    read(name: string): void;
+    set(args: string): void;
+    /** Lines are counted from 1. Without lines the command stands on its own. */
+    shell(command: string, use: 'replace' | 'show' | 'insert', lines?: { first: number; last: number }): void;
+    script(name: string, lines?: { first: number; last: number }): void;
+    export(name: string, force: boolean): void;
+    make(): void;
+    ask(question: string): void;
+    say(message: string): void;
+  };
+  /** Copied or cut. `kept` is false for what was only taken away. */
+  copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
+  changed(): void;
+}
+
+type Cm = NonNullable<ReturnType<typeof getCM>>;
+type Engine = Record<string, (...args: unknown[]) => unknown>;
+interface Pos {
+  line: number;
+  ch: number;
+}
+
+let host: VimHost;
+let pasting = 0;
+const viewOf = (cm: unknown): EditorView => (cm as Cm).cm6;
+const offset = (view: EditorView, pos: Pos): number => {
+  const line = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, pos.line + 1)));
+  return pos.line + 1 > view.state.doc.lines ? view.state.doc.length : Math.min(line.from + pos.ch, line.to);
+};
+const state = (view: EditorView) => getCM(view)?.state.vim;
+
+export function modeOf(view: EditorView): Mode {
+  const vimState = state(view);
+  if (!vimState) return 'insert';
+  if (vimState.insertMode) return getCM(view)!.state.overwrite ? 'replace' : 'insert';
+  if (vimState.visualMode) return vimState.visualLine ? 'visual line' : vimState.visualBlock ? 'visual block' : 'visual';
+  return 'normal';
+}
+/** The formatting operator that waits for something to work on, such as `bold`. */
+export const pendingOperator = (view: EditorView): string | undefined => {
+  const operator = state(view)?.inputState.operator;
+  return operator?.startsWith('fox-') ? operator.slice(4) : undefined;
+};
+/** Keys that have been pressed but are not a whole command yet. */
+export const pendingKeys = (view: EditorView): string => {
+  const input = state(view)?.inputState;
+  if (!input) return '';
+  return [input.prefixRepeat.join(''), input.operator ? (input.operatorShortcut ?? '') : '', input.motionRepeat.join(''), input.keyBuffer.join('')].join('');
+};
+export const press = (view: EditorView, keys: string): void => {
+  const cm = getCM(view);
+  if (cm) for (const key of keys.match(/<[^>]+>|./gsu) ?? []) Vim.handleKey(cm, key, 'user');
+};
+export const leaveInsert = (view: EditorView): void => {
+  const cm = getCM(view);
+  if (cm?.state.vim?.insertMode) Vim.exitInsertMode(cm as never);
+};
+export const enterInsert = (view: EditorView): void => {
+  if (modeOf(view) === 'normal') press(view, 'i');
+};
+
+/**
+ * A click means that you want to write there, and a selection that you want to do something
+ * with it. So the mouse leads to insert mode and visual mode, whatever mode you were in.
+ */
+export const mouseModes = (clickInserts: () => boolean): Extension => {
+  let down: { x: number; y: number } | undefined;
+  const release = (view: EditorView, event: MouseEvent) => {
+    const from = down;
+    down = undefined;
+    const cm = getCM(view);
+    if (!from || !cm || event.button !== 0) return;
+    const { main } = view.state.selection;
+    if (!main.empty) {
+      if (cm.state.vim?.insertMode) {
+        Vim.exitInsertMode(cm as never);
+        // Leaving insert mode moves the cursor, so the selection has to be put back.
+        view.dispatch({ selection: { anchor: main.anchor, head: main.head }, userEvent: 'select.pointer' });
+      }
+      return;
+    }
+    const moved = Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 5;
+    if (moved || event.detail > 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || !clickInserts()) return;
+    const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    if (modeOf(view) !== 'normal' && modeOf(view) !== 'insert') press(view, '<Esc>');
+    enterInsert(view);
+    // In normal mode the cursor cannot stand after the last character of a line. Now it can.
+    view.dispatch({ selection: { anchor: at }, userEvent: 'select.pointer' });
+  };
+  return EditorView.domEventHandlers({
+    mousedown(event, view) {
+      if (event.button !== 0) return false;
+      down = { x: event.clientX, y: event.clientY };
+      window.addEventListener('mouseup', (up) => setTimeout(() => release(view, up)), { once: true });
+      return false;
+    },
+  });
+};
+/** Opens the command line with something already typed. */
+export function commandLine(view: EditorView, text = ''): void {
+  if (modeOf(view) !== 'normal') press(view, '<Esc>');
+  press(view, ':');
+  const input = getCM(view)?.state.dialog?.querySelector('input');
+  if (input) {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+  }
+}
+
+// ---------------------------------------------------------------- operators
+
+/** The text an operator works on. Whole lines arrive with the line break after them. */
+function operated(view: EditorView, ranges: { anchor: Pos; head: Pos }[], linewise?: boolean) {
+  return ranges.map(({ anchor, head }) => {
+    let [from, to] = [offset(view, anchor), offset(view, head)].sort((a, b) => a - b);
+    if (linewise && to > from && view.state.doc.lineAt(to).from === to) to--;
+    return { from, to };
+  });
+}
+const startOf = (ranges: { anchor: Pos; head: Pos }[]): Pos => {
+  const all = ranges.flatMap((r) => [r.anchor, r.head]);
+  return all.reduce((a, b) => (b.line < a.line || (b.line === a.line && b.ch < a.ch) ? b : a));
+};
+
+function operators(): void {
+  const INLINE: [string, InlineStyle][] = [['b', 'bold'], ['i', 'italic'], ['u', 'underline'], ['s', 'strike'], ['h', 'highlight'], ['c', 'code']];
+  for (const [key, style] of INLINE) {
+    Vim.defineOperator(`fox-${style}`, (cm, args, ranges, oldAnchor) => {
+      const view = viewOf(cm);
+      const before = view.state.doc.length;
+      formatterFor(view.state).inline(view, operated(view, ranges, args.linewise), style);
+      // In Markdown the text has grown to the left of the cursor.
+      const added = view.state.doc.length !== before && !cm.state.vim.visualMode && !args.linewise;
+      return added ? startOf(ranges) : (cm.state.vim.visualMode ? startOf(ranges) : oldAnchor);
+    });
+    Vim.mapCommand(`<Space>${key}`, 'operator', `fox-${style}`, {}, { isEdit: true });
+  }
+
+  // Indenting in DOC changes the level of the paragraph instead of adding spaces.
+  Vim.defineOperator('fox-indent', function (this: Engine, cm, args, ranges, oldAnchor, newHead) {
+    const view = viewOf(cm);
+    if (!isRich(view.state)) return this.indent(cm, args, ranges, oldAnchor, newHead) as Pos;
+    formatterFor(view.state).indent(view, operated(view, ranges, args.linewise), args.indentRight ? 1 : -1);
+    return cm.state.vim.visualMode ? startOf(ranges) : oldAnchor;
+  });
+  Vim.mapCommand('>', 'operator', 'fox-indent', { indentRight: true }, {});
+  Vim.mapCommand('<', 'operator', 'fox-indent', { indentRight: false }, {});
+
+  // `!` waits for a motion and then for a command, as in Vim.
+  Vim.defineOperator('fox-filter', (cm, args, ranges) => {
+    const view = viewOf(cm);
+    const [{ from, to }] = operated(view, ranges, args.linewise);
+    const [first, last] = [view.state.doc.lineAt(from).number, view.state.doc.lineAt(to).number];
+    const range = cm.state.vim.visualMode ? "'<,'>" : first === last ? '.' : `.,.+${last - first}`;
+    // As soon as the operator is done, so that no key gets there first.
+    queueMicrotask(() => commandLine(view, `${range}!`));
+    return startOf(ranges);
+  });
+  Vim.mapCommand('!', 'operator', 'fox-filter', { linewise: true }, {});
+
+  Vim.defineOperator('fox-reflow', function (this: Engine, cm, args, ranges, oldAnchor, newHead) {
+    const view = viewOf(cm);
+    const program = host.settings().formatprg;
+    const [{ from, to }] = operated(view, ranges, args.linewise);
+    const lines = { first: view.state.doc.lineAt(from).number, last: view.state.doc.lineAt(to).number };
+    if (program) host.command.shell(program, 'replace', lines);
+    else if (isRich(view.state)) host.command.say(t('vim.wrapsItself'));
+    else return this.hardWrap(cm, args, ranges, oldAnchor, newHead) as Pos;
+    return startOf(ranges);
+  });
+  Vim.mapCommand('gq', 'operator', 'fox-reflow', { linewise: true }, {});
+}
+
+// ---------------------------------------------------------------- motions
+
+function motions(): void {
+  /** Without a count j and k go one line on the screen, with a count they go whole lines. */
+  Vim.defineMotion('fox-lines', function (this: Engine, cm, head, args, vimState, input) {
+    const visible = host.settings().displaylines && !args.repeat && !input.operator && !vimState.visualLine && !vimState.visualBlock;
+    // The engine remembers the column only between its own motions.
+    if ((vimState.lastMotion as unknown) === this['fox-lines']) vimState.lastMotion = this.moveByLines as never;
+    args.repeat ||= 1;
+    args.linewise = !visible;
+    return this[visible ? 'moveByDisplayLines' : 'moveByLines'](cm, head, args, vimState) as Pos;
+  });
+  Vim.mapCommand('j', 'motion', 'fox-lines', { forward: true, explicitRepeat: true }, {});
+  Vim.mapCommand('k', 'motion', 'fox-lines', { forward: false, explicitRepeat: true }, {});
+
+  /** { and } go between paragraphs. In DOC every line is one. */
+  Vim.defineMotion('fox-paragraph', function (this: Engine, cm, head, args, vimState) {
+    const view = viewOf(cm);
+    if (!isRich(view.state)) return this.moveByParagraph(cm, head, args, vimState) as Pos;
+    const { doc } = view.state;
+    let line = head.line;
+    for (let i = 0; i < args.repeat; i++) {
+      if (!args.forward && head.ch > 0 && i === 0) continue;
+      do line += args.forward ? 1 : -1;
+      while (line > 0 && line < doc.lines - 1 && doc.line(line + 1).length === 0);
+    }
+    if (line >= doc.lines) return { line: doc.lines - 1, ch: doc.line(doc.lines).length };
+    return { line: Math.max(0, line), ch: 0 };
+  });
+  Vim.mapCommand('{', 'motion', 'fox-paragraph', { forward: false, toJumplist: true }, {});
+  Vim.mapCommand('}', 'motion', 'fox-paragraph', { forward: true, toJumplist: true }, {});
+
+  /** ip and ap. */
+  Vim.defineMotion('fox-a-paragraph', function (this: Engine, cm, head, args, vimState, input) {
+    const view = viewOf(cm);
+    if (!isRich(view.state)) {
+      args.selectedCharacter = 'p';
+      // The engine reads the operator from the state, which has been cleared by now.
+      vimState.inputState.operatorArgs = input.operatorArgs;
+      return this.textObjectManipulation(cm, head, args, vimState) as [Pos, Pos];
+    }
+    const { doc } = view.state;
+    let { first, last } = paragraphLines(view.state, offset(view, head));
+    last = Math.min(doc.lines, last + args.repeat - 1);
+    if (!args.textObjectInner) {
+      if (last < doc.lines && doc.line(last + 1).length === 0) last++;
+      else if (first > 1 && doc.line(first - 1).length === 0) first--;
+    }
+    args.linewise = true;
+    if (vimState.visualMode) vimState.visualLine = true;
+    return [{ line: first - 1, ch: 0 }, { line: last - 1, ch: doc.line(last).length }];
+  });
+  for (const context of ['visual', 'operatorPending']) {
+    Vim.mapCommand('ip', 'motion', 'fox-a-paragraph', { textObjectInner: true }, { context });
+    Vim.mapCommand('ap', 'motion', 'fox-a-paragraph', {}, { context });
+  }
+}
+
+// ---------------------------------------------------------------- registers
+
+function registers(): void {
+  // Text put back from a register gets the formatting it had when it was taken.
+  const flagged = (name: string) => function (this: Engine, cm: unknown, args: unknown, vimState: unknown) {
+    pasting++;
+    try {
+      this[name](cm, args, vimState);
+    } finally {
+      pasting--;
+    }
+  };
+  Vim.defineAction('fox-paste', flagged('paste') as never);
+  Vim.defineAction('fox-insert-register', flagged('insertRegister') as never);
+  Vim.mapCommand('p', 'action', 'fox-paste', { after: true, isEdit: true }, { isEdit: true });
+  Vim.mapCommand('P', 'action', 'fox-paste', { after: false, isEdit: true }, { isEdit: true });
+  Vim.mapCommand('<C-r><register>', 'action', 'fox-insert-register', {}, { context: 'insert', isEdit: true });
+
+  const controller = Vim.getRegisterController();
+  const prototype = Object.getPrototypeOf(controller) as typeof controller;
+  const original = prototype.pushText;
+  prototype.pushText = function (name, operator, text, linewise, blockwise) {
+    let slice: Slice | undefined;
+    const view = current;
+    if (view && isRich(view.state) && !blockwise) {
+      if (operator === 'yank') {
+        const { from, to } = view.state.selection.main;
+        slice = cut(view.state.field(richField), view.state.doc, from, to);
+      } else {
+        slice = takeDeleted(text);
+      }
+      if (slice && slice.text.replace(/\n$/, '') === text.replace(/\n$/, '')) remember(slice);
+      else slice = undefined;
+    }
+    original.call(this, name, operator, text, linewise, blockwise);
+    // The first register and the computer's clipboard are one and the same.
+    const shared = name === '+' || name === '*' || (!name && host.settings().clipboard === 'unnamed');
+    if (shared) host.copied(slice && !isPlain(slice) ? slice : { text }, operator === 'yank');
+  };
+}
+
+/** Puts text from another program where `p` finds it. */
+export function fillRegister(text: string): void {
+  const { unnamedRegister } = Vim.getRegisterController();
+  unnamedRegister.setText(text, text.endsWith('\n') && text.length > 1);
+  Vim.getRegisterController().getRegister('+').setText(text, text.endsWith('\n') && text.length > 1);
+}
+export const registerText = (): string => Vim.getRegisterController().unnamedRegister.toString();
+
+// ---------------------------------------------------------------- menu keys and commands
+
+export interface MenuKey {
+  id: string;
+  key: string;
+}
+function menu(keys: MenuKey[]): void {
+  Vim.unmap('<Space>', undefined as never); // The space bar would otherwise be `l`.
+  for (const { id, key } of keys) {
+    Vim.defineAction(`fox-menu-${id}`, () => host.act(id));
+    Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
+  }
+  // What is marked can be made bold with B and italic with I, and stays marked for the next
+  // thing. In a marked column, I still writes in front of it, and in normal mode both of them
+  // do what they always do.
+  const format = (style: InlineStyle) => function (this: Engine, cm: Cm, args: Record<string, unknown>, vimState: { visualBlock?: boolean }) {
+    if (vimState.visualBlock && style === 'italic') return void this.enterInsertMode(cm, { ...args, insertAt: 'startOfSelectedArea' }, vimState);
+    host.act(style);
+  };
+  Vim.defineAction('fox-visual-bold', format('bold') as never);
+  Vim.defineAction('fox-visual-italic', format('italic') as never);
+  Vim.mapCommand('B', 'action', 'fox-visual-bold', {}, { context: 'visual', isEdit: true });
+  Vim.mapCommand('I', 'action', 'fox-visual-italic', {}, { context: 'visual', isEdit: true });
+  Vim.defineAction('fox-larger', () => host.act('larger'));
+  Vim.defineAction('fox-smaller', () => host.act('smaller'));
+  Vim.mapCommand('+', 'action', 'fox-larger', {}, {});
+  Vim.mapCommand('-', 'action', 'fox-smaller', {}, {});
+  Vim.defineAction('fox-count', () => host.act('count'));
+  Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
+  Vim.defineAction('fox-write-quit', () => host.act('write-quit'));
+  Vim.mapCommand('ZZ', 'action', 'fox-write-quit', {}, {});
+  Vim.defineAction('fox-quit', () => host.command.quit(true));
+  Vim.mapCommand('ZQ', 'action', 'fox-quit', {}, {});
+  Vim.defineAction('fox-nothing', () => {});
+  // As between windows in Vim. The engine has put Ctrl-W aside.
+  Vim.unmap('<C-w>', 'normal' as never);
+  Vim.defineAction('fox-to-left', () => host.act('to-left'));
+  Vim.defineAction('fox-to-right', () => host.act('to-right'));
+  for (const key of ['h', '<C-h>', '<Left>']) Vim.mapCommand(`<C-w>${key}`, 'action', 'fox-to-left', {}, { context: 'normal' });
+  for (const key of ['l', 'w', '<C-l>', '<C-w>', '<Right>']) Vim.mapCommand(`<C-w>${key}`, 'action', 'fox-to-right', {}, { context: 'normal' });
+}
+
+function commands(): void {
+  const { command } = host;
+  type Params = { argString?: string; line?: number; lineEnd?: number; args?: string[] };
+  /** `!` right after a command name means "do it anyway". */
+  const read = (params: Params) => {
+    const text = params.argString ?? '';
+    const force = /^!(?!\s*\S*!)/.test(text) || text === '!';
+    return { force, rest: (force ? text.slice(1) : text).trim() };
+  };
+  const lines = (params: Params, cm: unknown, whole = false) => {
+    const { doc } = viewOf(cm).state;
+    if (params.line === undefined) return whole ? { first: 1, last: doc.lines } : undefined;
+    const first = Math.max(0, params.line) + 1;
+    return { first, last: Math.min(doc.lines, Math.max(first, (params.lineEnd ?? params.line) + 1)) };
+  };
+  const define = (name: string, short: string, run: (cm: unknown, params: Params) => void) => Vim.defineEx(name, short, run as never);
+
+  define('write', 'w', (cm, params) => {
+    const piped = /^\s+!(.+)$/s.exec(params.argString ?? '');
+    if (piped) return command.shell(piped[1].trim(), 'show', lines(params, cm, true));
+    const { force, rest } = read(params);
+    void command.write(rest, force);
+  });
+  define('update', 'up', (_cm, params) => void command.write(read(params).rest, read(params).force));
+  define('saveas', 'sav', (_cm, params) => void command.write(read(params).rest || '?', read(params).force));
+  const writeAndQuit = (_cm: unknown, params: Params) => {
+    const { force, rest } = read(params);
+    void command.write(rest, force).then((ok) => ok && command.quit(false));
+  };
+  define('wq', 'wq', writeAndQuit);
+  define('xit', 'x', writeAndQuit);
+  define('exit', 'exi', writeAndQuit);
+  define('quit', 'q', (_cm, params) => command.quit(read(params).force));
+  define('close', 'clo', (_cm, params) => command.quit(read(params).force));
+  define('edit', 'e', (_cm, params) => command.edit(read(params).rest, read(params).force));
+  define('enew', 'ene', () => command.fresh());
+  define('new', 'new', () => host.act('new'));
+  define('read', 'r', (cm, params) => {
+    const { doc, selection } = viewOf(cm).state;
+    const at = lines(params, cm)?.last ?? doc.lineAt(selection.main.head).number;
+    const piped = /^\s*!(.+)$/s.exec(params.argString ?? '');
+    if (piped) command.shell(piped[1].trim(), 'insert', { first: at, last: at });
+    else command.read((params.argString ?? '').trim());
+  });
+  define('!', '!', (cm, params) => {
+    const range = lines(params, cm);
+    command.shell((params.argString ?? '').trim(), range ? 'replace' : 'show', range);
+  });
+  define('script', 'scr', (cm, params) => command.script((params.argString ?? '').trim(), lines(params, cm)));
+  define('export', 'exp', (_cm, params) => command.export(read(params).rest, read(params).force));
+  define('make', 'mak', () => command.make());
+  define('set', 'se', (_cm, params) => command.set((params.argString ?? '').trim()));
+  define('setlocal', 'setl', (_cm, params) => command.set((params.argString ?? '').trim()));
+  define('colorscheme', 'colo', (_cm, params) => command.set(`theme=${(params.argString ?? '').trim()}`));
+  define('help', 'h', (_cm, params) => command.ask((params.argString ?? '').trim()));
+  define('fox', 'fox', (_cm, params) => command.ask((params.argString ?? '').trim()));
+  define('settings', 'setti', () => host.act('settings'));
+  define('fonts', 'fon', () => host.act('font'));
+  define('files', 'fi', () => host.act('open'));
+}
+
+/** Keys that are hard to reach on a Swedish keyboard. */
+const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['¤', '$'], ['€', '$'], ['§', '`']];
+const LOOSE = ['ö', 'ä', 'å', 'Ö', 'Ä', 'Å', '§', '½', '°', '¤', '€'];
+function swedish(on: boolean): void {
+  for (const [from] of SWEDISH) Vim.unmap(from, undefined as never);
+  if (on) for (const [from, to] of SWEDISH) Vim.map(from, to, undefined as never);
+}
+
+// ---------------------------------------------------------------- set up
+
+let current: EditorView | undefined;
+let ready = false;
+
+export function setUpVim(theHost: VimHost, keys: MenuKey[]): void {
+  host = theHost;
+  if (ready) return;
+  ready = true;
+  Vim.suppressErrorLogging = true;
+  // The engine guesses at unknown letters from where they sit on the keyboard, so
+  // that ö would be `n`. These do nothing until they are given something to do.
+  for (const key of LOOSE) Vim.mapCommand(key, 'action', 'fox-nothing', {}, { context: 'normal' });
+  operators();
+  motions();
+  registers();
+  menu(keys);
+  commands();
+  CodeMirror.commands.newlineAndIndentContinueComment = (cm: Cm) => {
+    // `o` in a list gives the next item.
+    const view = cm.cm6;
+    const listed = !isRich(view.state) && (isTex(view.state) ? nextItem(view) : insertNewlineContinueMarkup(view));
+    if (!listed) CodeMirror.commands.newlineAndIndent(cm);
+  };
+  useInsertCheck((view) => getCM(view)?.state.vim?.insertMode ?? true);
+}
+
+export function applyVimSettings(settings: Settings): void {
+  swedish(settings.swedishkeys);
+  Vim.setOption('ignorecase', settings.ignorecase);
+  Vim.setOption('smartcase', settings.smartcase);
+}
+
+const mapped: Mapping[] = [];
+/** The user's own keys, from foxyrc. Called again when the file changes. */
+export function applyMappings(mappings: Mapping[], unmappings: { mode: Mapping['mode']; from: string }[], engine: string[]): string[] {
+  const problems: string[] = [];
+  for (const { from, mode } of mapped.splice(0)) Vim.unmap(from, mode as never);
+  for (const { from, to, mode, noremap } of mappings) {
+    try {
+      (noremap ? Vim.noremap : Vim.map)(from, to, mode as never);
+      mapped.push({ from, to, mode, noremap });
+    } catch {
+      problems.push(from);
+    }
+  }
+  for (const { from, mode } of unmappings) Vim.unmap(from, mode as never);
+  for (const arg of engine) {
+    const [, no, name, value] = /^(no)?([a-z]+)(?:=(.*))?$/i.exec(arg) ?? [];
+    if (!name || Vim.setOption(name, value === undefined ? !no : /^\d+$/.test(value) ? Number(value) : value) instanceof Error) problems.push(arg);
+  }
+  return problems;
+}
+
+export const setEngineOption = (arg: string): string | undefined => {
+  const [, no, name, value] = /^(no)?([a-z]+)(?:=(.*))?$/i.exec(arg) ?? [];
+  const result = name ? Vim.setOption(name, value === undefined ? !no : /^\d+$/.test(value) ? Number(value) : value) : new Error();
+  return result instanceof Error ? t('set.unknown', { name: arg }) : undefined;
+};
+
+export function vimMode(): Extension {
+  return [Prec.highest(vim()), registerFlag.of(() => pasting > 0)];
+}
+
+/** Connects a new editor: messages, the command line and changes of mode go to the host. */
+export function attachVim(view: EditorView, bar: HTMLElement, say: (message: string, lasting: boolean) => void): void {
+  current = view;
+  const cm = getCM(view)! as Cm & { openNotification: unknown };
+  cm.state.statusbar = bar;
+  (cm.state.vimPlugin as { updateStatus: () => void }).updateStatus = () => {
+    const { dialog } = cm.state;
+    // Putting it in again would take the focus from it, and then it would close.
+    if (dialog ? dialog.parentElement !== bar : bar.firstChild) bar.replaceChildren(...(dialog ? [dialog] : []));
+    host.changed();
+  };
+  cm.openNotification = (node: Node, options?: { duration?: number }) => {
+    const text = translate(node.textContent ?? '');
+    if (text) say(text, options?.duration === 0);
+    return () => {};
+  };
+  cm.on('vim-mode-change', () => host.changed());
+  cm.on('vim-keypress', () => {
+    // An operator typed twice means the whole line, but in `iiw` the second i belongs to the target.
+    const { inputState } = cm.state.vim!;
+    if (inputState.operator === 'fox-italic' && inputState.operatorShortcut?.endsWith('i')) inputState.operatorShortcut += ' ';
+    host.changed();
+  });
+  view.scrollDOM.classList.add('cm-vimMode');
+}
+
+/** The engine speaks English, and in its own way. */
+function translate(message: string): string | undefined {
+  const text = message.replace(/Press ENTER or type command to continue$/, '').trim();
+  const rules: [RegExp, (m: RegExpExecArray) => string | undefined][] = [
+    [/^(\d+) lines yanked/, (m) => (Number(m[1]) > 2 ? t('vim.copied', { count: Number(m[1]) }) : undefined)],
+    [/^Not an editor command "?:?(.*?)"?$/, (m) => t('vim.noCommand', { name: m[1] })],
+    [/^No matches for (.*?)(?: \(.*)?$/, () => t('vim.noMatch')],
+    [/^Found (\d+) matches for pattern/, (m) => t('vim.matches', { count: Number(m[1]) })],
+    [/^Unknown option: (.*)$/, (m) => t('set.unknown', { name: m[1] })],
+    [/^No such mapping: (.*)$/, (m) => t('vim.notMapped', { keys: m[1] })],
+    [/^Invalid mapping: (.*)$/, (m) => t('vim.cannotMap', { keys: m[1] })],
+    [/^Invalid regex: (.*)$/i, (m) => t('vim.badPattern', { pattern: m[1] })],
+    [/^No previous (substitute )?regular expression/, () => t('vim.noSearch')],
+    [/^Mark not set/, () => t('vim.noMark')],
+    [/^Codemirror-vim version.*/, () => t('vim.version')],
+  ];
+  for (const [pattern, say] of rules) {
+    const match = pattern.exec(text);
+    if (match) return say(match);
+  }
+  return text;
+}

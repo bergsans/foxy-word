@@ -1,0 +1,213 @@
+# Foxy Word
+
+A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask.
+
+![Writing in Foxy Word](docs/normal.png)
+
+It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim. When you write, everything but the text goes away. It speaks English and Swedish.
+
+| Acme | Ember | Slate |
+| --- | --- | --- |
+| ![Acme](docs/acme.png) | ![Ember](docs/ember.png) | ![Slate](docs/slate.png) |
+
+- **Markdown or Word.** Choose when you start. Foxy Word opens and saves `.md`, `.docx`, the old `.doc` and `.rtf`, and saving under a name with another ending converts the text.
+- **PDFs in both directions.** Open one and get its text as LaTeX, with the PDF beside it. Or write, press `space v`, and see beside the text what it looks like when LaTeX has set it.
+- **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share. Modes, motions, text objects, registers, macros, `.`, `:%s`, `:%!`. Click in the text to write there, drag to mark something, and Caps Lock is Esc.
+- **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
+- **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
+- **One clipboard**, shared with the computer, and a box that shows what you have copied.
+- **Files and folders** in a panel that folds away.
+- **A fox** who answers questions about the keys and the program, and about nothing else.
+- **Nothing is lost.** Drafts are kept while you write, also when you never save.
+
+![Working in a Word file, with the file panel open and a sentence marked](docs/working.png)
+
+![A PDF that has been opened: its text as LaTeX on the left, and the PDF itself on the right](docs/pdf.png)
+
+## Install
+
+You need git and [Node.js](https://nodejs.org) 22 or later (on a Mac, `brew install node`). This builds the program for your own computer and installs it:
+
+```sh
+git clone https://github.com/bergsans/foxy-word.git
+cd foxy-word
+npm install
+npm run app
+```
+
+| | Where it ends up | Start it from a terminal |
+| --- | --- | --- |
+| **macOS** | `/Applications/Foxy Word.app` | `open -a "Foxy Word" chapter.md` |
+| **Windows** | An installer opens and asks where | Start menu |
+| **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy-word chapter.md` |
+
+It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To upgrade: `git pull && npm install && npm run app`. To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+
+### Ready-made installers
+
+If there is a [release](https://github.com/bergsans/foxy-word/releases), it has files to download: `.dmg` for macOS (`arm64` for Apple's own processors, `x64` for Intel), `.exe` for Windows, `.AppImage` and `.deb` for Linux.
+
+They are not signed with a certificate, since this is nobody's business but ours. That means a warning the first time:
+
+- **macOS** says that the program is damaged or cannot be checked. Drag it to Applications and run `xattr -dr com.apple.quarantine "/Applications/Foxy Word.app"`, or avoid the whole thing by building it yourself as above.
+- **Windows** says "Windows protected your PC". Choose *More info* and then *Run anyway*.
+- **Linux**: `chmod +x Foxy-Word-*.AppImage` and run it.
+
+## The first five minutes
+
+![The first page](docs/start.png)
+
+Press `m` for Markdown or `d` for a Word document. Then:
+
+| | |
+| --- | --- |
+| `i`, or click in the text | write |
+| `Esc` or `Caps Lock` | back to normal mode |
+| `space` | the menu, where the letter before each word is its key |
+| `space e` | files and folders |
+| `space y` | what you have copied |
+| `space v` | the text as a PDF, beside it |
+| `space b i w` | bold: `b`, and then what. `iw` a word, `is` a sentence, `ip` a paragraph |
+| `B`, `I` in marked text | bold, italic |
+| `+`, `-` | larger and smaller. In marked text in a DOC, the size of the text itself |
+| `space 1`, `space l`, `space q` | heading, list, quote |
+| `ö`, `ä` | the paragraph above and below, on a Swedish keyboard |
+| `:w chapter.docx` | save, in the format that the name says |
+| `space ?`, `F1`, or click the fox | ask |
+
+It starts in full screen. `F11` leaves it, and `set nofullscreen` in the settings file makes that permanent.
+
+### What it opens and saves
+
+| | |
+| --- | --- |
+| `.md`, `.txt` and other plain text | As it is, line endings included. |
+| `.docx` | Typefaces, headings, lists, alignment and indents can be changed. Tables, pictures, notes, comments and everything else are kept in the file exactly as they were. |
+| `.doc` from Word 97–2003, and `.rtf` | The same, and tables and pictures come along. A `.doc` is saved with RTF in it, which is what Word itself did when others were meant to read it. If a file has something in it that cannot be shown or saved, such as comments or macros, you are told before anything is overwritten. |
+| `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. |
+| `.pdf` | Opens as LaTeX, and is made from any of the others. More about that below. |
+
+`space e` shows files and folders, `:e name` opens one, and you can drop a file anywhere in the window. The name you save under decides the format. Files that are protected by a password, or older than Word 97, do not open.
+
+### PDF and LaTeX
+
+**Open a PDF** and Foxy Word finds the text in it again: columns, headings, lists, footnotes, tables, formulas, links and pictures. The text is LaTeX on the left, and the PDF lies on the right. It follows the cursor, and a click on a word in it puts the cursor there in the text. Save it as `.tex`, or as `.docx` or `.md` if you would rather have that.
+
+This works with nearly every PDF that was made from a text. Scanned pages are pictures, and there is no text in them to get. Large formulas and complicated tables may need a hand, which is why the original stays where you can see it.
+
+**Make a PDF** with `:export text.pdf`. LaTeX sets it if your computer has it, also when the text is Markdown or Word, and `$x^2$` in the text becomes a formula. `space v` shows the result beside the text and sets it anew each time you save. If something is wrong in the LaTeX, `:make` goes to the line.
+
+LaTeX does not come with the program. Without it, Markdown and Word files still become PDFs, in a plainer way, but a `.tex` file cannot be set. The smallest one to install is [Tectonic](https://tectonic-typesetting.github.io), which fetches what a document needs the first time it is needed:
+
+```sh
+brew install tectonic
+```
+
+[MacTeX](https://www.tug.org/mactex/), [MiKTeX](https://miktex.org) and [TeX Live](https://www.tug.org/texlive/) will do as well. `:set nolatex` makes PDFs from Markdown and Word without it.
+
+## Make it yours
+
+`space ,` opens the settings. They are kept in `~/.config/foxy-word/foxyrc`, in the same language as a vimrc:
+
+```vim
+set theme=slate          " acme, ember, slate or auto
+set linewidth=60         " characters to a line
+set focus=paragraph      " dim everything but the paragraph you are in
+set typewriter           " keep the line in the middle of the screen
+set norelativenumber
+set nofox                " but why?
+
+imap jj <Esc>
+nmap <leader>v :%!my-script.sh<CR>
+```
+
+Settings, mappings and scripts take effect at once. If you change the program itself, or its words in `locales/`, run `npm run app` again. It takes a minute or two.
+
+### Scripts
+
+```vim
+!ip sort                 " a paragraph through a command
+:%!prettier --parser markdown
+:'<,'>w !node            " run the marked text and see the answer below
+:r !date                 " put the answer in the text
+:set aftersave=pandoc-pdf.sh
+```
+
+Scripts in `~/.config/foxy-word/scripts` show up under `space x`. They get the text on standard input, and what they print takes its place. The first comment lines in a script are its name and description. A script that fails changes nothing.
+
+### Language
+
+The program follows the language of the computer: Swedish if it is in Swedish, and otherwise English. `:set language=sv` or `:set language=en` decides for it.
+
+Every word it says is in [`locales/en.json`](locales/en.json) and [`locales/sv.json`](locales/sv.json), in the format of [i18next](https://www.i18next.com/misc/json-format). Change what you like and run `npm run app` again. For another language, copy one of the files, translate it, and add it in [`i18n.ts`](src/shared/i18n.ts).
+
+## The fox
+
+![Asking the fox](docs/fox.png)
+
+Fox can look up words in the help from the start. With a language model (fetched once, 3.3 GB), Fox understands whole questions. The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), which is open under the Apache 2.0 licence. It runs on your own computer, and neither questions nor texts leave it.
+
+Fox only knows this program, and cannot be talked into anything else. That does not depend on asking the model nicely: a grammar forces everything it produces to be the names of entries in [`help.ts`](src/shared/help.ts), and the window shows the text that is written for those entries in `locales/`. The model has no way of saying a word of its own, and it never sees your document.
+
+`:set model=gemma-4-e4b` gives Fox a larger model. A GGUF file of your own, `ollama:name` or the address of a local server work too, behind the same gate.
+
+## The thinking behind it
+
+**Old tools are not worse for being old.** Modes and `cw` come from the seventies, and mathematicians have mourned [a brand of chalk](https://claesmagnusberg.se/here-be-seaswines/2020-05-22-hagoromo-chalks-progress-and-vim/) for good reasons. So this is a mix: a grammar for keys from 1976, windows from Plan 9, typography after Edward Tufte, and next to them a small language model of today. Each is there because it is good at something, and not because of its date. I have tried to say [why it had to be Vim](https://claesmagnusberg.se/here-be-seaswines/2020-04-08-why-vim-a-personal-reflection/) before.
+
+**A few keys that combine beat a hundred buttons.** First what you want to do, then with what: `dis` deletes a sentence, `ciw` changes a word, `space b i p` makes a paragraph bold. Learn one more verb and it works with every target you already know. That is [progress in user interfaces](https://claesmagnusberg.se/here-be-seaswines/2020-04-13-the-notion-of-progress-and-user-interfaces/) as well, only an older kind. There are buttons too, but they are few and wait until you ask for them, and the mouse is welcome.
+
+**When you write, there is only the text.** Everything else fades away. Whatever is left on the page should be [signal and not noise](https://claesmagnusberg.se/here-be-seaswines/2020-04-18-progress-tools-and-two-cultures/), which is why there is no ruler, no ribbon and nothing that wants your attention.
+
+**Small tools, tied together.** What Foxy Word cannot do, a script can: text goes out through a pipe and comes back changed. It is [the Unix philosophy](https://claesmagnusberg.se/here-be-seaswines/2020-04-11-on-the-unix-philosophy-taleb-and-foucault/), and it is also what makes [an interface collaborative instead of competitive](https://claesmagnusberg.se/here-be-seaswines/2020-08-11-competitive-collaborative-interfaces/). For the same reason your texts are ordinary files in ordinary formats. In an open system everything can be replaced, and that includes this program.
+
+**The writing is yours.** The language model finds the right key, and that is all it does. It does not finish your sentences, it does not make your tone friendlier, and it never sees your text. [Writing is supposed to be a struggle](https://claesmagnusberg.se/here-be-seaswines/2026-12-19-why-we-should-and-should-not-imitate-machines/), and what comes out of it is not only the text. A tool can be strong and still be [tied to the mast](https://claesmagnusberg.se/here-be-seaswines/2026-12-22-odysseus-at-the-mast/).
+
+**It does not have to suit everybody.** The world has room for large cities and for [small taverns](https://claesmagnusberg.se/here-be-seaswines/2020-05-02-when-bad-ux-is-good/). This is a tavern, with a fox in it.
+
+### Where the keys come from
+
+In 1976 Bill Joy, a student at Berkeley, gave the line editor `ex` a visual mode, and that became **vi**. His connection was so slow that every command had to be short, and on his terminal, a Lear Siegler ADM-3A, the arrows were painted on `h`, `j`, `k` and `l` and Esc sat where Tab is today. The keys have stayed ever since.
+
+[**Vim**](https://www.vim.org) began in 1988, when Bram Moolenaar wanted a vi for his Amiga and started out from a clone called Stevie. It was released in 1991 as *Vi IMitation* and later became *Vi IMproved*. He looked after it for more than thirty years, until he died in 2023, and asked those who liked it to give something to children in Uganda. Others carry it on. [**Neovim**](https://neovim.io) was started in 2014 by Thiago de Arruda, to make the code easier to work in and the editor easier to build upon. Both are alive and well.
+
+There is no Vim inside Foxy Word. The keys come from [codemirror-vim](https://github.com/replit/codemirror-vim), which speaks the same language in a web page. What a writer needs has been added on top, such as verbs for formatting and keys that are within reach on a Swedish keyboard.
+
+More about it: [Where Vim came from](https://twobithistory.org/2018/08/05/where-vim-came-from.html) at Two-Bit History, and Vim's own [`:help`](https://vimhelp.org).
+
+### Where LaTeX comes from
+
+In 1977 Donald Knuth put his books aside. The proofs of a new edition of *The Art of Computer Programming* had come, the publisher had left metal type for something newer and cheaper, and the pages looked so bad that he [could not stand it](https://www.tug.org/whatis.html). So he set out to write a program that sets type properly. He thought that it would take six months, and it took nearly ten years. The result was **TeX**, which breaks a paragraph into lines by looking at all of it at once. He has long since stopped changing it, except for mistakes, and with each correction the version number comes one decimal closer to π.
+
+TeX does exactly what it is told, and wants to be told everything. In the early 1980s Leslie Lamport wrote a set of commands on top of it, where you say *what* something is, a section, a list, a footnote, and leave what it should look like to somebody else. That became [**LaTeX**](https://www.latex-project.org), first released in 1984. Frank Mittelbach and others took over, gave out LaTeX2e in 1994, and [still look after it](https://www.tug.org/TUGboat/tb44-1/tb136mitt-history.pdf). It is free, and so is nearly everything in [the archive](https://ctan.org) that its users have filled with packages since then.
+
+It belongs here for the same reason as Vim. It is old, it is good at one thing, and what you write in it is ordinary text.
+
+More about it: [The lingua franca of LaTeX](https://increment.com/open-source/the-lingua-franca-of-latex/) in Increment, and the [TeX Users Group](https://www.tug.org).
+
+## This is a personal project
+
+I made this for myself. You are welcome to all of it, but it is not a product, and nobody promises that it works, that your files are safe with it, or that it will ever change in the direction you would like. Use it at your own risk, and keep backups.
+
+**The best thing you can do is to make your own.** Fork it or clone it, tear out what you do not like, and tailor it until it fits you and nobody else. Another fox, other keys, another language: go ahead. You do not have to ask, and you do not have to tell anyone.
+
+**Pull requests are not open.** Not because yours is not good, but because this one is mine and the next one should be yours.
+
+### Licence
+
+Free software under [0BSD](LICENSE), the most open licence there is: do whatever you want with the code, for any purpose, without conditions. You do not even have to say where it came from. There is no warranty, and the author takes no responsibility for what happens when it is used.
+
+What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License).
+
+## Working on it
+
+```sh
+npm start          # build and run
+npm run dev        # run, and reload when something changes
+npm test           # the parts
+npm run e2e        # the whole program, as a person would use it
+npm run dist       # installers for this computer, in release/
+npm run icons      # after redrawing the fox
+```
+
+[`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. Fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts), and is not hard to redraw.

@@ -1,0 +1,201 @@
+// What the window can ask of the computer. The preload script puts this on
+// `window.foxy`; everything else in the window is an ordinary web page.
+import type { FileKind, Format } from './document';
+
+export interface OpenedFile {
+  path: string;
+  name: string;
+  bytes: Uint8Array;
+  modified: number;
+  /** False when the file is locked or belongs to someone else. */
+  writable: boolean;
+}
+export interface SaveRequest {
+  path: string;
+  bytes: Uint8Array;
+  /** When we last saw the file. Saving stops if somebody else has changed it since. */
+  modified?: number;
+  /** Do not write over a file that is already there. */
+  mustBeNew?: boolean;
+}
+export type SaveResult = { ok: true; modified: number } | { ok: false; reason: 'changed' | 'exists' | 'failed'; message: string };
+
+export interface Draft {
+  id: string;
+  title: string;
+  format: Format;
+  path?: string;
+  saved: number;
+  /** The document as a file: Markdown, LaTeX or Word. */
+  data: Uint8Array;
+  /** It is LaTeX. */
+  tex?: boolean;
+  /** What it is called, though it has not been saved. */
+  name?: string;
+  /** The PDF that it was taken from. */
+  original?: string;
+}
+export interface Recent {
+  path: string;
+  name: string;
+  opened: number;
+  /** The last words of the text, to remember it by. */
+  ending?: string;
+  words?: number;
+}
+export interface StartInfo {
+  /** The language of the computer, such as `sv-SE`. */
+  system: string;
+  fullscreen: boolean;
+  rc: string;
+  rcPath: string;
+  version: string;
+  file?: OpenedFile;
+  /** Why the file it was started with could not be read. */
+  problem?: string;
+  recent: Recent[];
+  drafts: Omit<Draft, 'data'>[];
+}
+
+export interface ShellRequest {
+  id: number;
+  command: string;
+  input?: string;
+  /** Runs a script from the script folder instead of a command line. */
+  script?: string;
+  args?: string[];
+  shell?: string;
+  file?: string;
+  env?: Record<string, string>;
+}
+export interface ShellResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  /** The command never started, or was stopped. */
+  failed?: string;
+}
+export interface Script {
+  file: string;
+  title: string;
+  about: string;
+}
+
+export interface TypesetRequest {
+  /** Which document it is. What LaTeX remembers about one is no use for another. */
+  id: string;
+  /** It is for a file, and not for the window, where a newer text takes the place of an older one. */
+  aside?: boolean;
+  /** LaTeX. */
+  source: string;
+  /** The file it comes from, so that what it refers to is found. */
+  path?: string;
+  /** Pictures and typefaces that belong to it. */
+  files?: { name: string; bytes: Uint8Array }[];
+}
+export type TypesetResult =
+  | { ok: true; pdf: Uint8Array }
+  /** `missing`: there is no LaTeX on this computer. */
+  | { ok: false; reason: 'missing' | 'failed' | 'stopped'; message: string; line?: number };
+
+export type FoxState =
+  | { state: 'absent'; model: string; size: number }
+  | { state: 'fetching'; model: string; done: number; total: number }
+  | { state: 'waking'; model: string }
+  | { state: 'awake'; model: string }
+  | { state: 'broken'; model: string; message: string };
+
+export type FoxAnswer = { id: number; raw: string } | { id: number; error: string };
+
+/** One line in the file panel. */
+export interface TreeEntry {
+  name: string;
+  path: string;
+  folder: boolean;
+}
+export type FileChange =
+  | { kind: 'new-file' | 'new-folder'; folder: string; name: string }
+  | { kind: 'rename'; path: string; name: string }
+  | { kind: 'trash'; path: string };
+export type FileChangeResult = { ok: true; path?: string } | { ok: false; message: string };
+
+export interface FoxyApi {
+  platform: 'mac' | 'windows' | 'linux';
+  start(): Promise<StartInfo>;
+
+  openDialog(): Promise<string | undefined>;
+  saveDialog(name: string, kind: FileKind): Promise<string | undefined>;
+  /** `aside` is for something that lies beside the text, and not for a file that somebody has opened. */
+  read(path: string, aside?: boolean): Promise<OpenedFile>;
+  /** Where a file lies that was dropped on the window. */
+  pathOf(file: File): string;
+  save(request: SaveRequest): Promise<SaveResult>;
+  /** The window as it looks on paper, as a PDF. */
+  printPdf(): Promise<Uint8Array>;
+  /** The same with LaTeX, which does it better. */
+  typeset(request: TypesetRequest): Promise<TypesetResult>;
+  openWindow(path?: string): void;
+  recent(): Promise<Recent[]>;
+  /** What the first page shows about a file. */
+  note(path: string, about: Pick<Recent, 'ending' | 'words'>): void;
+
+  openFolderDialog(): Promise<string | undefined>;
+  /** Folders and the files Foxy Word can open, folders first. */
+  list(folder: string): Promise<TreeEntry[]>;
+  /** The folder above, or nothing at the top. */
+  above(folder: string): string | undefined;
+  change(change: FileChange): Promise<FileChangeResult>;
+  /** Tells about changes in these folders with the event `tree`. */
+  watch(folders: string[]): void;
+  /** Where a name typed on the command line leads. */
+  resolve(name: string, from?: string): string;
+  /** Tells the system what the window holds, for its title and for unsaved changes. */
+  describe(state: { title: string; path?: string; dirty: boolean; format?: Format }): void;
+  /** Whether the system's own window buttons should show. */
+  frame(visible: boolean, colours: { paper: string; ink: string }): void;
+  fullScreen(on?: boolean): void;
+  closeWindow(): void;
+  /** Asks about unsaved changes. */
+  askToSave(title: string): Promise<'save' | 'discard' | 'cancel'>;
+  confirm(message: string, detail: string, yes: string, no: string): Promise<boolean>;
+
+  writeRc(text: string): Promise<void>;
+  writeDraft(draft: Draft): Promise<void>;
+  readDraft(id: string): Promise<Draft | undefined>;
+  removeDraft(id: string): Promise<void>;
+
+  run(request: ShellRequest): Promise<ShellResult>;
+  stop(id: number): void;
+  scripts(): Promise<Script[]>;
+  openScriptFolder(): void;
+
+  readClipboard(): Promise<{ text: string; html: string }>;
+  writeClipboard(content: { text: string; html?: string }): void;
+  openLink(url: string): void;
+
+  foxState(model: string): Promise<FoxState>;
+  foxFetch(model: string): void;
+  foxCancel(): void;
+  foxForget(model: string): Promise<void>;
+  /** Only the question goes in, and only what fox-brain.ts allows comes out. */
+  foxAsk(model: string, id: number, question: string): void;
+
+  /** Turns off Caps Lock when the window is left, if it was used as Esc. */
+  capsOff(): void;
+  spelling(on: boolean): void;
+
+  on(event: 'fullscreen', listener: (on: boolean) => void): () => void;
+  on(event: 'command', listener: (id: string) => void): () => void;
+  on(event: 'close', listener: () => void): () => void;
+  on(event: 'open', listener: (path: string) => void): () => void;
+  on(event: 'rc', listener: (text: string) => void): () => void;
+  on(event: 'tree', listener: (folder: string) => void): () => void;
+  on(event: 'fox-state', listener: (state: FoxState) => void): () => void;
+  on(event: 'fox-answer', listener: (answer: FoxAnswer) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    foxy: FoxyApi;
+  }
+}

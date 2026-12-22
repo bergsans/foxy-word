@@ -1,0 +1,61 @@
+% The PDF beside this file was made from it, with: latexmk -pdf article.tex
+\documentclass[10pt,twocolumn]{article}
+\usepackage[a5paper,margin=16mm,headsep=8mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,graphicx,fancyhdr,url}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small Notes on hats}\fancyhead[R]{\small\thepage}
+\title{The fox and the key}
+\author{Robin Fox}
+\date{December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Someone had stolen the Esc key. This article asks why it is always gone when it is needed the most.
+\end{abstract}
+\section{Introduction}
+There was a small dark hole in the top left corner, and out of the hole came a faint smell of pipe tobacco.\footnote{The smell has been examined by a badger.} It was \emph{not} the first time, and \textbf{nobody} was surprised.
+
+The investigation went on for three rainy days. Everybody who had been near the desk was questioned, even the lamp. More can be found at \url{https://neovim.io}, and in what is written about \href{https://www.vim.org}{the older one}.
+\subsection{What the fox knew}
+\begin{itemize}
+\item that you can always take it back with \texttt{u}
+\item that a sentence is an object, and so is a paragraph, which is why both can be taken away at once
+\item that Caps Lock never made anybody happy
+\end{itemize}
+\section{Method}
+We did three things:
+\begin{enumerate}
+\item We asked the fox.
+\item We asked the squirrel, who blamed the fox.
+\item We waited until it stopped raining.
+\end{enumerate}
+Let $x$ be the number of keys and $n$ the number of foxes. Then $x_{t+1} = x_t - n$ for all $t \geq 0$, which gives
+\begin{equation}
+x_t = x_0 - nt.
+\end{equation}
+\begin{quote}
+Write slowly and you have time to think. Write fast and you have time to change your mind.
+\end{quote}
+\section{Results}
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Key & Before & After \\
+\midrule
+Esc & 1 & 0 \\
+Caps Lock & 1 & 1 \\
+Insert & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The key was gone, as can be seen above. This is what the thief had on his head, as far as anybody could tell in the rain:
+\begin{center}\includegraphics[width=0.6\linewidth]{hat.png}\end{center}
+It has been measured, weighed and tried on by everybody who took part, and it was one size too small for all of them but the squirrel, who had sold it.
+\section{Discussion}
+The clock struck four. The rain had started again, but the lamp on the desk was lit, and there was still ink in the bottle. It should be noted that the badger has not answered our letters, and that the lamp wants to speak to a lawyer.
+
+There are several ways to explain what had happened. The key may have been stolen, it may have fallen asleep, or it may never have been there, which is what the squirrel says. The first one is the most likely, since the hole was still warm.
+
+In the end somebody found the key in the hat, under half a sentence in pencil. Nobody had thought of looking there, since the hat was on the head of the one who asked the questions.
+\end{document}

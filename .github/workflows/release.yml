@@ -1,0 +1,54 @@
+# Builds the installers and puts them in a release. Runs when a version is tagged
+# (git tag v0.1.0 && git push --tags) or when it is started by hand.
+name: Installers
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: '--mac --arm64', program: release/mac-arm64/Foxy Word.app/Contents/MacOS/Foxy Word }
+          - { os: macos-15-intel, target: '--mac --x64', program: release/mac/Foxy Word.app/Contents/MacOS/Foxy Word }
+          - { os: windows-latest, target: '--win --x64', program: release/win-unpacked/Foxy Word.exe }
+          - { os: ubuntu-22.04, target: '--linux --x64', program: release/linux-unpacked/foxy-word, screen: xvfb-run -a }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run dist -- ${{ matrix.target }}
+      - name: Start it, write, save, and wake the fox with a small model
+        shell: bash
+        run: |
+          curl -sSfL -o small.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          ${{ matrix.screen }} node e2e/smoke.mjs "${{ matrix.program }}" small.gguf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Foxy Word $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

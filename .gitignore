@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+e2e/shots/
+src/renderer/public/embed/
+src/renderer/public/pdf/
+build/node
