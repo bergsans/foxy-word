@@ -77,13 +77,6 @@ function lastBounds(): Partial<Electron.Rectangle> {
   }
 }
 
-/** A Mac forgets the wish if it comes before the program is in front, so it is said again. */
-function fillScreen(window: BrowserWindow, tries = 4): void {
-  if (window.isDestroyed() || window.isFullScreen() || !tries) return;
-  if (window.isFocused()) window.setFullScreen(true);
-  setTimeout(() => fillScreen(window, tries - 1), 1200);
-}
-
 function createWindow(file?: string): BrowserWindow {
   const wanted = settings();
   const others = windows.size;
@@ -94,8 +87,8 @@ function createWindow(file?: string): BrowserWindow {
     minWidth: 480, minHeight: 360, show: false, title: 'Foxy Word', autoHideMenuBar: true,
     backgroundColor: wanted.theme === 'slate' ? '#353a45' : dark ? '#35302a' : '#fffff0',
     icon: process.platform === 'linux' ? join(here, 'icon.png') : undefined,
-    ...(mac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: 8 } } : {}),
-    fullscreen: !mac && wanted.fullscreen,
+    // On a Mac, `fullscreen: false` would mean that the window may never fill the screen.
+    ...(mac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: 8 } } : { fullscreen: wanted.fullscreen }),
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
   });
   const { id } = window.webContents;
@@ -104,7 +97,7 @@ function createWindow(file?: string): BrowserWindow {
 
   window.once('ready-to-show', () => {
     window.show();
-    if (mac && wanted.fullscreen) fillScreen(window);
+    if (mac && wanted.fullscreen) window.setFullScreen(true);
   });
   // The page leaves room for the buttons that a Mac puts on a window, but not in full screen.
   const full = () => send(window, 'fullscreen', window.isFullScreen());
