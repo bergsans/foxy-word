@@ -119,7 +119,7 @@ export const pendingField = StateField.define<Pending | null>({
 });
 
 export const metaField = StateField.define<DocMeta>({
-  create: () => ({ font: 'Literata', size: 12, paragraphs: 'indent', objects: {} }),
+  create: () => ({ font: 'ET Book', size: 12, paragraphs: 'indent', objects: {} }),
   update(meta, tr) {
     for (const effect of tr.effects) if (effect.is(setMeta)) meta = { ...meta, ...effect.value };
     return meta;

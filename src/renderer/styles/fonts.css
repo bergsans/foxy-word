@@ -47,3 +47,7 @@
 @font-face{font-family:'Go Mono';font-style:italic;font-weight:400;src:url('../assets/go/Go-Mono-Italic.ttf')}
 @font-face{font-family:'Go Mono';font-style:normal;font-weight:700;src:url('../assets/go/Go-Mono-Bold.ttf')}
 @font-face{font-family:'Go Mono';font-style:italic;font-weight:700;src:url('../assets/go/Go-Mono-Bold-Italic.ttf')}
+/* ET Book, by Dmitry Krasny, Bonnie Scranton and Edward Tufte. */
+@font-face{font-family:'ET Book';font-style:normal;font-weight:400;font-display:block;src:url('../assets/etbook/ETBook-Regular.ttf')}
+@font-face{font-family:'ET Book';font-style:italic;font-weight:400;font-display:block;src:url('../assets/etbook/ETBook-Italic.ttf')}
+@font-face{font-family:'ET Book';font-style:normal;font-weight:700;font-display:block;src:url('../assets/etbook/ETBook-Bold.ttf')}

@@ -24,6 +24,8 @@ export interface Settings {
   ignorecase: boolean;
   smartcase: boolean;
   swedishkeys: boolean;
+  clickinsert: boolean;
+  capslock: 'escape' | 'normal';
   clock: boolean;
   fullscreen: boolean;
   fox: boolean;
@@ -62,7 +64,7 @@ export const OPTIONS: OptionDef[] = [
     choices: [['auto', 'Följ datorn'], ['acme', 'Acme'], ['ember', 'Glöd'], ['slate', 'Skiffer']],
   },
   {
-    name: 'docfont', type: 'text', default: 'Literata', font: true, group: 'Utseende',
+    name: 'docfont', type: 'text', default: 'ET Book', font: true, group: 'Utseende',
     label: 'Typsnitt för nya DOC', help: 'Typsnittet som nya Word-dokument börjar med.',
   },
   {
@@ -130,7 +132,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     name: 'spell', type: 'bool', default: false, group: 'Skrivande',
-    label: 'Stavningskontroll', help: 'Stryker under felstavade ord. Högerklicka på ordet för förslag.',
+    label: 'Stavningskontroll', help: 'Stryker under felstavade ord. Högerklicka på ordet för förslag. På Windows och Linux hämtas ordlistan från nätet första gången.',
   },
   {
     name: 'autosave', aliases: ['aw'], type: 'bool', default: false, group: 'Skrivande',
@@ -143,6 +145,15 @@ export const OPTIONS: OptionDef[] = [
   {
     name: 'swedishkeys', aliases: ['swe'], type: 'bool', default: true, group: 'Tangenter',
     label: 'Svenska tangenter', help: 'I normalläge går ö och ä till förra och nästa stycke, och bindestreck söker. Slipper Alt och Skift på svenskt tangentbord.',
+  },
+  {
+    name: 'clickinsert', aliases: ['ci'], type: 'bool', default: true, group: 'Tangenter',
+    label: 'Klick går till skrivläge', help: 'Klicka i texten och skriv. Drar du över text hamnar du i stället i visuellt läge.',
+  },
+  {
+    name: 'capslock', type: 'choice', default: 'escape', group: 'Tangenter',
+    label: 'Caps Lock', help: 'Som Esc tar den dig tillbaka till normalläge, och bokstäverna förblir små. Gäller bara i Foxy Word.',
+    choices: [['escape', 'Esc'], ['normal', 'Caps Lock']],
   },
   {
     name: 'clipboard', aliases: ['cb'], type: 'choice', default: 'unnamed', group: 'Tangenter',
@@ -159,7 +170,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     name: 'fox', type: 'bool', default: true, group: 'Räven',
-    label: 'Visa räven', help: 'Räven sitter bakom texten nere till höger. Han går att fråga med F1 även när han är gömd.',
+    label: 'Visa räven', help: 'Räven sitter nere till höger och blundar medan du skriver. Han går att fråga med F1 även när han är gömd.',
   },
   {
     name: 'model', type: 'text', default: 'gemma-4-e2b', group: 'Räven', placeholder: 'gemma-4-e2b',

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { build as esbuild } from 'esbuild';
 import { build as viteBuild, createServer } from 'vite';
+import { unpackFonts } from './fonts.mjs';
 
 const dev = process.argv.includes('--dev');
 const shared = {
@@ -17,6 +18,7 @@ const shared = {
 };
 
 await rm('dist', { recursive: true, force: true });
+await unpackFonts();
 await Promise.all([
   esbuild({ ...shared, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.js', format: 'esm' }),
   esbuild({ ...shared, entryPoints: ['src/main/fox-worker.ts'], outfile: 'dist/fox-worker.js', format: 'esm' }),

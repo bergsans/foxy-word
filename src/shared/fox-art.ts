@@ -1,5 +1,5 @@
-// The fox. Few lines, one colour if need be, kind and a little cunning: he keeps you company
-// while you write and knows the way around when you ask. He belongs to the family of plain, friendly figures
+// The fox. Few lines, one colour if need be, kind, and the first to laugh at himself: he keeps
+// you company while you write and knows the way around when you ask. He belongs to the family of plain, friendly figures
 // that Plan 9 and free software have always had, and he smokes the tildes that Vim puts
 // where the text ends.
 //
@@ -31,17 +31,14 @@ const LINES: Stroke[] = [
   ['M181 164C214 196 235 238 236 282 236 306 226 326 204 334', [2, 5.6, 5, 2.6]], ['M121 176C119 186 114 196 110 204 98 232 97 262 101 294', [2, 4.6, 4.2]],
   ['M186 250C162 254 148 278 154 306 156 318 162 327 170 333', [1.2, 4.2, 2.6]], ['M137 246C138.5 262 137.5 276 134 290', [1.2, 3.6, 3]],
   // Ear, nape and cheek
-  ['M131 69C133 40 141 16 156 -5', [2, 4.8, 3]], ['M156 -5C171 16 179 46 173.5 77', [3, 5.6, 2.6]],
+  ['M133 57C135 36 143 15 156 -5', [2, 4.8, 3]], ['M156 -5C171 16 179 46 173.5 77', [3, 5.6, 2.6]],
   ['M173 75C186 90 191 110 187 128 196 136 205 140 218 140 211 154 199 163 182 165', [2, 5.4, 4, 2.2, 5, 2], 6],
-  // Forehead, smile, dimple and chin
-  ['M106 78C90 101 68 116 38 121', [2, 4.8, 3]], ['M42 143C58 161 104 164 129 131', [2.4, 4.8, 5, 2]],
-  ['M121.5 128.5C128.5 126.5 134.5 129.5 136.5 136', [1.2, 3.6, 1.2]], ['M60 158C76 165 92 168.5 108 168.5', [1.8, 4.2, 2.4]],
+  // Forehead, a lopsided smile, and chin
+  ['M106 78C90 101 68 116 38 121', [2, 4.8, 3]], ['M44 146C62 153 92 161 122 143 127 140 130 135 131 129', [2.2, 4.2, 5, 4, 1.8]], ['M60 158C76 165 92 168.5 108 168.5', [1.8, 4.2, 2.4]],
   // The crease beside the eye, which is what makes him kind
   ['M128 122C134 119 138.5 112.5 139.5 105', [1, 2.8, 1]],
 ];
 const SOCKS = 'M99.5 286C110 291 124 291 135 286 134 304 131 318 134 333H92C84 333 80 325 87 319 96 314 100 304 99.5 286ZM146 333C143 324 150 317 163 318L200 324C208 326 208 333 202 335H150Z';
-/** A lid that knows something, over an eye that is glad to see you. */
-const LID = 'M99 101L125 99 124 107.5C117 104.5 107 105.5 100 109.5Z';
 const NOSE = 'M27 127C28 117 40 114 50 119 55 123 52 132 45 137 36 140 27 136 27 127Z';
 const EAR = 'M145 62C147 44 151 28 157 14 164 30 167 48 165 70Z';
 const CROWN = 'M-26 0C-26 -16 -29 -32 -33 -47 -20 -55 -8 -49 5 -51 17 -54 27 -54 34 -49 29 -34 27 -16 27 0Z';
@@ -59,11 +56,13 @@ function draw(weight: number): string {
     fill(TAIL + BODY + HEAD, PAPER), fill(BRUSH, FUR, ' class="fox-coat"'), fill(COAT, FUR, ' class="fox-coat"'),
     ink(LINES), fill(SOCKS + EAR + NOSE, INK),
     // Open and closed eyes are always there. Styles decide which ones show.
-    `<g class="fox-awake"><ellipse cx="111" cy="111" rx="7" ry="8" fill="${INK}"/><circle cx="108.6" cy="109" r="2.6" fill="${PAPER}"/>${fill(LID, FUR, ' class="fox-coat"')}${ink([
-      ['M99.5 110C106 104.5 117 103.5 125 107.5', [1.8, 4, 1.8]], ['M100 98C105 90 112 84 118 85 123 86 127 90 130 95', [1.4, 4.4, 4.8, 1.6]],
+    // The brow is highest next to the nose. Turn it the other way, and he becomes a villain.
+    `<g class="fox-awake"><ellipse cx="111" cy="111" rx="7.1" ry="8.6" fill="${INK}"/><circle cx="108.5" cy="107.9" r="3" fill="${PAPER}"/>${ink([
+      ['M103 122.8C108 125.8 115 125.3 120 121.3', [1, 2.6, 1]], ['M92 89C99 82 113 85 126 96', [2.4, 5.4, 1.4]],
     ])}</g>`,
-    `<g class="fox-asleep">${ink([['M100 114C106 105.5 117 105.5 123 114', [1.8, 5, 1.8]], ['M101 99C107 92.5 119 91 128 96.5', [1.4, 4, 1.4]]])}</g>`,
-    `<g transform="translate(108 65) rotate(-19) scale(.92)">${clear(CROWN, 5)}${clear(BRIM)}${fill(CROWN, INK)}${fill(BAND, PAPER)}${fill(BRIM, INK)}</g>`,
+    `<g class="fox-asleep">${ink([['M100 115C106 106.5 117 106.5 123 115', [1.8, 5, 1.8]], ['M93 91C99 84 112 86 125 95.5', [2, 5, 1.4]]])}</g>`,
+    // His hat is a size too small.
+    `<g transform="translate(112 62) rotate(-21) scale(.78)">${clear(CROWN, 5)}${clear(BRIM)}${fill(CROWN, INK)}${fill(BAND, PAPER)}${fill(BRIM, INK)}</g>`,
     // The stripes are pipes, since this is a Unix sort of program.
     `<g transform="translate(140 182) rotate(7) scale(.9)">${clear(TIE)}${fill(TIE, INK)}<path d="M-15 -5V8M-25 -8V11M15 -5V8M25 -8V11" stroke="${PAPER}" stroke-width="2.2" stroke-linecap="round"/>${fill(KNOT, INK, ` stroke="${PAPER}" stroke-width="1.8"`)}</g>`,
     ink([['M66 158C52 168 38 175 20 177', [3, 4, 5.6]]]), fill(BOWL, INK),
