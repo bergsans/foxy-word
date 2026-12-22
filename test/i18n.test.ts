@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HELP } from '../src/shared/help';
 import { find, languageOf, LANGUAGE_NAMES, phrasesOf, setLanguage, several, t } from '../src/shared/i18n';
-import { helpOf, labelOf, OPTIONS } from '../src/shared/options';
+import { defaults, helpOf, labelOf, OPTIONS } from '../src/shared/options';
 
 afterEach(() => setLanguage('sv'));
 const holes = (phrase: string | string[]): string[] => [...new Set([...[phrase].flat().join(' ').matchAll(/\{\{(\w+)\}\}/g)].map(([, name]) => name))].sort();
@@ -36,7 +36,8 @@ describe('a phrase', () => {
     expect(several('fox.sorry').length).toBeGreaterThan(1);
     expect(find('there.is.no.such.phrase')).toBeUndefined();
   });
-  it('comes in the language of the computer, or the one that is chosen', () => {
+  it('comes in English, in the language of the computer, or in the one that is chosen', () => {
+    expect(defaults().language).toBe('en');
     expect(languageOf('auto', 'sv-SE')).toBe('sv');
     expect(languageOf('auto', 'de-DE')).toBe('en');
     expect(languageOf('sv', 'de-DE')).toBe('sv');

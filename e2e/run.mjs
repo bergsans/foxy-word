@@ -20,7 +20,7 @@ async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=
   await mkdir(join(home, 'config'), { recursive: true });
   await writeFile(join(home, 'config', 'foxyrc'), rc);
   const app = await _electron.launch({
-    args: ['--no-sandbox', '.', ...(file ? [file] : [])],
+    args: ['--no-sandbox', '--lang=sv', '.', ...(file ? [file] : [])], // A computer in Swedish.
     env: { ...process.env, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_MODELS: process.env.FOXY_MODELS ?? join(home, 'models') },
   });
   const page = await app.firstWindow();
@@ -75,6 +75,19 @@ const tests = {
     await it.keys('iHej');
     assert.equal(await it.mode(), 'INSERT');
     assert.equal(await it.text(), 'Hej');
+    await it.end();
+  },
+
+  async 'speaks English until somebody says otherwise'() {
+    const it = await begin(undefined, 'set nofullscreen\n');
+    assert.equal(await it.app.evaluate(({ app }) => app.getLocale()), 'sv');
+    assert.equal(await it.page.locator('.start-title').textContent(), 'What will you write?');
+    await it.keys('m');
+    const reloaded = it.page.waitForEvent('domcontentloaded');
+    await it.command('set language=auto');
+    await reloaded;
+    await it.page.waitForSelector('body.is-ready');
+    assert.equal(await it.page.evaluate(() => document.documentElement.lang), 'sv');
     await it.end();
   },
 

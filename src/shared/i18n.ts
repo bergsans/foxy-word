@@ -5,16 +5,16 @@
 import en from '../../locales/en.json';
 import sv from '../../locales/sv.json';
 
-const LANGUAGES = { sv, en };
+const LANGUAGES = { en, sv };
 export type Language = keyof typeof LANGUAGES;
 export const LANGUAGE_NAMES = Object.keys(LANGUAGES) as Language[];
 /** For numbers, dates and the order of the alphabet. */
-const LOCALES: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
+const LOCALES: Record<Language, string> = { en: 'en-GB', sv: 'sv-SE' };
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string | string[] ? K : `${K}.${Paths<T[K]>}` }[keyof T & string];
 type Whole<K> = K extends `${infer Name}_one` | `${infer Name}_other` ? Name : K;
 /** The name of a phrase, such as `start.title`. */
-export type Phrase = Whole<Paths<typeof sv>>;
+export type Phrase = Whole<Paths<typeof en>>;
 
 type Phrases = Map<string, string | string[]>;
 interface Branch {
@@ -29,7 +29,7 @@ function flatten(branch: Branch, at = '', into: Phrases = new Map()): Phrases {
 }
 export const phrasesOf = (name: Language): Phrases => flatten(LANGUAGES[name] as Branch);
 
-let current: Language = 'sv';
+let current: Language = 'en';
 let phrases = phrasesOf(current);
 export function setLanguage(name: Language): void {
   current = name;

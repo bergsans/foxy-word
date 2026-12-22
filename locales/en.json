@@ -719,7 +719,7 @@
       },
       "language": {
         "title": "Change the language of the program",
-        "more": "The program speaks Swedish and English. With auto it follows the computer.",
+        "more": "The program is in English from the start. With auto it follows the computer.",
         "words": "swedish english language svenska engelska"
       },
       "insert": {

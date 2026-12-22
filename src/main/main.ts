@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Draft, FileChange, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
 import { kindFor, newMeta, OPENABLE, type FileKind } from '../shared/document';
 import { language, languageOf, setLanguage, t } from '../shared/i18n';
+import { defaults } from '../shared/options';
 import { BODY } from '../shared/rich';
 import { writeDocx, writeParts } from '../renderer/formats/docx-write';
 import { writeRtf } from '../renderer/formats/rtf-write';
@@ -237,6 +238,7 @@ function listen(): void {
     if (opened.path !== rcPath() && !aside) void remember(opened.path);
     return opened;
   });
+  answer('find', (_open, file: string) => readDocument(path(file)).catch(() => undefined));
   answer('save', async (open, request: SaveRequest) => {
     const result = await saveDocument({ ...request, path: path(request.path) });
     if (result.ok && request.path === rcPath()) {
@@ -376,7 +378,7 @@ else {
     if (!devUrl) serve();
     listen();
     await mkdir(configFolder(), { recursive: true }).catch(() => {});
-    setLanguage(languageOf('auto', app.getLocale())); // foxyrc is written in it, the first time.
+    setLanguage(languageOf(defaults().language, app.getLocale())); // foxyrc is written in it, the first time.
     speak();
     watchRc((text) => {
       speak();

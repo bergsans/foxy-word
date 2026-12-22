@@ -12,7 +12,7 @@ npmRebuild: false
 electronLanguages: [en, en-US, sv]
 files:
   - dist/**
-  - '!dist/help-for-tests.mjs'
+  - '!dist/{help-for-tests.mjs,licences.txt}'
   - LICENSE
   # What it takes to build llama.cpp from source, and support for graphics cards that would
   # make the program four times as large. Vulkan and Metal are kept.
@@ -21,6 +21,9 @@ files:
   - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
   - '!node_modules/node-llama-cpp/templates/**'
   - '!node_modules/**/*.{d.ts,map,md,ts}'
+# Beside the program, where they can be read.
+extraResources:
+  - { from: dist/licences.txt, to: licences.txt }
 # The model runs in a process of its own, which cannot look inside the archive.
 asarUnpack:
   - node_modules/**
@@ -42,6 +45,10 @@ mac:
   hardenedRuntime: false
   gatekeeperAssess: false
   files: ['!node_modules/@node-llama-cpp/{linux,win}-*/**']
+  # On the other systems these come along by themselves.
+  extraResources:
+    - { from: node_modules/electron/dist/LICENSE, to: LICENSE.electron.txt }
+    - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }
   # Among the programs that can open a PDF, but never the first one. Windows cannot tell the difference.
   fileAssociations: [{ ext: pdf, name: PDF, description: PDF, role: Viewer, rank: Alternate }]
 dmg:

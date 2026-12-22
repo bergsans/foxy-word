@@ -8,7 +8,9 @@ export async function copyPdfjs(target = 'src/renderer/public/pdf') {
   const from = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
   await rm(target, { recursive: true, force: true });
   await mkdir(target, { recursive: true });
-  for (const folder of ['standard_fonts', 'cmaps', 'iccs']) await cp(join(from, folder), join(target, folder), { recursive: true });
+  for (const folder of ['cmaps', 'iccs']) await cp(join(from, folder), join(target, folder), { recursive: true });
+  // Liberation Sans is under the GPL here, and stands in for Helvetica, which every computer has something like.
+  await cp(join(from, 'standard_fonts'), join(target, 'standard_fonts'), { recursive: true, filter: (file) => !/liberation/i.test(file) });
   // Scripts inside a PDF are never run, so the machine for them stays where it is.
   await cp(join(from, 'wasm'), join(target, 'wasm'), { recursive: true, filter: (file) => !/quickjs/i.test(file) });
 }

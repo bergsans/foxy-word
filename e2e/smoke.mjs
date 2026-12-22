@@ -19,6 +19,13 @@ const page = await app.firstWindow();
 await page.waitForSelector('body.is-ready');
 console.log('starts   ', await app.evaluate(({ app: it }) => `${it.getName()} ${it.getVersion()}, packaged: ${it.isPackaged}, ${process.platform} ${process.arch}, ${it.getLocale()}`));
 assert.equal(await page.locator('.start-title').textContent(), 'What will you write?');
+// Everything in it is free, on the condition that this comes along.
+const resources = await app.evaluate(() => process.resourcesPath);
+const licences = await readFile(join(resources, 'licences.txt'), 'utf8');
+for (const name of ['@codemirror/view', '@replit/codemirror-vim', 'pdfjs-dist', 'llama.cpp', 'ET Book', '@fontsource/literata', 'node-llama-cpp']) assert.ok(licences.includes(name), name);
+const chromium = process.platform === 'darwin' ? resources : join(resources, '..');
+assert.ok((await readFile(join(chromium, 'LICENSES.chromium.html'))).length > 1e6);
+console.log('licences ', licences.match(/^={88}$/gm).length / 2, 'different ones');
 
 await page.keyboard.press('d');
 await page.keyboard.press('i');

@@ -104,7 +104,7 @@ So he wore it a little to one side, as if that had been the idea all along. Nobo
 /** In the address: ?lang=en&rc=theme=slate&open=The%20novel/Chapters/01-the-key.md&fox=awake&empty */
 export function pretend(): void {
   const query = new URLSearchParams(location.search);
-  const system = query.get('lang') ?? 'sv';
+  const system = query.get('lang') ?? 'en';
   setLanguage(languageOf('auto', system));
   const shelf = SHELVES[language()];
   const home = `/Users/robin/${shelf.home}`;
@@ -119,7 +119,7 @@ export function pretend(): void {
   const [first] = Object.keys(shelf.files);
   const notes = Object.keys(shelf.files).at(-1)!;
   const rcPath = '/Users/robin/.config/foxy-word/foxyrc';
-  put(rcPath, starterRc() + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
+  put(rcPath, `${starterRc()}set language=${language()}\n` + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
   const above = (path: string) => path.replace(/\/[^/]+$/, '') || undefined;
   const drafts = new Map<string, Draft>();
   const listeners = new Map<string, ((value: never) => void)[]>();
@@ -156,6 +156,7 @@ export function pretend(): void {
     openDialog: async () => `${home}/${notes}`,
     saveDialog: async (name) => `${home}/${name.split('/').pop()}`,
     read,
+    find: (path) => read(path).catch(() => undefined),
     async save({ path, bytes, mustBeNew }) {
       if (mustBeNew && files.has(path)) return { ok: false, reason: 'exists', message: t('error.exists') };
       files.set(path, { bytes, modified: Date.now() });

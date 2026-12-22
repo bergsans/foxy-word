@@ -59,7 +59,7 @@ export type OptionDef = Common &
   );
 
 export const OPTIONS: OptionDef[] = [
-  { name: 'language', aliases: ['lang'], type: 'choice', default: 'auto', group: 'look', choices: ['auto', ...LANGUAGE_NAMES] },
+  { name: 'language', aliases: ['lang'], type: 'choice', default: 'en', group: 'look', choices: ['auto', ...LANGUAGE_NAMES] },
   { name: 'theme', aliases: ['colorscheme', 'colo'], type: 'choice', default: 'auto', group: 'look', choices: ['auto', 'acme', 'ember', 'slate'] },
   { name: 'docfont', type: 'text', default: 'ET Book', font: true, group: 'look' },
   { name: 'mdfont', type: 'text', default: 'Go Mono', font: true, group: 'look' },

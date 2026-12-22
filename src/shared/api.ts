@@ -130,6 +130,8 @@ export interface FoxyApi {
   saveDialog(name: string, kind: FileKind): Promise<string | undefined>;
   /** `aside` is for something that lies beside the text, and not for a file that somebody has opened. */
   read(path: string, aside?: boolean): Promise<OpenedFile>;
+  /** The same for a file that may not be there. */
+  find(path: string): Promise<OpenedFile | undefined>;
   /** Where a file lies that was dropped on the window. */
   pathOf(file: File): string;
   save(request: SaveRequest): Promise<SaveResult>;

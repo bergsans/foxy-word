@@ -5,6 +5,7 @@ import { copyFile, rm } from 'node:fs/promises';
 import { build as esbuild } from 'esbuild';
 import { build as viteBuild, createServer } from 'vite';
 import { unpackFonts } from './fonts.mjs';
+import { used, watching, writeLicences } from './licences.mjs';
 import { copyPdfjs } from './pdfjs.mjs';
 
 const dev = process.argv.includes('--dev');
@@ -15,12 +16,13 @@ const shared = {
   external: ['electron', 'node-llama-cpp'],
   sourcemap: dev ? 'inline' : false,
   minify: !dev,
+  metafile: true,
   logLevel: 'warning',
 };
 
 await rm('dist', { recursive: true, force: true });
 await Promise.all([unpackFonts(), copyPdfjs()]);
-await Promise.all([
+const built = await Promise.all([
   esbuild({ ...shared, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.js', format: 'esm' }),
   esbuild({ ...shared, entryPoints: ['src/main/fox-worker.ts'], outfile: 'dist/fox-worker.js', format: 'esm' }),
   // A sandboxed preload script has to be CommonJS.
@@ -41,5 +43,7 @@ if (dev) {
     process.exit(code ?? 0);
   });
 } else {
-  await viteBuild({ configFile: 'vite.config.ts', logLevel: 'warn' });
+  await viteBuild({ configFile: 'vite.config.ts', logLevel: 'warn', plugins: [watching] });
+  built.forEach(({ metafile }) => Object.keys(metafile.inputs).forEach(used));
+  await writeLicences();
 }

@@ -335,8 +335,9 @@ export class App {
   private async receive(file: OpenedFile): Promise<void> {
     if (kindOf(file.bytes, file.name) !== 'pdf') this.show(file);
     else {
-      const text = await this.api.read(`${stemOf(file.path)}.tex`).catch(() => undefined);
-      if (!text) return void this.showPdf(file); // That can take a while, and there is something to see meanwhile.
+      const beside = `${stemOf(file.path)}.tex`;
+      if (!(await this.api.find(beside))) return void this.showPdf(file); // That can take a while, and there is something to see meanwhile.
+      const text = await this.api.read(beside);
       this.show(text);
       this.status.say(t('pdf.textBeside', { name: text.name }));
     }
@@ -348,7 +349,7 @@ export class App {
     const { doc } = this;
     if (!doc || !isTex(doc.view.state) || !this.beside.isWanted || this.page.clientWidth < 900 || !isWhole(doc.view.state.doc.toString())) return;
     // What was made from it the last time will do, if nothing has been written since.
-    const last = doc.path && !doc.dirty ? await this.api.read(pdfOf(doc.path), true).catch(() => undefined) : undefined;
+    const last = doc.path && !doc.dirty ? await this.api.find(pdfOf(doc.path)) : undefined;
     if (this.doc !== doc) return;
     void this.beside.show(doc.path || !doc.original ? 'set' : 'original', last && last.modified >= doc.modified! && !sameFile(last.path, doc.original?.path) ? last.bytes : undefined);
   }
@@ -430,7 +431,7 @@ export class App {
     const draft = await this.api.readDraft(id);
     if (!draft) return this.showStart();
     const loaded = loadDocument(draft.data, draft.tex ? 'draft.tex' : `draft.${draft.format}`, !!draft.path && isCode(draft.path), this.settings);
-    const file = draft.path ? await this.api.read(draft.path).catch(() => undefined) : undefined;
+    const file = draft.path ? await this.api.find(draft.path) : undefined;
     const kind = draft.path ? kindFor(draft.path) : loaded.kind;
     const doc = this.use(loaded.content, {
       id, name: draft.path ? fileName(draft.path) : (draft.name ?? t('say.untitled')), path: draft.path, modified: file?.modified, original: draft.original ? laterFrom(this.api, draft.original) : undefined, ...(formatOf(kind) === draft.format && { kind }),
@@ -1021,7 +1022,7 @@ export class App {
     const { original } = doc;
     const path = pdfOf(target);
     if (target === doc.path && !sameFile(path, original?.path)) return undefined; // That one was made from this text.
-    const old = await this.api.read(path, true).catch(() => undefined);
+    const old = await this.api.find(path);
     if (!old) return undefined;
     for (let n = 1; ; n++) {
       const name = `${t('say.oldPdf', { name: stemOf(fileName(path)) })}${n > 1 ? `-${n}` : ''}.pdf`;

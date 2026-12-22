@@ -1,6 +1,6 @@
 # Foxy Word
 
-A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask.
+A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
 ![Writing in Foxy Word](docs/normal.png)
 
@@ -141,7 +141,7 @@ Scripts in `~/.config/foxy-word/scripts` show up under `space x`. They get the t
 
 ### Language
 
-The program follows the language of the computer: Swedish if it is in Swedish, and otherwise English. `:set language=sv` or `:set language=en` decides for it.
+The program speaks English. `:set language=sv` makes it speak Swedish, and `:set language=auto` follows the computer.
 
 Every word it says is in [`locales/en.json`](locales/en.json) and [`locales/sv.json`](locales/sv.json), in the format of [i18next](https://www.i18next.com/misc/json-format). Change what you like and run `npm run app` again. For another language, copy one of the files, translate it, and add it in [`i18n.ts`](src/shared/i18n.ts).
 
@@ -201,7 +201,7 @@ I made this for myself. You are welcome to all of it, but it is not a product, a
 
 Free software under [0BSD](LICENSE), the most open licence there is: do whatever you want with the code, for any purpose, without conditions. You do not even have to say where it came from. There is no warranty, and the author takes no responsibility for what happens when it is used.
 
-What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License).
+What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License). The licences of all of it, down to the smallest piece, are in `licences.txt` inside the program.
 
 ## Working on it
 

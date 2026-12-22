@@ -9,7 +9,7 @@ const windows = process.platform === 'win32';
 const home = process.argv.find((arg) => arg.startsWith('--foxy-home='))?.slice(12) ?? '/';
 
 const ASKED = [
-  'start', 'openDialog', 'saveDialog', 'read', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc',
+  'start', 'openDialog', 'saveDialog', 'read', 'find', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc',
   'writeDraft', 'readDraft', 'removeDraft', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget',
 ] as const;
 const TOLD = [
