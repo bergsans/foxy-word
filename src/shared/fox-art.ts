@@ -1,5 +1,5 @@
-// The fox. Few lines, one colour if need be, and kind: he keeps you company while you write
-// and knows the way around when you ask. He belongs to the family of plain, friendly figures
+// The fox. Few lines, one colour if need be, kind and a little cunning: he keeps you company
+// while you write and knows the way around when you ask. He belongs to the family of plain, friendly figures
 // that Plan 9 and free software have always had, and he smokes the tildes that Vim puts
 // where the text ends.
 //
@@ -33,12 +33,14 @@ const LINES: Stroke[] = [
   ['M131 69C133 40 141 16 156 -5', [2, 4.8, 3]], ['M156 -5C171 16 179 46 173.5 77', [3, 5.6, 2.6]],
   ['M173 75C186 90 191 110 187 128 196 136 205 140 218 140 211 154 199 163 182 165', [2, 5.4, 4, 2.2, 5, 2], 6],
   // Forehead, smile, dimple and chin
-  ['M106 78C90 101 68 116 38 121', [2, 4.8, 3]], ['M42 143C60 160 100 162 124 136', [2.4, 4.8, 5, 2]],
-  ['M118 133C124.5 132 129 135.5 130.5 141', [1.2, 3.4, 1.2]], ['M60 158C76 165 92 168.5 108 168.5', [1.8, 4.2, 2.4]],
+  ['M106 78C90 101 68 116 38 121', [2, 4.8, 3]], ['M42 143C58 161 104 164 129 131', [2.4, 4.8, 5, 2]],
+  ['M121.5 128.5C128.5 126.5 134.5 129.5 136.5 136', [1.2, 3.6, 1.2]], ['M60 158C76 165 92 168.5 108 168.5', [1.8, 4.2, 2.4]],
   // The crease beside the eye, which is what makes him kind
-  ['M126 121C132 118 136 112 137 105', [1, 2.8, 1]],
+  ['M128 122C134 119 138.5 112.5 139.5 105', [1, 2.8, 1]],
 ];
 const SOCKS = 'M99.5 286C110 291 124 291 135 286 134 304 131 318 134 333H92C84 333 80 325 87 319 96 314 100 304 99.5 286ZM146 333C143 324 150 317 163 318L200 324C208 326 208 333 202 335H150Z';
+/** A lid that knows something, over an eye that is glad to see you. */
+const LID = 'M99 101L125 99 124 107.5C117 104.5 107 105.5 100 109.5Z';
 const NOSE = 'M27 127C28 117 40 114 50 119 55 123 52 132 45 137 36 140 27 136 27 127Z';
 const EAR = 'M145 62C147 44 151 28 157 14 164 30 167 48 165 70Z';
 const CROWN = 'M-26 0C-26 -16 -29 -32 -33 -47 -20 -55 -8 -49 5 -51 17 -54 27 -54 34 -49 29 -34 27 -16 27 0Z';
@@ -56,9 +58,11 @@ function draw(weight: number): string {
     fill(TAIL + BODY + HEAD, PAPER), fill(COAT, FUR, ' class="fox-coat"'),
     ink(LINES), fill(SOCKS + EAR + NOSE, INK),
     // Open and closed eyes are always there. Styles decide which ones show.
-    `<g class="fox-awake"><ellipse cx="111" cy="110" rx="6.8" ry="8" fill="${INK}"/><circle cx="108.8" cy="106.8" r="2.7" fill="${PAPER}"/></g>`,
-    `<g class="fox-asleep">${ink([['M100 113C106 104.5 117 104.5 123 113', [1.8, 5, 1.8]]])}</g>`,
-    `<g transform="translate(110 72) rotate(-15) scale(.92)">${clear(CROWN, 5)}${clear(BRIM)}${fill(CROWN, INK)}${fill(BAND, PAPER)}${fill(BRIM, INK)}</g>`,
+    `<g class="fox-awake"><ellipse cx="111" cy="111" rx="7" ry="8" fill="${INK}"/><circle cx="108.6" cy="109" r="2.6" fill="${PAPER}"/>${fill(LID, FUR, ' class="fox-coat"')}${ink([
+      ['M99.5 110C106 104.5 117 103.5 125 107.5', [1.8, 4, 1.8]], ['M100 98C105 90 112 84 118 85 123 86 127 90 130 95', [1.4, 4.4, 4.8, 1.6]],
+    ])}</g>`,
+    `<g class="fox-asleep">${ink([['M100 114C106 105.5 117 105.5 123 114', [1.8, 5, 1.8]], ['M101 99C107 92.5 119 91 128 96.5', [1.4, 4, 1.4]]])}</g>`,
+    `<g transform="translate(108 65) rotate(-19) scale(.92)">${clear(CROWN, 5)}${clear(BRIM)}${fill(CROWN, INK)}${fill(BAND, PAPER)}${fill(BRIM, INK)}</g>`,
     // The stripes are pipes, since this is a Unix sort of program.
     `<g transform="translate(140 182) rotate(7) scale(.9)">${clear(TIE)}${fill(TIE, INK)}<path d="M-15 -5V8M-25 -8V11M15 -5V8M25 -8V11" stroke="${PAPER}" stroke-width="2.2" stroke-linecap="round"/>${fill(KNOT, INK, ` stroke="${PAPER}" stroke-width="1.8"`)}</g>`,
     ink([['M66 158C52 168 38 175 20 177', [3, 4, 5.6]]]), fill(BOWL, INK),
@@ -76,33 +80,47 @@ const figure = (weight: number): string => {
 export const fox = (className = '', weight = 1): string =>
   `<svg class="fox ${className}" viewBox="-24 -16 354 362" aria-hidden="true" focusable="false">${figure(weight)}</svg>`;
 
-/** The app icon: the fox in an Acme window, with its tag line, its box and its scroll bar. */
+// ---------------------------------------------------------------- the small cut
+
+/**
+ * As with a typeface, small sizes need a drawing of their own: only the head, in heavier
+ * lines and with fewer parts. The fewer the pixels, the more is left out.
+ */
+function mark(pixels: number): { body: string; viewBox: string } {
+  const [weight, gap, viewBox] = pixels > 24 ? [10, 8, '-23 -38 256 256'] : pixels > 16 ? [12, 11, '6 -31 230 230'] : [14, 12, '10 -27 222 222'];
+  const outline = 'M104 78C88 102 66 117 38 122 34 140 40 152 56 160 84 176 146 178 184 165 202 160 214 150 221 138 206 140 196 136 188 128 192 110 187 90 174 76 179 46 172 14 156 -8 140 14 132 42 130 70';
+  const crown = 'M-27 2C-27 -16 -30 -34 -34 -50 -20 -57 -8 -52 5 -54 17 -57 28 -57 35 -52 30 -36 28 -16 28 2Z';
+  const brim = 'M-52 -6C-50 -15 -40 -12 -31 -6 -21 -1 -10 1 0 1 10 1 21 -1 31 -6 40 -12 50 -15 52 -6 51 8 30 14 0 14 -30 14 -51 8 -52 -6Z';
+  const k = pixels > 16 ? 1 : 1.2;
+  const body = [
+    fill(`${outline}Z`, FUR),
+    fill('M38 128C62 142 88 144 106 134 120 126 134 128 146 136 160 144 178 142 188 128 196 136 206 140 221 138 214 150 202 160 184 165 146 178 84 176 56 160 42 152 36 142 38 128Z', PAPER),
+    fill(pen(outline, [0.7, 1, 1, 1, 1, 0.7].map((w) => w * weight)), INK),
+    pixels > 16 ? fill(pen('M46 142C66 158 104 158 127 134', [0.5, 0.85, 0.9, 0.5].map((w) => w * weight)), INK) : '',
+    `<ellipse cx="36" cy="128" rx="${16 * k}" ry="${14 * k}" fill="${INK}"/><ellipse cx="112" cy="110" rx="${9 * k}" ry="${11 * k}" fill="${INK}"/>`,
+    pixels > 24 ? fill(pen('M66 160C52 170 38 177 18 180', [8, 9, 11]) + 'M-14 152C-4 147 16 147 26 153 28 171 23 190 9 192 -8 193 -16 173 -14 152Z', INK) : '',
+    `<g transform="translate(103 66) rotate(-19) scale(.98)">${clear(crown, gap)}${clear(brim, gap)}${fill(crown, INK)}${pixels > 24 ? fill('M-28 -15C-12 -9 12 -9 28.5 -15L28 -6C12 0 -12 0 -27.5 -6Z', PAPER) : ''}${fill(brim, INK)}</g>`,
+  ].join('');
+  return { body, viewBox };
+}
+
+/** The app icon: the fox looking up from an Acme window, with its tag line and its box. */
 export function foxIcon(size: number, plate = true): string {
-  const small = size <= 32;
-  const colours = { paper: '#fffff0', tag: '#d9ecdf', bar: '#a39a4a' };
   // macOS wants air around the plate and a shadow under it. Elsewhere it fills the square.
-  const { at, side, round } = plate ? { at: 100, side: 824, round: 185 } : { at: 16, side: 992, round: 150 };
-  const strip = Math.round(side * 0.1);
-  const tag = Math.round(side * 0.13);
-  const edge = Math.max(8, Math.round((1024 / size) * 0.75));
-  const [left, top] = [at + strip, at + tag];
+  const { at, side, round } = plate ? { at: 100, side: 824, round: 185 } : { at: 0, side: 1024, round: size <= 32 ? 150 : 190 };
+  const pixels = Math.round((size * side) / 1024);
+  const small = pixels <= 52 ? mark(pixels) : undefined;
+  const { body, viewBox } = small ?? { body: figure(pixels < 100 ? 2 : pixels < 200 ? 1.4 : 1.15), viewBox: '-34 -44 268 268' };
   const id = `p${size}${plate ? 'm' : 'x'}`;
-  const box = tag * 0.42;
-  const scale = (side / 824) * (small ? 3.05 : 2.02);
-  const [x, y] = small ? [at + side * 0.17, at + side * 0.14] : [at + side * 0.17, at + side * 0.145];
+  const [tag, line, box] = [side * 0.15, Math.max(side * 0.016, 1024 / size), side * 0.06];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-<style>.fox-asleep{display:none}${small ? '.fox-smoke{display:none}' : ''}</style>
+<style>.fox-asleep{display:none}</style>
 <defs><clipPath id="${id}"><rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}"/></clipPath>
 <filter id="${id}s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="11" stdDeviation="13" flood-color="#000" flood-opacity=".3"/></filter></defs>
-<rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}" fill="${colours.paper}"${plate ? ` filter="url(#${id}s)"` : ''}/>
+<rect x="${at}" y="${at}" width="${side}" height="${side}" rx="${round}" fill="#fffff0"${plate ? ` filter="url(#${id}s)"` : ''}/>
 <g clip-path="url(#${id})">
-<rect x="${at}" y="${at}" width="${side}" height="${side}" fill="${colours.paper}"/>
-<rect x="${at}" y="${top}" width="${strip}" height="${side}" fill="${colours.bar}"/>
-<rect x="${at}" y="${top + side * 0.12}" width="${strip - edge}" height="${side * 0.2}" fill="${colours.paper}"/>
-<rect x="${at}" y="${at}" width="${side}" height="${tag}" fill="${colours.tag}"/>
-<path d="M${at} ${top}H${at + side}M${left} ${top}V${at + side}" stroke="${colours.bar}" stroke-width="${edge}"/>
-<rect x="${left + side * 0.02}" y="${at + (tag - box) / 2}" width="${box}" height="${box}" fill="${colours.bar}"/>
-<g transform="translate(${x} ${y}) scale(${scale})">${figure(small ? 1.6 : size < 100 ? 1.35 : 1.1)}</g>
+${small ? '' : `<rect x="${at}" y="${at}" width="${side}" height="${tag}" fill="#d9ecdf"/><rect x="${at}" y="${at + tag - line}" width="${side}" height="${line}" fill="#a39a4a"/><rect x="${at + side * 0.11}" y="${at + side * 0.045}" width="${box}" height="${box}" fill="#a39a4a"/>`}
+<svg x="${at}" y="${at}" width="${side}" height="${side}" viewBox="${viewBox}">${body}</svg>
 </g></svg>`;
 }
 
