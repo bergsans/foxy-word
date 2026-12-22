@@ -33,7 +33,7 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
   put(`${home}/Romanen/Kapitel/02-regnet.md`, '# Regnet\n\nDet regnade i tre dagar.\n');
   put(`${home}/Romanen/synopsis.md`, '# Synopsis\n');
   put(`${home}/Romanen/tidslinje.md`, '# Tidslinje\n');
-  put(`${home}/Brev/till-mormor.md`, '# Till mormor\n');
+  put(`${home}/Brev/memoarer.md`, '# Mina memoarer\n');
   put(`${home}/anteckningar.md`, '# Anteckningar\n\n1. Köp te\n2. Skriv klart\n');
   const rcPath = '/Users/robin/.config/foxy-word/foxyrc';
   put(rcPath, STARTER_RC + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
@@ -64,7 +64,7 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
         rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
         recent: query.has('empty') ? [] : [
           { path: `${home}/Romanen/Kapitel/01-tangenten.md`, name: '01-tangenten.md', opened: 1, ending: 'Regnet hade börjat igen, men lampan på skrivbordet var tänd, och det fanns fortfarande bläck kvar i flaskan.', shape: [3, 31, 10, 33, 3, 10, 10, 9, 14, 29], words: 134 },
-          { path: `${home}/Brev/till-mormor.md`, name: 'till-mormor.md', opened: 1, ending: 'Och tack för hatten. Den är ett nummer för liten, men jag har den ändå.', shape: [2, 44, 61, 12, 38, 15], words: 172 },
+          { path: `${home}/Brev/memoarer.md`, name: 'rävens-memoarer.docx', opened: 1, ending: 'Och det var allt jag tänkte säga om hatten.', shape: [2, 44, 61, 12, 38, 70, 22, 5, 81, 47, 30, 64, 18, 9], words: 2503 },
           { path: `${home}/anteckningar.md`, name: 'anteckningar.md', opened: 1, ending: 'Köp te. Skriv klart.', shape: [1, 2, 3, 2, 6, 2, 2], words: 18 },
         ],
         drafts: [...drafts.values()],

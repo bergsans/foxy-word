@@ -66,7 +66,8 @@ export class StartPage {
           this.recent.length > 0 && h('section', null, h('h2', null, 'Bläcket har knappt torkat'), h('ol.start-list', null, this.recent.map((file, i) =>
             h('li', null, h('button', { title: file.path, onclick: () => this.actions.open(file.path) },
               kbd(String(i + 1)), h('span.start-name', null, file.name),
-              file.shape && h('span.start-shape', { html: textShape(file.shape), title: `${(file.words ?? 0).toLocaleString('sv-SE')} ord. Varje streck är ett stycke.` }),
+              file.shape && h('span.start-shape', { html: textShape(file.shape), title: 'Varje streck är ett stycke' }),
+              file.words !== undefined && h('span.start-words', null, `${file.words.toLocaleString('sv-SE')} ord`),
               file.ending && h('span.start-ending', null, lastWords(file.ending))))))),
           drafts.length > 0 && h('section', null, h('h2', null, 'Räven tog vara på'), h('ol.start-list', null, drafts.slice(0, 5).map((draft) =>
             h('li', null,
