@@ -126,7 +126,9 @@ export const HELP: HelpEntry[] = [
   { id: 'save', group: 'Filer', title: 'Spara', keys: [':w<CR>', '<Space>w', '<Mod-s>'], words: 'spara skriv fil save' },
   { id: 'save-as', group: 'Filer', title: 'Spara med nytt namn eller i nytt format', keys: [':w kapitel.docx<CR>', '<Mod-S-s>'], more: 'Slutar namnet på .docx blir det en Word-fil, slutar det på .md blir det Markdown. Texten görs om åt dig.', words: 'spara som konvertera word markdown byt format exportera docx md' },
   { id: 'quit', group: 'Filer', title: 'Avsluta', keys: [':q<CR>', ':wq<CR>', 'ZZ'], more: ':wq och ZZ sparar först. :q! stänger utan att spara.', words: 'stänga lämna avsluta exit hur kommer jag ut vim' },
-  { id: 'open', group: 'Filer', title: 'Öppna en fil', keys: ['<Space>e', ':e namn.md<CR>', '<Mod-o>'], words: 'öppna fil ladda dokument' },
+  { id: 'files', group: 'Filer', title: 'Visa mappar och filer', keys: ['<Space>e', '<Mod-S-e>'], more: 'Fäller ut filpanelen till vänster. j och k flyttar, l eller Retur öppnar, h fäller ihop och Esc går tillbaka till texten.', words: 'filpanel filträd mapp katalog sidopanel mappstruktur bläddra explorer sidebar' },
+  { id: 'files-change', group: 'Filer', title: 'Skapa, byta namn på och slänga filer', keys: ['a', 'A', 'r', 'd'], more: 'I filpanelen: a gör en ny fil, A en ny mapp, r byter namn och d slänger i papperskorgen.', words: 'ny mapp döp om radera fil ta bort fil filpanel' },
+  { id: 'open', group: 'Filer', title: 'Öppna en fil', keys: ['<Mod-o>', ':e namn.md<CR>'], words: 'öppna fil ladda dokument' },
   { id: 'new', group: 'Filer', title: 'Nytt dokument', keys: ['<Space>n', '<Mod-n>'], more: 'Sedan väljer du MD eller DOC med m eller d.', words: 'ny fil skapa nytt dokument börja' },
   { id: 'formats', group: 'Filer', title: 'Skillnaden mellan MD och DOC', keys: [], more: 'MD är ren text med enkla tecken för rubriker och fetstil, och går att öppna överallt. DOC är en Word-fil där du ser formateringen direkt och kan välja typsnitt.', words: 'markdown word skillnad vilket format välja md doc docx' },
   { id: 'pdf', group: 'Filer', title: 'Göra en PDF', keys: [':export text.pdf<CR>'], words: 'pdf exportera skriva ut print' },
@@ -213,9 +215,14 @@ export function compose(verb: Verb, target: Target, times = 1): Composed {
 // ---------------------------------------------------------------- showing keys
 
 const NAMES: Record<string, string> = {
-  Space: 'mellanslag', Esc: 'Esc', CR: 'Retur', Tab: 'Tabb', BS: 'Backsteg', Up: '↑', Down: '↓', Left: '←', Right: '→',
+  Space: 'mellanslag', Esc: 'Esc', CapsLock: 'Caps Lock', CR: 'Retur', Tab: 'Tabb', BS: 'Backsteg', Up: '↑', Down: '↓', Left: '←', Right: '→',
 };
 /** Splits a key sequence into caps to draw: `<Space>biw` becomes mellanslag, b, i, w. */
+/**
+ * Where Ctrl is the only key for shortcuts, Vim needs most of them in normal mode. Those that
+ * collide take Shift as well, as they do in a terminal.
+ */
+export const VIM_NEEDS = new Set([...'abcdefghijlmnoprtuvwxy']);
 export function keyCaps(keys: string, mac: boolean): string[] {
   // A whole command line is easier to read in one piece.
   const command = /^([:/])(.+?)(<CR>)?$/.exec(keys);
@@ -226,6 +233,7 @@ export function keyCaps(keys: string, mac: boolean): string[] {
     if (!named) return key;
     const parts = named === '--' ? ['-'] : named.split(/-(?=.)/);
     const base = parts.pop()!;
+    if (!mac && parts.length === 1 && parts[0] === 'Mod' && VIM_NEEDS.has(base)) parts.push('S');
     const label = NAMES[base] ?? (parts.length ? base.toUpperCase() : base);
     const mods = parts.map((mod) =>
       mac ? { C: '⌃', S: '⇧', A: '⌥', M: '⌘', Mod: '⌘' }[mod] : { C: 'Ctrl+', S: 'Skift+', A: 'Alt+', M: 'Win+', Mod: 'Ctrl+' }[mod]);
@@ -235,7 +243,7 @@ export function keyCaps(keys: string, mac: boolean): string[] {
 
 // ---------------------------------------------------------------- looking things up
 
-const STOP = new Set('jag vill hur kan man gör göra att en ett det den de som på i och för med till av är om min mitt mina du dig mig ska skulle vad var när ha få får har så inte något någon the how do i to a'.split(' '));
+const STOP = new Set('jag vill hur kan man gör göra att en ett det den de som på i och för med till av är om min mitt mina du dig mig ska skulle vad var när ha få får har så inte något någon tar ta mina vägen två tre fyra fem sex sju åtta nio tio the how do i to a'.split(' '));
 const fold = (text: string): string => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const tokens = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((w) => !STOP.has(w)).map(fold);
 /** Swedish piles endings on words, so the beginning is what is compared. */
@@ -251,7 +259,7 @@ const rarity = new Map<string, number>();
 for (const { title, words } of index) for (const word of new Set([...title, ...words])) rarity.set(word, (rarity.get(word) ?? 0) + 1);
 
 /** Finds entries by plain comparison of words. Quick enough to run on every key press. */
-export function search(query: string, format?: 'md' | 'docx', limit = 8, least = 0.7): HelpEntry[] {
+export function search(query: string, format?: 'md' | 'docx', limit = 8): HelpEntry[] {
   const wanted = tokens(query);
   const raw = query.trim();
   const scored = index.map(({ entry, title, words, more }) => {
@@ -265,5 +273,5 @@ export function search(query: string, format?: 'md' | 'docx', limit = 8, least =
     if (entry.only && format && entry.only !== format) score *= 0.4;
     return { entry, score };
   });
-  return scored.filter((s) => s.score > least).sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.entry);
+  return scored.filter((s) => s.score > 0.7).sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.entry);
 }

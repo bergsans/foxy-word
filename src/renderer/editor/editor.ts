@@ -2,7 +2,7 @@
 import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands';
 import { indentUnit } from '@codemirror/language';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
-import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
 import type { DocMeta, Format } from '../../shared/document';
 import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
@@ -12,13 +12,17 @@ import { markdownMode, setConceal } from './markdown';
 import { lineNumbering } from './numbers';
 import { richText } from './richtext';
 import { typingKeys, typography } from './typing';
-import { vimMode } from './vim';
+import { mouseModes, vimMode } from './vim';
 
 export interface Content {
   format: Format;
+  /** A settings file, a script or some other text that is not Markdown. */
+  code?: boolean;
   text: string;
   rich?: Rich;
   meta?: DocMeta;
+  /** Shown while the document is empty. */
+  hint?: string;
 }
 
 const numbers = new Compartment();
@@ -41,14 +45,16 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
   const extensions: Extension[] = [
     Prec.highest(EditorView.domEventHandlers({ keydown: (event) => hooks.key(event) })),
     vimMode(),
+    mouseModes(() => hooks.settings().clickinsert),
     history({ minDepth: 1000 }),
     drawSelection({ cursorBlinkRate: 1100 }),
     EditorState.allowMultipleSelections.of(true),
     EditorView.lineWrapping,
     indentUnit.of('  '),
     EditorState.tabSize.of(4),
-    rich ? [richText(content.rich ?? plain(1), content.meta!), richClipboard] : markdownMode(settings.conceal),
-    typography(hooks.settings),
+    rich ? [richText(content.rich ?? plain(1), content.meta!), richClipboard] : content.code ? [] : markdownMode(settings.conceal),
+    content.code ? [] : typography(hooks.settings),
+    placeholder(content.hint ?? ''),
     typingKeys,
     keymap.of([...historyKeymap, ...defaultKeymap]),
     numbers.of(lineNumbering(settings.number, settings.relativenumber)),

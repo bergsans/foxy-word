@@ -5,7 +5,7 @@
   "private": true,
   "description": "A distraction-free word processor with Vim keybindings, for Markdown and Word files, with a fox you can ask.",
   "author": "bergsans",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "homepage": "https://github.com/bergsans/foxy-word",
   "repository": {
     "type": "git",

@@ -16,8 +16,10 @@ export interface SaveRequest {
   bytes: Uint8Array;
   /** When we last saw the file. Saving stops if somebody else has changed it since. */
   modified?: number;
+  /** Do not write over a file that is already there. */
+  mustBeNew?: boolean;
 }
-export type SaveResult = { ok: true; modified: number } | { ok: false; reason: 'changed' | 'failed'; message: string };
+export type SaveResult = { ok: true; modified: number } | { ok: false; reason: 'changed' | 'exists' | 'failed'; message: string };
 
 export interface Draft {
   id: string;
@@ -25,8 +27,8 @@ export interface Draft {
   format: Format;
   path?: string;
   saved: number;
-  /** The document as JSON. */
-  data: string;
+  /** The document as a file: Markdown or Word. */
+  data: Uint8Array;
 }
 export interface Recent {
   path: string;
@@ -74,17 +76,19 @@ export type FoxState =
   | { state: 'awake'; model: string }
   | { state: 'broken'; model: string; message: string };
 
-export interface FoxMessage {
-  role: 'user' | 'fox';
-  text: string;
+export type FoxAnswer = { id: number; raw: string } | { id: number; error: string };
+
+/** One line in the file panel. */
+export interface TreeEntry {
+  name: string;
+  path: string;
+  folder: boolean;
 }
-export interface FoxQuestion {
-  id: number;
-  system: string;
-  history: FoxMessage[];
-  question: string;
-}
-export type FoxAnswer = { id: number; text: string } | { id: number; done: true; error?: string };
+export type FileChange =
+  | { kind: 'new-file' | 'new-folder'; folder: string; name: string }
+  | { kind: 'rename'; path: string; name: string }
+  | { kind: 'trash'; path: string };
+export type FileChangeResult = { ok: true; path?: string } | { ok: false; message: string };
 
 export interface FoxyApi {
   platform: 'mac' | 'windows' | 'linux';
@@ -94,9 +98,21 @@ export interface FoxyApi {
   saveDialog(name: string, format: Format | 'pdf'): Promise<string | undefined>;
   read(path: string): Promise<OpenedFile>;
   save(request: SaveRequest): Promise<SaveResult>;
-  exportPdf(html: string, path: string): Promise<SaveResult>;
+  /** Prints the window as it looks on paper. */
+  exportPdf(path: string): Promise<SaveResult>;
   openWindow(path?: string): void;
   recent(): Promise<Recent[]>;
+
+  openFolderDialog(): Promise<string | undefined>;
+  /** Folders and the files Foxy Word can open, folders first. */
+  list(folder: string): Promise<TreeEntry[]>;
+  /** The folder above, or nothing at the top. */
+  above(folder: string): string | undefined;
+  change(change: FileChange): Promise<FileChangeResult>;
+  /** Tells about changes in these folders with the event `tree`. */
+  watch(folders: string[]): void;
+  /** Where a name typed on the command line leads. */
+  resolve(name: string, from?: string): string;
   /** Tells the system what the window holds, for its title and for unsaved changes. */
   describe(state: { title: string; path?: string; dirty: boolean; format?: Format }): void;
   /** Whether the system's own window buttons should show. */
@@ -125,14 +141,19 @@ export interface FoxyApi {
   foxFetch(model: string): void;
   foxCancel(): void;
   foxForget(model: string): Promise<void>;
-  foxAsk(model: string, question: FoxQuestion): void;
-  foxHush(id: number): void;
+  /** Only the question goes in, and only what fox-brain.ts allows comes out. */
+  foxAsk(model: string, id: number, question: string): void;
+
+  /** Turns off Caps Lock when the window is left, if it was used as Esc. */
+  capsOff(): void;
+  spelling(on: boolean): void;
 
   on(event: 'fullscreen', listener: (on: boolean) => void): () => void;
   on(event: 'command', listener: (id: string) => void): () => void;
   on(event: 'close', listener: () => void): () => void;
   on(event: 'open', listener: (path: string) => void): () => void;
   on(event: 'rc', listener: (text: string) => void): () => void;
+  on(event: 'tree', listener: (folder: string) => void): () => void;
   on(event: 'fox-state', listener: (state: FoxState) => void): () => void;
   on(event: 'fox-answer', listener: (answer: FoxAnswer) => void): () => void;
 }

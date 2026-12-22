@@ -2,7 +2,7 @@
 // formatting operators, paragraphs, Swedish keys, scripts, and our own commands.
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 import { Prec, type Extension } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
 import type { Settings } from '../../shared/options';
 import { cut, isPlain, type Slice } from '../../shared/rich';
@@ -60,6 +60,11 @@ export function modeOf(view: EditorView): Mode {
   if (vimState.visualMode) return vimState.visualLine ? 'visual line' : vimState.visualBlock ? 'visual block' : 'visual';
   return 'normal';
 }
+/** The formatting operator that waits for something to work on, such as `bold`. */
+export const pendingOperator = (view: EditorView): string | undefined => {
+  const operator = state(view)?.inputState.operator;
+  return operator?.startsWith('fox-') ? operator.slice(4) : undefined;
+};
 /** Keys that have been pressed but are not a whole command yet. */
 export const pendingKeys = (view: EditorView): string => {
   const input = state(view)?.inputState;
@@ -76,6 +81,44 @@ export const leaveInsert = (view: EditorView): void => {
 };
 export const enterInsert = (view: EditorView): void => {
   if (modeOf(view) === 'normal') press(view, 'i');
+};
+
+/**
+ * A click means that you want to write there, and a selection that you want to do something
+ * with it. So the mouse leads to insert mode and visual mode, whatever mode you were in.
+ */
+export const mouseModes = (clickInserts: () => boolean): Extension => {
+  let down: { x: number; y: number } | undefined;
+  const release = (view: EditorView, event: MouseEvent) => {
+    const from = down;
+    down = undefined;
+    const cm = getCM(view);
+    if (!from || !cm || event.button !== 0) return;
+    const { main } = view.state.selection;
+    if (!main.empty) {
+      if (cm.state.vim?.insertMode) {
+        Vim.exitInsertMode(cm as never);
+        // Leaving insert mode moves the cursor, so the selection has to be put back.
+        view.dispatch({ selection: { anchor: main.anchor, head: main.head }, userEvent: 'select.pointer' });
+      }
+      return;
+    }
+    const moved = Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 5;
+    if (moved || event.detail > 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || !clickInserts()) return;
+    const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    if (modeOf(view) !== 'normal' && modeOf(view) !== 'insert') press(view, '<Esc>');
+    enterInsert(view);
+    // In normal mode the cursor cannot stand after the last character of a line. Now it can.
+    view.dispatch({ selection: { anchor: at }, userEvent: 'select.pointer' });
+  };
+  return EditorView.domEventHandlers({
+    mousedown(event, view) {
+      if (event.button !== 0) return false;
+      down = { x: event.clientX, y: event.clientY };
+      window.addEventListener('mouseup', (up) => setTimeout(() => release(view, up)), { once: true });
+      return false;
+    },
+  });
 };
 /** Opens the command line with something already typed. */
 export function commandLine(view: EditorView, text = ''): void {
@@ -269,13 +312,6 @@ function menu(keys: MenuKey[]): void {
     Vim.defineAction(`fox-menu-${id}`, () => host.act(id));
     Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
   }
-  Vim.defineAction('fox-look-up', (cm) => {
-    const view = viewOf(cm);
-    const { main } = view.state.selection;
-    const word = main.empty ? view.state.wordAt(main.head) : main;
-    if (word) host.command.ask(`Vad betyder ”${view.state.sliceDoc(word.from, word.to)}”? Ge gärna några synonymer.`);
-  });
-  Vim.mapCommand('K', 'action', 'fox-look-up', {}, {});
   Vim.defineAction('fox-count', () => host.act('count'));
   Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
   Vim.defineAction('fox-write-quit', () => host.act('write-quit'));

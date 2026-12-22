@@ -51,35 +51,30 @@ export interface FoxReply {
   entries: HelpEntry[];
   /** Commands put together from the question itself, such as `d3w`. */
   commands: Composed[];
-  /** `other`: not a question for the fox. `unsure`: he said so, but these entries share many words with it. */
-  verdict: 'answer' | 'unsure' | 'other';
+  /** False when the question was about something else. */
+  answered: boolean;
 }
 
 /** Reads what the model said, and believes nothing that is not on the list. */
-export function readAnswer(raw: string, question: string, format?: 'md' | 'docx'): FoxReply {
+export function readAnswer(raw: string, question: string): FoxReply {
   let said: { about?: unknown; ids?: unknown } = {};
   try {
     said = (JSON.parse(raw) as typeof said | null) ?? {};
   } catch {
     // Then he said nothing.
   }
-  const entries = (Array.isArray(said.ids) ? said.ids : [])
+  const entries = (said.about === 'foxy-word' && Array.isArray(said.ids) ? said.ids : [])
     .map((id) => (typeof id === 'string' ? helpById.get(id) : undefined))
     .filter((entry, i, all): entry is HelpEntry => !!entry && all.indexOf(entry) === i)
     .slice(0, 3);
-  if (said.about === 'foxy-word' && entries.length) return { entries, commands: understand(question), verdict: 'answer' };
-  return guess(question, format, 'unsure');
+  return { entries, commands: entries.length ? understand(question) : [], answered: entries.length > 0 };
 }
 
 /** What the fox can say before the model is awake, or without one. */
-export const answerWithoutModel = (question: string, format?: 'md' | 'docx'): FoxReply => guess(question, format, 'answer');
-
-function guess(question: string, format: 'md' | 'docx' | undefined, verdict: 'answer' | 'unsure'): FoxReply {
-  const entries = search(question, format, 3, verdict === 'unsure' ? SURE : undefined);
-  return entries.length ? { entries, commands: understand(question), verdict } : { entries: [], commands: [], verdict: 'other' };
+export function answerWithoutModel(question: string, format?: 'md' | 'docx'): FoxReply {
+  const entries = search(question, format, 3);
+  return { entries, commands: entries.length ? understand(question) : [], answered: entries.length > 0 };
 }
-/** How well the words must match before they outweigh a no from the model. */
-const SURE = 2.6;
 
 // ---------------------------------------------------------------- "ta bort tre meningar" → d3is
 
@@ -91,8 +86,8 @@ const DOES: [RegExp, Verb][] = [
   [/\b(gemener|små bokstäver|lowercase)\b/, 'gemener'],
   [/\b(kopier\p{L}*|copy|yank\p{L}*)\b/u, 'kopiera'],
   [/\b(marker\p{L}*|välj\p{L}*|select)\b/u, 'markera'],
-  [/\b(byt\p{L}* ut|ersätt\p{L}*|skriv\p{L}* om|ändra\p{L}*|change|replace)\b/u, 'byt ut'],
-  [/\b(radera\p{L}*|ta\p{L}* bort|tar bort|stryk\p{L}*|sudda\p{L}*|klipp\p{L}*|delete|remove|cut)\b/u, 'radera'],
+  [/\b(byt\p{L}*( \p{L}+){0,2} ut|ersätt\p{L}*|skriv\p{L}*( \p{L}+){0,2} om|ändra\p{L}*|change|replace)\b/u, 'byt ut'],
+  [/\b(radera\p{L}*|ta\p{L}*( \p{L}+){0,2} bort|stryk\p{L}*|sudda\p{L}*|klipp\p{L}*|delete|remove|cut)\b/u, 'radera'],
 ];
 const WITH: [RegExp, Target][] = [
   [/\b(resten av (raden|stycket)|till slutet av raden|rest of the line)\b/, 'resten av raden'],

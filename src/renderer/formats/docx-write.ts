@@ -399,15 +399,16 @@ const paragraphStyle = (id: string, name: string, properties: string, run: strin
 function ourStyle(name: string, meta: DocMeta): string {
   const size = (points: number) => `<w:sz w:val="${Math.round(points * 2)}"/><w:szCs w:val="${Math.round(points * 2)}"/>`;
   const { size: base } = meta;
+  /** As in Tufte's books: size and italics tell the levels apart, not weight. */
   const heading = (n: number, scale: number, before: number, after: number) =>
-    paragraphStyle(`Heading${n}`, `heading ${n}`, `<w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}" w:line="264" w:lineRule="auto"/><w:outlineLvl w:val="${n - 1}"/>`, `<w:b/><w:bCs/>${size(base * scale)}`, '<w:uiPriority w:val="9"/><w:qFormat/>');
+    paragraphStyle(`Heading${n}`, `heading ${n}`, `<w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}" w:line="264" w:lineRule="auto"/><w:outlineLvl w:val="${n - 1}"/>`, `${n > 1 ? '<w:i/><w:iCs/>' : ''}${size(base * scale)}`, '<w:uiPriority w:val="9"/><w:qFormat/>');
   const mono = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>';
   switch (name) {
     case 'Title': return paragraphStyle('Title', 'Title', '<w:keepNext/><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="auto"/>', size(base * 2.2), '<w:uiPriority w:val="10"/><w:qFormat/>');
     case 'Subtitle': return paragraphStyle('Subtitle', 'Subtitle', '<w:keepNext/><w:spacing w:before="0" w:after="360"/>', `<w:i/><w:iCs/>${size(base * 1.25)}`, '<w:uiPriority w:val="11"/><w:qFormat/>');
-    case 'heading 1': return heading(1, 1.6, 480, 160);
-    case 'heading 2': return heading(2, 1.3, 360, 120);
-    case 'heading 3': return heading(3, 1.08, 280, 80);
+    case 'heading 1': return heading(1, 1.9, 480, 160);
+    case 'heading 2': return heading(2, 1.4, 360, 100);
+    case 'heading 3': return heading(3, 1.15, 280, 60);
     case 'heading 4': return heading(4, 1, 240, 60);
     case 'heading 5': return heading(5, 1, 240, 60);
     case 'heading 6': return heading(6, 1, 240, 60);
