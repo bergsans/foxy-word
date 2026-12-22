@@ -1,0 +1,27 @@
+# Only on this branch: does it start in full screen on a Mac, and do commands work in Windows?
+name: Try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir -p results && (npm install && npm run app) > results/install.txt 2>&1
+      - name: Full screen
+        if: always()
+        run: |
+          node e2e/full.mjs > results/full.txt 2>&1 || true
+          open -a "Foxy Word" || true; sleep 8; screencapture -x results/open.png || true; osascript -e 'quit app "Foxy Word"' || true
+          cat results/full.txt
+      - name: Keep what was found
+        if: always()
+        run: |
+          git config user.name try && git config user.email try@example.com
+          git checkout -q -b try-results-mac && git add -f results && git commit -qm "What was found" && git push -qf origin try-results-mac
