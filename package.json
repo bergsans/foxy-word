@@ -1,0 +1,58 @@
+{
+  "name": "foxy-word",
+  "productName": "Foxy Word",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A distraction-free word processor with Vim keybindings, for Markdown and Word files, with a fox you can ask.",
+  "author": "bergsans",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/bergsans/foxy-word",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bergsans/foxy-word.git"
+  },
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "node scripts/build.mjs --dev",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "check": "tsc",
+    "test": "vitest run",
+    "e2e": "npm run build && node e2e/run.mjs",
+    "icons": "node scripts/icons.mjs",
+    "dist": "npm run build && electron-builder --publish never"
+  },
+  "dependencies": {
+    "node-llama-cpp": "^3.22.4"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/merge": "^6.13.0",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/ia-writer-quattro": "^5.3.1",
+    "@fontsource/im-fell-english": "^5.3.1",
+    "@fontsource/literata": "^5.3.1",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@replit/codemirror-vim": "^6.4.0",
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
