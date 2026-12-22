@@ -5,3 +5,4 @@ release/
 .DS_Store
 e2e/shots/
 src/renderer/public/embed/
+build/node

@@ -13,7 +13,7 @@ const ASKED = [
   'writeDraft', 'readDraft', 'removeDraft', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget',
 ] as const;
 const TOLD = [
-  'openWindow', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'spelling', 'foxFetch', 'foxCancel', 'foxAsk',
+  'openWindow', 'note', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'spelling', 'foxFetch', 'foxCancel', 'foxAsk',
 ] as const;
 const EVENTS = new Set(['fullscreen', 'command', 'close', 'open', 'rc', 'tree', 'fox-state', 'fox-answer']);
 

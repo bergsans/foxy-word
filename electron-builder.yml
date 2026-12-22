@@ -1,0 +1,64 @@
+# Installers for macOS, Windows and Linux. `npm run app` makes one for the computer you are
+# on and installs it. The workflow in .github makes all of them.
+appId: se.bergsans.foxyword
+productName: Foxy Word
+copyright: Free software. Do what you want with it, at your own risk.
+directories:
+  output: release
+  buildResources: build
+artifactName: Foxy-Word-${version}-${os}-${arch}.${ext}
+npmRebuild: false
+files:
+  - dist/**
+  - '!dist/help-for-tests.mjs'
+  - LICENSE
+  # What it takes to build llama.cpp from source, and support for graphics cards that would
+  # make the program four times as large. Vulkan and Metal are kept.
+  - '!node_modules/@node-llama-cpp/*-cuda*/**'
+  - '!node_modules/node-llama-cpp/llama/{gitRelease.bundle,addon,gpuInfo,cmake,toolchains,xpack}/**'
+  - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
+  - '!node_modules/node-llama-cpp/templates/**'
+  - '!node_modules/**/*.{d.ts,map,md,ts}'
+# The model runs in a process of its own, which cannot look inside the archive.
+asarUnpack:
+  - node_modules/**
+  - dist/fox-worker.js
+fileAssociations:
+  - { ext: md, name: Markdown, description: Markdown-text, role: Editor, rank: Alternate, mimeType: text/markdown }
+  - { ext: docx, name: Word-dokument, description: Word-dokument, role: Editor, rank: Alternate, mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  target: [dmg, zip]
+  darkModeSupport: true
+  # Signed by nobody in particular, which is what Apple's processors demand at the least.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  files: ['!node_modules/@node-llama-cpp/{linux,win}-*/**']
+dmg:
+  title: Foxy Word
+  contents: [{ x: 150, y: 190 }, { x: 390, y: 190, type: link, path: /Applications }]
+
+win:
+  icon: build/icon.ico
+  target: [nsis]
+  files: ['!node_modules/@node-llama-cpp/{linux,mac}-*/**']
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  deleteAppDataOnUninstall: false
+
+linux:
+  icon: build/icons
+  category: Office
+  synopsis: A quiet word processor with Vim keys and a fox
+  maintainer: bergsans
+  executableName: foxy-word
+  target: [AppImage, deb]
+  files: ['!node_modules/@node-llama-cpp/{win,mac}-*/**', '!node_modules/@node-llama-cpp/linux-armv7l/**']
+  # A plain Node for the model. See startBrain in src/main/fox.ts.
+  extraResources: [{ from: build/node, to: node }]

@@ -33,8 +33,12 @@ export interface Draft {
 export interface Recent {
   path: string;
   name: string;
-  folder: string;
   opened: number;
+  /** The last words of the text, to remember it by. */
+  ending?: string;
+  /** How long each paragraph is, in words: what the text looks like from far away. */
+  shape?: number[];
+  words?: number;
 }
 export interface StartInfo {
   rc: string;
@@ -102,6 +106,8 @@ export interface FoxyApi {
   exportPdf(path: string): Promise<SaveResult>;
   openWindow(path?: string): void;
   recent(): Promise<Recent[]>;
+  /** What the first page shows about a file. */
+  note(path: string, about: Pick<Recent, 'ending' | 'shape' | 'words'>): void;
 
   openFolderDialog(): Promise<string | undefined>;
   /** Folders and the files Foxy Word can open, folders first. */

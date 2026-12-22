@@ -2,7 +2,8 @@
 //
 // Whatever model is used, only a question goes in, and what comes out has to pass
 // readAnswer in fox-brain.ts, in the window. Nothing the model says is ever shown.
-import { app, net, utilityProcess, type UtilityProcess } from 'electron';
+import { app, net, utilityProcess } from 'electron';
+import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, mkdir, open, rename, rm, stat, statfs } from 'node:fs/promises';
@@ -45,8 +46,42 @@ function kindOf(name: string): Kind {
   return isAbsolute(path) ? { kind: 'file', path } : { kind: 'unknown' };
 }
 
+type FromBrain = { type: 'awake' } | { type: 'broken'; message: string } | { type: 'answer'; id: number; raw?: string; error?: string };
+interface Brain {
+  tell(message: object): void;
+  heard(listener: (message: FromBrain) => void): void;
+  gone(listener: (code: number | null) => void): void;
+  stop(): void;
+}
+
+/**
+ * The model runs in a process of its own. On Linux that has to be a plain Node, because
+ * Chromium's way of handing out memory stops at blocks of two gigabytes there, and llama.cpp
+ * wants all the weights in one piece. On a Mac and in Windows it goes around that.
+ */
+function startBrain(): Brain {
+  const script = join(dirname(fileURLToPath(import.meta.url)), 'fox-worker.js').replace('app.asar', 'app.asar.unpacked');
+  const stdio = process.env.FOXY_DEBUG ? 'inherit' : 'ignore';
+  if (process.platform === 'linux') {
+    const node = app.isPackaged ? join(process.resourcesPath, 'node') : (process.env.npm_node_execpath ?? 'node');
+    const child = fork(script, { execPath: node, execArgv: [], stdio: [stdio, stdio, stdio, 'ipc'] });
+    child.on('error', () => {}); // Then it is gone too.
+    return {
+      tell: (message) => void child.send(message),
+      heard: (listener) => void child.on('message', (message) => listener(message as FromBrain)),
+      gone: (listener) => {
+        child.once('exit', listener);
+        child.once('error', () => listener(null));
+      },
+      stop: () => void child.kill('SIGKILL'),
+    };
+  }
+  const child = utilityProcess.fork(script, [], { serviceName: 'Foxy Word: räven', stdio });
+  return { tell: (message) => child.postMessage(message), heard: (listener) => void child.on('message', listener), gone: (listener) => void child.once('exit', listener), stop: () => void child.kill() };
+}
+
 export class Fox {
-  private worker: UtilityProcess | undefined;
+  private worker: Brain | undefined;
   private loaded: string | undefined;
   private current: FoxState | undefined;
   private fetching: AbortController | undefined;
@@ -79,11 +114,11 @@ export class Fox {
   private wake(model: string, path: string): void {
     if (this.worker && this.loaded === path) return void this.set({ state: 'awake', model });
     this.letSleep();
-    const worker = utilityProcess.fork(join(dirname(fileURLToPath(import.meta.url)), 'fox-worker.js'), [], { serviceName: 'Foxy Word: räven', stdio: 'ignore' });
+    const worker = startBrain();
     this.worker = worker;
     this.loaded = path;
     this.set({ state: 'waking', model });
-    worker.on('message', (message: { type: 'awake' } | { type: 'broken'; message: string } | { type: 'answer'; id: number; raw?: string; error?: string }) => {
+    worker.heard((message) => {
       if (worker !== this.worker) return;
       if (message.type === 'awake') this.set({ state: 'awake', model });
       else if (message.type === 'broken') {
@@ -95,15 +130,16 @@ export class Fox {
       }
       this.stayAwake();
     });
-    worker.once('exit', () => {
+    worker.gone((code) => {
       if (worker !== this.worker) return;
+      if (code) console.error('fox: the model’s process ended with code', code);
       this.worker = this.loaded = undefined;
       for (const [id, answer] of this.waiting) answer({ id, error: 'Räven somnade.' });
       this.waiting.clear();
       if (this.current?.state === 'waking') this.set({ state: 'broken', model, message: 'Språkmodellen gick inte att starta på den här datorn.' });
       else this.current = undefined;
     });
-    worker.postMessage({ type: 'wake', path, system: SYSTEM, schema: ANSWER_SCHEMA });
+    worker.tell({ type: 'wake', path, system: SYSTEM, schema: ANSWER_SCHEMA });
   }
 
   /** A model takes a few gigabytes of memory, so it is let go when nobody has asked for a while. */
@@ -116,7 +152,7 @@ export class Fox {
     const { worker } = this;
     this.worker = this.loaded = undefined;
     if (this.current?.state === 'awake' || this.current?.state === 'waking') this.current = undefined;
-    worker?.kill();
+    worker?.stop();
   }
 
   async ask(model: string, id: number, question: string): Promise<FoxAnswer> {
@@ -134,7 +170,7 @@ export class Fox {
     const own = ++this.next;
     return new Promise((resolve) => {
       this.waiting.set(own, (answer) => resolve({ ...answer, id }));
-      this.worker!.postMessage({ type: 'ask', id: own, question: asked });
+      this.worker!.tell({ type: 'ask', id: own, question: asked });
       this.stayAwake();
     });
   }

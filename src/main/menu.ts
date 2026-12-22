@@ -54,6 +54,6 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       submenu: [item('Fråga räven', 'fox', 'F1'), { label: 'Foxy Word på GitHub', click: () => void shell.openExternal('https://github.com/bergsans/foxy-word') }],
     },
   ];
-  app.setAboutPanelOptions({ applicationName: 'Foxy Word', applicationVersion: app.getVersion(), copyright: 'Fri programvara under MIT-licensen. Gör vad du vill med den.' });
+  app.setAboutPanelOptions({ applicationName: 'Foxy Word', applicationVersion: app.getVersion(), copyright: 'Fri programvara. Gör vad du vill med den, på egen risk.' });
   return Menu.buildFromTemplate(template);
 }

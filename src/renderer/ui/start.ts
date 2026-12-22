@@ -15,6 +15,25 @@ export interface StartActions {
 
 const kbd = (key: string) => h('kbd', null, key);
 
+/** The end of the text is where you left off. */
+const lastWords = (ending: string, most = 46): string => {
+  const words = ending.trim().split(/\s+/);
+  let said = '';
+  while (words.length && said.length + words[words.length - 1].length < most) said = `${words.pop()} ${said}`;
+  return `${words.length ? '… ' : ''}${said.trim()}`;
+};
+
+/** The text from far away: one stroke for each paragraph, as long as the paragraph is. */
+export function textShape(shape: readonly number[], width = 64, height = 16): string {
+  // Long texts have more paragraphs than there is room for, so neighbours share a stroke.
+  const room = Math.floor(width / 3);
+  const per = Math.max(1, Math.ceil(shape.length / room));
+  const strokes = Array.from({ length: Math.ceil(shape.length / per) }, (_, i) => Math.max(...shape.slice(i * per, (i + 1) * per)));
+  const top = Math.max(...strokes, 1);
+  const wide = strokes.length * 3;
+  return `<svg width="${wide}" height="${height}" viewBox="0 0 ${wide} ${height}" aria-hidden="true"><path d="${strokes.map((words, i) => `M${i * 3 + 1} ${height}v-${Math.max(1, (words / top) * height).toFixed(1)}`).join('')}" stroke="currentColor" stroke-width="1.5"/></svg>`;
+}
+
 export class StartPage {
   readonly dom = h('main.start', { hidden: true, tabIndex: -1 });
   private recent: Recent[] = [];
@@ -28,7 +47,7 @@ export class StartPage {
   }
 
   show(recent: Recent[], drafts: Omit<Draft, 'data'>[]): void {
-    this.recent = recent.slice(0, 7);
+    this.recent = recent.slice(0, 5);
     const sample = (format: Format, name: string, key: string, about: string, ...text: Node[]) =>
       h('button.sheet', { class: `sheet-${format}`, onclick: (event: MouseEvent) => this.actions.fresh(format, event.detail > 0) },
         h('span.sheet-tag', null, h('span.sheet-box'), name, h('span.sheet-key', null, kbd(key))),
@@ -44,9 +63,12 @@ export class StartPage {
           sample('docx', 'DOC', 'd', 'Word-dokument. Du ser formen medan du skriver.',
             h('span.sheet-h1', null, 'Räven och tangenten'), line('Någon hade ', h('i', null, 'stulit'), ' Esc.'), line(h('b', null, 'Igen.')))),
         (this.recent.length > 0 || drafts.length > 0) && h('div.start-lists', null,
-          this.recent.length > 0 && h('section', null, h('h2', null, 'Senast'), h('ol.start-list', null, this.recent.map((file, i) =>
-            h('li', null, h('button', { onclick: () => this.actions.open(file.path) }, kbd(String(i + 1)), h('span.start-name', null, file.name), h('span.start-note', null, file.folder)))))),
-          drafts.length > 0 && h('section', null, h('h2', null, 'Osparat'), h('ol.start-list', null, drafts.slice(0, 5).map((draft) =>
+          this.recent.length > 0 && h('section', null, h('h2', null, 'Bläcket har knappt torkat'), h('ol.start-list', null, this.recent.map((file, i) =>
+            h('li', null, h('button', { title: file.path, onclick: () => this.actions.open(file.path) },
+              kbd(String(i + 1)), h('span.start-name', null, file.name),
+              file.shape && h('span.start-shape', { html: textShape(file.shape), title: `${(file.words ?? 0).toLocaleString('sv-SE')} ord. Varje streck är ett stycke.` }),
+              file.ending && h('span.start-ending', null, lastWords(file.ending))))))),
+          drafts.length > 0 && h('section', null, h('h2', null, 'Räven tog vara på'), h('ol.start-list', null, drafts.slice(0, 5).map((draft) =>
             h('li', null,
               h('button', { onclick: () => this.actions.recover(draft.id) }, h('span.start-name', null, draft.title || 'Utan namn'), h('span.start-note', null, when(draft.saved))),
               h('button.start-forget', { title: 'Släng utkastet', 'aria-label': `Släng utkastet ${draft.title}`, onclick: () => this.actions.forget(draft.id) }, 'släng')))))),

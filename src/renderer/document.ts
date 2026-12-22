@@ -129,3 +129,13 @@ export function suggestName(state: EditorState): string {
 
 const WORD = /[\p{L}\p{N}]+(?:[’'.:\u2011-][\p{L}\p{N}]+)*/gu;
 export const countWords = (text: string): number => text.match(WORD)?.length ?? 0;
+
+/** What the first page shows, to remember a text by. */
+export function aboutText(text: string): { ending: string; shape: number[]; words: number } {
+  const paragraphs = text.split('\n').map((line) => line.replace(/^[\s#>*+-]+|[*_`~\ufffc\f]/g, '').trim()).filter(Boolean);
+  const shape = paragraphs.map(countWords);
+  // The last paragraphs, until there is something to remember.
+  let ending = '';
+  for (let i = paragraphs.length - 1; i >= 0 && ending.length < 60; i--) ending = `${paragraphs[i]} ${ending}`;
+  return { ending: ending.trim().slice(-200), shape, words: shape.reduce((sum, n) => sum + n, 0) };
+}

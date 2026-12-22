@@ -9,7 +9,7 @@ import { parseRc, updateRc, type Rc } from '../shared/foxyrc';
 import { VIM_NEEDS } from '../shared/help';
 import { defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
 import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
-import { countWords, fileName, formatOf, isCode, loadDocument, paper, stemOf, suggestName, writeDocument, type Loaded } from './document';
+import { aboutText, countWords, fileName, formatOf, isCode, loadDocument, paper, stemOf, suggestName, writeDocument, type Loaded } from './document';
 import { insertSlice, selectedSlice } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
@@ -243,6 +243,7 @@ export class App {
       const code = file.path === this.rcPath || isCode(file.path);
       const loaded = loadDocument(file.bytes, file.format, code);
       this.use(loaded.content, { path: file.path, name: file.name, modified: file.modified, ...about }, loaded);
+      if (!code) this.api.note(file.path, aboutText(this.doc!.view.state.doc.toString()));
       if (!file.writable) this.status.say('Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.');
     } catch (error) {
       this.status.say(`${file.name} går inte att läsa: ${(error as Error).message}`, true);
@@ -333,6 +334,7 @@ export class App {
       }
       for (const picture of written.pictures) await this.api.save({ path: this.api.resolve(`${folder}/${picture.name}`, target), bytes: picture.bytes });
       const lost = written.lost.length ? ` MD kan inte bära med sig ${written.lost.join(', ')}.` : '';
+      if (!isCode(target)) this.api.note(target, aboutText(state.doc.toString()));
       const says = `${fileName(target)} sparad, ${this.words.toLocaleString('sv-SE')} ord.${lost}`;
       if (same || !doc.path || moveThere || asked) {
         await this.api.removeDraft(doc.id);

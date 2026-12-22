@@ -62,7 +62,11 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
       const open = query.get('open');
       return {
         rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
-        recent: query.has('empty') ? [] : [['Romanen/Kapitel/01-tangenten.md', 'Romanen/Kapitel'], ['Brev/till-mormor.md', 'Brev'], ['anteckningar.md', 'Texter']].map(([path, folder]) => ({ path: `${home}/${path}`, name: path.split('/').pop()!, folder, opened: 1 })),
+        recent: query.has('empty') ? [] : [
+          { path: `${home}/Romanen/Kapitel/01-tangenten.md`, name: '01-tangenten.md', opened: 1, ending: 'Regnet hade börjat igen, men lampan på skrivbordet var tänd, och det fanns fortfarande bläck kvar i flaskan.', shape: [3, 31, 10, 33, 3, 10, 10, 9, 14, 29], words: 134 },
+          { path: `${home}/Brev/till-mormor.md`, name: 'till-mormor.md', opened: 1, ending: 'Och tack för hatten. Den är ett nummer för liten, men jag har den ändå.', shape: [2, 44, 61, 12, 38, 15], words: 172 },
+          { path: `${home}/anteckningar.md`, name: 'anteckningar.md', opened: 1, ending: 'Köp te. Skriv klart.', shape: [1, 2, 3, 2, 6, 2, 2], words: 18 },
+        ],
         drafts: [...drafts.values()],
       };
     },
@@ -77,7 +81,8 @@ Klockan slog fyra. Regnet hade börjat igen, men lampan på skrivbordet var tän
     },
     exportPdf: async () => ({ ok: true, modified: 1 }),
     openWindow: () => window.open(location.href),
-    recent: async () => [{ path: `${home}/anteckningar.md`, name: 'anteckningar.md', folder: 'Texter', opened: 1 }],
+    recent: async () => [{ path: `${home}/anteckningar.md`, name: 'anteckningar.md', opened: 1 }],
+    note: () => {},
     openFolderDialog: async () => home,
     list,
     above,

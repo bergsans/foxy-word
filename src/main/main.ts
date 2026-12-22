@@ -6,13 +6,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Draft, FileChange, SaveRequest, ShellRequest, StartInfo } from '../shared/api';
+import type { Draft, FileChange, Recent, SaveRequest, ShellRequest, StartInfo } from '../shared/api';
 import { newMeta, type Format } from '../shared/document';
 import { BODY } from '../shared/rich';
 import { writeDocx } from '../renderer/formats/docx-write';
 import { capsOff } from './caps';
 import { configFolder, rcPath, readRc, settings, watchRc, writeRc } from './config';
-import { changeFiles, drafts, explain, FolderWatch, listFolder, OPENABLE, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
+import { changeFiles, drafts, explain, FolderWatch, listFolder, noteRecent, OPENABLE, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
 import { Fox } from './fox';
 import { buildMenu } from './menu';
 import { run, scriptFolder, scripts, searchPath, stop } from './shell';
@@ -224,6 +224,7 @@ function listen(): void {
     }
   });
   answer('recent', () => recent());
+  obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'shape' | 'words'>) => void noteRecent(path(file), about));
   obey('openWindow', (_open, file?: string) => createWindow(file && path(file)));
 
   // The file panel

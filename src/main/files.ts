@@ -3,7 +3,7 @@ import { app, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { constants, watch, type FSWatcher } from 'node:fs';
 import { access, chmod, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import type { Draft, FileChange, FileChangeResult, OpenedFile, Recent, SaveRequest, SaveResult, TreeEntry } from '../shared/api';
 
 const LIMIT = 80 * 1024 * 1024;
@@ -110,12 +110,20 @@ export async function recent(): Promise<Recent[]> {
   }
 }
 export async function remember(path: string): Promise<void> {
-  const folder = dirname(path);
-  const home = relative(app.getPath('home'), folder);
-  const shown = home && !home.startsWith('..') ? home.split(sep).slice(-2).join('/') : basename(folder) || folder;
-  const list = [{ path, name: basename(path), folder: shown, opened: Date.now() }, ...(await recent()).filter((file) => file.path !== path)].slice(0, 20);
-  await writeWhole(data('recent.json'), Buffer.from(JSON.stringify(list, null, 1))).catch(() => {});
+  await changeRecent((list) => {
+    const known = list.find((file) => file.path === path);
+    return [{ ...known, path, name: basename(path), opened: Date.now() }, ...list.filter((file) => file !== known)].slice(0, 20);
+  });
   app.addRecentDocument(path);
+}
+export const noteRecent = (path: string, { ending, shape, words }: Pick<Recent, 'ending' | 'shape' | 'words'>): Promise<void> =>
+  changeRecent((list) => list.map((file) => (file.path === path ? { ...file, ending: ending?.slice(0, 200), shape: shape?.slice(0, 400), words } : file)));
+
+/** One change at a time, since opening and saving can come close after each other. */
+let changing: Promise<void> = Promise.resolve();
+function changeRecent(change: (list: Recent[]) => Recent[]): Promise<void> {
+  changing = changing.then(async () => writeWhole(data('recent.json'), Buffer.from(JSON.stringify(change(await recent()))))).catch(() => {});
+  return changing;
 }
 
 // ---------------------------------------------------------------- folders

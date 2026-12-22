@@ -4,7 +4,9 @@ import { getLlama, LlamaChatSession, resolveChatWrapper, type ChatHistoryItem, t
 import type { ANSWER_SCHEMA } from '../shared/fox-brain';
 
 type Message = { type: 'wake'; path: string; system: string; schema: typeof ANSWER_SCHEMA } | { type: 'ask'; id: number; question: string };
-const port = process.parentPort;
+/** Electron's kind of process on a Mac and in Windows, and an ordinary one on Linux. */
+const port = process.parentPort as typeof process.parentPort | undefined;
+const answer = (message: object): void => void (port ? port.postMessage(message) : process.send?.(message));
 
 let session: LlamaChatSession;
 let grammar: LlamaGrammar;
@@ -25,15 +27,15 @@ async function wake(path: string, system: string, schema: typeof ANSWER_SCHEMA):
 }
 
 let line: Promise<void> = Promise.resolve();
-port.on('message', ({ data }: { data: Message }) => {
+const listen = (data: Message): void => {
   // One thing at a time, in the order it came.
   line = line.then(async () => {
     if (data.type === 'wake') {
       try {
         await wake(data.path, data.system, data.schema);
-        port.postMessage({ type: 'awake' });
+        answer({ type: 'awake' });
       } catch (error) {
-        port.postMessage({ type: 'broken', message: (error as Error).stack ?? String(error) });
+        answer({ type: 'broken', message: (error as Error).stack ?? String(error) });
       }
       return;
     }
@@ -41,9 +43,14 @@ port.on('message', ({ data }: { data: Message }) => {
       // Every question starts from nothing. There is no conversation to steer.
       session.setChatHistory(start);
       const raw = await session.prompt(data.question, { grammar, maxTokens: 90, temperature: 0 });
-      port.postMessage({ type: 'answer', id: data.id, raw });
+      answer({ type: 'answer', id: data.id, raw });
     } catch (error) {
-      port.postMessage({ type: 'answer', id: data.id, error: String(error) });
+      answer({ type: 'answer', id: data.id, error: String(error) });
     }
   });
-});
+};
+if (port) port.on('message', ({ data }: { data: Message }) => listen(data));
+else {
+  process.on('message', (message) => listen(message as Message));
+  process.on('disconnect', () => process.exit()); // The program has closed.
+}
