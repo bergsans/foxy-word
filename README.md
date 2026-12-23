@@ -1,6 +1,6 @@
 # Foxy Word
 
-![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, and goes from one open file to another](docs/demo.gif)
+![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, searches all of them, and looks at what has changed](docs/demo.gif)
 
 A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
@@ -16,7 +16,9 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
 - **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
 - **Grammar, when you ask for it.** `space g` has a language model on your own computer read the text and ask about each change. Otherwise it keeps quiet.
-- **Several files at once**, each with a tab, and Vim's own keys to go between them.
+- **Several files at once**, each with a tab, and Vim's own keys to go between them. The next time you start, they are open again, each where you left it.
+- **All your texts, searched.** `:grep` goes through the whole folder with [ripgrep](https://github.com/BurntSushi/ripgrep), Word files included, and shows every place with the words around it.
+- **What you have changed** since you saved, in the text itself.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
 - **One clipboard**, shared with the computer, and a box that shows what you have copied.
 - **Files and folders** in a panel that folds away.
@@ -42,11 +44,21 @@ npm run app
 
 | | Where it ends up | Start it from a terminal |
 | --- | --- | --- |
-| **macOS** | `/Applications/Foxy Word.app` | `open -a "Foxy Word" chapter.md` |
-| **Windows** | An installer opens and asks where | Start menu |
-| **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy-word chapter.md` |
+| **macOS** | `/Applications/Foxy Word.app` | `foxy chapter.md` |
+| **Windows** | An installer opens and asks where | |
+| **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy chapter.md` |
 
 It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To upgrade: `git pull && npm install && npm run app`. To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+
+### From a terminal
+
+```sh
+foxy chapter.md letter.docx   # opens them, each with a tab
+foxy new-essay.md             # a name that is not there begins a new text
+foxy .                        # shows the folder in the file panel
+```
+
+It works in tmux too, and the terminal is free again at once. `npm run app` puts the command in the first of `~/.local/bin`, `~/bin`, `/opt/homebrew/bin` and `/usr/local/bin` that your terminal looks in, and tells you if it looks in none of them. If you have installed the program in some other way, the command lies inside it: `ln -s "/Applications/Foxy Word.app/Contents/Resources/foxy" /usr/local/bin/foxy`.
 
 ### Ready-made installers
 
@@ -79,6 +91,10 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `]s`, `z=` | the next misspelt word, and what it may have been |
 | `space g` | go through the grammar |
 | `gt`, `space space` | the next of the files that are open, and back to the last one |
+| `gO` | all the headings, to go to one of them |
+| `Option+↑`, `Option+↓` (`Alt` elsewhere) | move the paragraph up and down |
+| `space /` | search all the texts in the folder |
+| `space d` | what you have changed since you saved |
 | `ö`, `ä` | the paragraph above and below, on a Swedish keyboard |
 | `:w chapter.docx` | save, in the format that the name says |
 | `space ?`, `F1`, or click the fox | ask |
@@ -103,6 +119,28 @@ Every file that you open gets a tab at the top, beside the others. When there is
 | `:wa`, `:qa`, `:wqa` | save all of them, close all of them, or both |
 
 In Vim, buffers, windows and tabs are three different things. Here a file that is open has a tab, and that is all there is to it, so the commands for buffers and for tabs do the same. The place in the text, what can be undone and the PDF beside it stay with each file.
+
+The next time you start, the files that were open are open again, and every file opens where you left it, also when somebody has changed it in the meantime. `set noresume` begins on the first page instead. `:e` with a name that is not there begins a new text, as in Vim, and `:e .` shows the folder.
+
+### Finding your way
+
+![A list of all the places with the same words in a folder of texts, with the words in a column of their own](docs/grep.png)
+
+| | |
+| --- | --- |
+| `gO`, or `space O` | all the headings, and how many words there are under each. Choose one to go there |
+| `]]`, `[[` | the next heading and the one before. On a Swedish keyboard, `gä` and `gö` |
+| `:grep hat`, or `space /` | every place with those words, in all the texts in the folder |
+| `:cn`, `:cp`, `:copen` | the next place, the one before, and the list again. `]q` and `[q` do the same |
+| `Option+↑`, `Option+↓`, or `]e`, `[e` | the paragraph changes places with the one above or below, and the empty lines stay between them |
+
+The folder is the one that the file panel shows, with everything in it. What you type is a pattern for [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the program: `:grep hats?` finds both one and several. `-w` looks for whole words, and `-g *.md` only in files like that. Word files are searched as the text that they show, and what you have not saved as it is now. PDFs are not searched.
+
+### What you have changed
+
+![A text where a word is struck out and others have a colour behind them](docs/changes.png)
+
+`space d` compares the text with the file on the disk, as `:DiffOrig` does in Vim's manual, and that name works too. What is new has a colour behind it, and what is gone stands where it was, struck out. You can go on writing meanwhile. `]c` and `[c` go between the changes, and `Esc` hides them.
 
 ### What it opens and saves
 
@@ -271,7 +309,7 @@ I made this for myself. You are welcome to all of it, but it is not a product, a
 
 Free software under [0BSD](LICENSE), the most open licence there is: do whatever you want with the code, for any purpose, without conditions. You do not even have to say where it came from. There is no warranty, and the author takes no responsibility for what happens when it is used.
 
-What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License). The Swedish word list is made from [SALDO](https://spraakbanken.gu.se/en/resources/saldo) and the word statistics of [Språkbanken Text](https://spraakbanken.gu.se/en) at the University of Gothenburg (CC BY 4.0, changed), and the English one from [SCOWL](http://wordlist.aspell.net) by Kevin Atkinson. The licences of all of it, down to the smallest piece, are in `licences.txt` inside the program.
+What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org), [node-llama-cpp](https://node-llama-cpp.withcat.ai) and [ripgrep](https://github.com/BurntSushi/ripgrep) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License). The Swedish word list is made from [SALDO](https://spraakbanken.gu.se/en/resources/saldo) and the word statistics of [Språkbanken Text](https://spraakbanken.gu.se/en) at the University of Gothenburg (CC BY 4.0, changed), and the English one from [SCOWL](http://wordlist.aspell.net) by Kevin Atkinson. The licences of all of it, down to the smallest piece, are in `licences.txt` inside the program.
 
 ## Working on it
 

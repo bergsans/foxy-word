@@ -10,19 +10,19 @@
   color-scheme: light;
   --paper: #fffff0; --ink: #2a2318; --soft: #6b623f; --faint: #a59d72; --hair: #e4dfbd;
   --tag: #e2f1ea; --edge: #a39a4a; --select: #eeee9e; --match: #f6d98a; --accent: #ad3b16; --on-accent: #fffff0; --fur: #e08a4c;
-  --sheet: #fffffa; --desk: #f3f1d9;
+  --sheet: #fffffa; --desk: #f3f1d9; --added: #d3e9c4;
 }
 [data-theme='ember'] {
   color-scheme: dark;
   --paper: #35302a; --ink: #ece1c9; --soft: #b9aa8c; --faint: #85775f; --hair: #4a4238;
   --tag: #433b32; --edge: #75674f; --select: #5e5239; --match: #7d5f2b; --accent: #eb9a68; --on-accent: #2c2620;
-  --sheet: #d9ccb0; --desk: #2c2722;
+  --sheet: #d9ccb0; --desk: #2c2722; --added: #505a36;
 }
 [data-theme='slate'] {
   color-scheme: dark;
   --paper: #353a45; --ink: #e2e6ee; --soft: #aab3c5; --faint: #707a90; --hair: #454c5b;
   --tag: #40475a; --edge: #667089; --select: #4e5870; --match: #7a6338; --accent: #e59a7c; --on-accent: #2b303a;
-  --sheet: #cbd1dc; --desk: #2c313b;
+  --sheet: #cbd1dc; --desk: #2c313b; --added: #42604f;
 }
 
 * { box-sizing: border-box; }
@@ -146,6 +146,12 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .fw-dim { opacity: .28; }
 /* What somebody is asked about. */
 .fw-asked { background: var(--match); }
+/* What has changed since the text was saved. */
+.fw-added { background: var(--added); text-decoration: none; }
+.fw-gone { color: var(--accent); text-decoration: line-through; text-decoration-thickness: 1px; font-weight: 400; font-style: normal; }
+.fw-gone-lines { display: block; line-height: var(--leading); }
+.fw-gone-lines .fw-gone { display: block; }
+.fw-gone-lines + br { display: none; } /* The editor puts one last in the line, and here it would be an empty one. */
 /* A misspelt word. The line is only a hint while somebody is writing. */
 .fw-wrong { text-decoration: underline wavy 1px var(--accent); text-underline-offset: .2em; text-decoration-skip-ink: none; transition: text-decoration-color .45s ease; }
 .is-quiet .fw-wrong { text-decoration-color: color-mix(in srgb, var(--accent) 38%, transparent); }
@@ -379,6 +385,19 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 .is-current .pick-title::after { content: ' ✓'; color: var(--accent); font-family: var(--ui); }
 .pick-about { color: var(--soft); font-size: 14px; text-align: right; }
 .pick-empty { padding: 10px 18px; color: var(--soft); }
+/* A concordance: the words that were found stand below each other, with what is around them on both sides. */
+.modal-hits { width: min(1180px, 100vw - 60px); }
+.modal-hits .pick { padding: 4px 18px; }
+.modal-hits .pick-title { flex: 1; min-width: 0; font-size: 16px; }
+.modal-hits .is-current .pick-title::after { content: none; }
+.modal-hits .is-current b { text-decoration: underline; text-underline-offset: 3px; }
+.hit { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 2fr) minmax(0, 3fr); white-space: pre; }
+.hit-file { color: var(--soft); overflow: hidden; text-overflow: ellipsis; padding-right: 16px; }
+/* It ends where the words begin, and what there is no room for is at the other end. */
+.hit-before { direction: rtl; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.hit-before span { direction: ltr; unicode-bidi: isolate; }
+.hit-rest { overflow: hidden; text-overflow: ellipsis; }
+.hit b { color: var(--accent); font-weight: 700; }
 .sizes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px; padding: 9px 14px 11px; border-top: 1px solid var(--hair); }
 .sizes-label { color: var(--soft); margin: 0 10px 0 4px; font-size: 14px; }
 

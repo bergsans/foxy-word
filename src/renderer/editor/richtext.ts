@@ -138,6 +138,8 @@ const undoable = invertedEffects.of((tr) => {
     if (effect.is(patchRich)) {
       const back = tr.changes.invertedDesc;
       effects.push(patchRich.of(patchOf(rich, before, back.mapPos(effect.value.from, -1), back.mapPos(effect.value.to, 1))));
+    } else if (effect.is(resetRich)) {
+      effects.push(resetRich.of(rich));
     } else if (effect.is(setMeta)) {
       const meta = tr.startState.field(metaField);
       effects.push(setMeta.of(Object.fromEntries(Object.keys(effect.value).map((k) => [k, meta[k as keyof DocMeta]]))));

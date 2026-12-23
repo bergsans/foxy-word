@@ -48,6 +48,7 @@ mac:
   files: ['!node_modules/@node-llama-cpp/{linux,win}-*/**']
   # On the other systems these come along by themselves.
   extraResources:
+    - { from: build/foxy, to: foxy }
     - { from: node_modules/electron/dist/LICENSE, to: LICENSE.electron.txt }
     - { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }
   # Among the programs that can open a PDF, but never the first one. Windows cannot tell the difference.
@@ -76,4 +77,4 @@ linux:
   target: [AppImage, deb]
   files: ['!node_modules/@node-llama-cpp/{win,mac}-*/**', '!node_modules/@node-llama-cpp/linux-armv7l/**']
   # A plain Node for the model. See startBrain in src/main/fox.ts.
-  extraResources: [{ from: build/node, to: node }]
+  extraResources: [{ from: build/node, to: node }, { from: build/foxy, to: foxy }]

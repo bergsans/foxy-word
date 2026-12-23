@@ -2,25 +2,29 @@
 import { redo, selectAll, undo } from '@codemirror/commands';
 import { Transaction, type StateEffect, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import type { FoxyApi, OpenedFile, StartInfo } from '../shared/api';
+import type { FoxyApi, OpenedFile, OpenTexts, StartInfo } from '../shared/api';
 import { carryOver } from '../shared/carry';
 import { formatOf, isLatex, kindFor, kindOf, newMeta, type DocMeta, type FileKind, type Format } from '../shared/document';
 import { parseRc, updateRc, type Rc } from '../shared/foxyrc';
 import { language, languageOf, locale, t } from '../shared/i18n';
 import { VIM_NEEDS } from '../shared/help';
 import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
+import { findPlace, placeIn, type Place as InText } from '../shared/place';
 import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
 import { Beside, laterFrom, originIn, originOf, simpleName, takeText, type Made, type Original, type Taken } from './beside';
 import { aboutText, countWords, fileName, isCode, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
+import { changesIn, compareWith } from './editor/changes';
 import { insertSlice, selectedSlice } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
 import { margins } from './editor/focus';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
 import { isTex, latexFormatter } from './editor/latex';
+import { movePast } from './editor/move';
+import { headingsOf, partOf } from './editor/outline';
 import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, setParas, withSlice } from './editor/richtext';
 import { allWrong, around, mainTongue, putRight, respell, wordAt } from './editor/spelling';
 import {
-  applyMappings, applyVimSettings, attachVim, commandLine, dropVim, enterInsert, fillRegister, leaveInsert, modeOf, pendingKeys, pendingOperator, press,
+  applyMappings, applyVimSettings, attachVim, commandLine, dropVim, enterInsert, fillRegister, leap, leaveInsert, modeOf, pendingKeys, pendingOperator, press,
   registerText, rest, setEngineOption, setUpVim, turnVim, type VimHost,
 } from './editor/vim';
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
@@ -30,6 +34,7 @@ import { latexToMarkdown } from './formats/latex-read';
 import { installCapsLock } from './keys';
 import { openPdf, type Pdf } from './pdfjs';
 import { Proof } from './grammar';
+import { Search } from './grep';
 import { Checker, type Tongue } from './spelling';
 import { Clips, type Clip } from './ui/clips';
 import { h, ICONS } from './ui/dom';
@@ -70,10 +75,18 @@ interface OpenDocument {
   dirty: boolean;
   words: number;
   draftTimer?: ReturnType<typeof setTimeout>;
+  placeTimer?: ReturnType<typeof setTimeout>;
   // For when it comes back to the page: how far down it was, where somebody was writing, and what lay beside it.
   place?: StateEffect<unknown>;
   wrote?: number;
   beside?: View;
+  /** It was opened behind another one, and nobody has looked for its PDF yet. */
+  waits?: boolean;
+}
+/** Where a document goes that is being opened: in the place of another one, behind the one on the page, or beside it. */
+interface Where {
+  instead?: OpenDocument;
+  behind?: boolean;
 }
 
 const INLINE: InlineStyle[] = ['bold', 'italic', 'underline', 'strike', 'highlight', 'code'];
@@ -89,11 +102,10 @@ const sameFile = (a: string, b?: string): boolean => a.normalize('NFC').toLowerC
 const sameBytes = (a: Uint8Array, b?: Uint8Array): boolean => a.length === b?.length && a.every((byte, i) => byte === b[i]);
 
 /** Where to go on after the window has been built again. */
-interface Again {
+interface Again extends OpenTexts {
   settings?: boolean;
-  documents: { format: Choice; at: number; draft?: string; path?: string }[];
-  /** Which of them was on the page. */
-  current: number;
+  /** What to begin with, for those that nobody had written anything in. */
+  fresh?: Choice[];
 }
 const AGAIN = 'foxy-again';
 function takeAgain(): Again | undefined {
@@ -134,12 +146,13 @@ export class App {
   private readonly checker = new Checker(() => this.docs.forEach(({ view }) => view.dispatch({ effects: respell.of(null) })));
   private readonly suggestions = new Suggestions(() => this.focus());
   private readonly proof: Proof;
+  private readonly grep: Search;
 
   constructor(private readonly api: FoxyApi) {
     this.mac = api.platform === 'mac';
     this.output = new Output((text) => this.insertAfter(text), (text) => this.api.writeClipboard({ text }), () => this.focus());
     this.start = new StartPage({
-      fresh: (format, byMouse) => this.fresh(format, byMouse), open: (path) => void this.open(path), recover: (id) => void this.recover(id),
+      fresh: (format, byMouse) => this.fresh(format, { byMouse }), open: (path) => void this.open(path), recover: (id) => void this.recover(id).then((doc) => void (doc || this.showStart())),
       forget: (id) => void this.api.removeDraft(id).then(() => this.showStart()), act: (id) => this.act(id), back: () => this.turnTo(this.before ?? this.docs[0]),
     });
     this.tree = new Tree({
@@ -150,6 +163,18 @@ export class App {
     this.proof = new Proof({
       api, checker: this.checker, model: () => this.settings.model, current: () => this.doc?.view, tongueOf: (view) => this.tongueOf(view), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting),
       ask: (rows, at, left) => this.offerBox(t('menu.items.grammar'), rows, at, { left }),
+    });
+    this.grep = new Search({
+      api, folder: () => this.tree.folder(), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting), open: async (path) => (await this.open(path))?.view,
+      about: () => ({
+        capitals: !this.settings.ignorecase ? 'same' : this.settings.smartcase ? 'smart' : 'any',
+        unsaved: this.docs.filter(({ dirty, path }) => dirty && path).map(({ path, view }) => ({ path: path!, text: view.state.doc.toString() })),
+      }),
+      waiting: () => {
+        const { doc } = this;
+        const head = doc?.view.state.selection.main.head;
+        return () => this.doc === doc && !openModal() && (!doc || (modeOf(doc.view) === 'normal' && doc.view.state.selection.main.head === head && document.activeElement === doc.view.contentDOM));
+      },
     });
     this.beside = new Beside({ api, settings: () => this.settings, current: () => this.doc, say: (message, lasting) => this.status.say(message, lasting), leave: () => this.focus(), moved: () => this.doc?.view.requestMeasure() });
 
@@ -176,15 +201,18 @@ export class App {
     this.framed(!info.fullscreen);
     this.useRc(info.rc);
     void this.takeClipboard();
-    const again = takeAgain();
-    if (again) await this.goOn(again, info);
-    else if (info.file) await this.receive(info.file);
-    else this.start.show(info.recent, info.drafts, info.problem);
-    for (const path of info.others) await this.open(path);
-    if (info.others.length) this.turnTo(this.docs[0]);
+    const again = takeAgain() ?? info.again;
+    if (again) await this.goOn(again);
+    const already = this.docs.length;
+    for (const path of info.files) await this.open(path, { fresh: true });
+    if (info.files.length > 1) this.turnTo(this.docs.find((doc) => this.isAt(info.files[0], doc)) ?? this.docs[already]);
+    if (!this.doc && !this.start.isOpen) await (this.complaint ?? this.showStart());
+    this.begun = true;
     this.describe();
     document.body.classList.add('is-ready');
   }
+  /** Everything is in place. Until then, what is open is what was open the last time. */
+  private begun = false;
 
   /** On a Mac, the buttons of the window are on top of the page. */
   private framed(on: boolean): void {
@@ -193,26 +221,51 @@ export class App {
 
   /** Every word is put in place when the window is built, so another language means building it again. */
   private async startOver(settingsOpen = false): Promise<void> {
-    for (const doc of this.docs) await this.keepDraft(doc);
-    const again: Again = {
-      settings: settingsOpen, current: this.docs.indexOf(this.doc!),
-      documents: this.docs.map((doc) => ({ format: this.choice(doc), at: doc.view.state.selection.main.head, ...(doc.dirty ? { draft: doc.id } : { path: doc.path ?? doc.original?.path }) })),
-    };
+    for (const doc of this.docs) {
+      this.keepPlace(doc);
+      await this.keepDraft(doc);
+    }
+    const again: Again = { ...this.opened(), settings: settingsOpen, current: this.docs.indexOf(this.doc!), fresh: this.docs.map((doc) => this.choice(doc)) };
     sessionStorage.setItem(AGAIN, JSON.stringify(again));
     location.reload();
   }
-  private async goOn({ settings, documents, current }: Again, info: StartInfo): Promise<void> {
-    for (const { format, at, draft, path } of documents) {
-      if (draft) await this.recover(draft);
-      else if (path) await this.open(path);
-      else this.fresh(format);
-      const view = this.doc?.view;
-      view?.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) }, scrollIntoView: true });
+  /** What is open here. */
+  private opened(): OpenTexts {
+    const { docs } = this;
+    // One that has a name but no file yet is nothing to come back to.
+    return { texts: docs.map((doc) => ({ path: doc.path && doc.modified === undefined ? undefined : (doc.path ?? doc.original?.path), ...(doc.dirty && { draft: doc.id }) })), current: Math.max(0, docs.indexOf((this.doc ?? this.before)!)) };
+  }
+  /** The one that was on the page comes first, or the one beside it if that is gone, and then the others behind it. */
+  private async goOn({ settings, texts, current, fresh }: Again): Promise<void> {
+    const places = new Map<OpenDocument, number>();
+    const gone: string[] = [];
+    for (const i of [...texts.keys()].sort((a, b) => Math.abs(a - current) - Math.abs(b - current))) {
+      const { path, draft } = texts[i];
+      const behind = !!this.doc;
+      const doc = (draft && (await this.recover(draft, behind))) || (path ? await this.open(path, { behind }) : fresh && this.fresh(fresh[i], { behind }));
+      if (doc) places.set(doc, i);
+      else if (path) gone.push(fileName(path));
     }
-    if (current < 0) this.start.show(info.recent, info.drafts);
-    else this.turnTo(this.docs[current] ?? this.docs[0]);
-    this.status.say('');
+    this.docs.sort((a, b) => places.get(a)! - places.get(b)!);
+    if (current < 0) await this.showStart();
+    this.status.say(gone.length ? t('say.gone', { names: gone.join(', ') }) : !fresh && texts.some(({ draft }) => draft) ? t('say.recovered') : '');
     if (settings) this.act('settings');
+  }
+  /** Where somebody is in a text, for the next time. */
+  private keepPlace(doc: OpenDocument): void {
+    clearTimeout(doc.placeTimer);
+    doc.placeTimer = undefined;
+    const path = doc.path ?? doc.original?.path;
+    const { state } = doc.view;
+    if (path && state.doc.length) this.api.keepPlace(path, placeIn(state.doc, state.selection.main.head));
+  }
+  /** To where somebody was the last time, in the middle of the page. */
+  private goBack(doc: OpenDocument, place: InText): void {
+    const { view } = doc;
+    const at = findPlace(view.state.doc.toString(), place);
+    const there = EditorView.scrollIntoView(at, { y: 'center' });
+    view.dispatch({ selection: { anchor: at }, ...(this.doc === doc && { effects: there }) });
+    if (this.doc !== doc) doc.place = there;
   }
 
   // -------------------------------------------------------------- settings
@@ -293,12 +346,13 @@ export class App {
 
   // -------------------------------------------------------------- documents
 
-  /** Opens a document: beside the one on the page, or in the place of another one. */
-  private use(content: Content, about: Partial<OpenDocument> & { name: string; dirty?: boolean }, extra: Pick<Loaded, 'crlf' | 'urls'> = { crlf: false, urls: [] }, instead = this.unused()): OpenDocument {
+  /** Opens a document. */
+  private use(content: Content, about: Partial<OpenDocument> & { name: string; dirty?: boolean }, extra: Pick<Loaded, 'crlf' | 'urls'> = { crlf: false, urls: [] }, where: Where = {}): OpenDocument {
+    const instead = where.instead ?? (where.behind ? undefined : this.unused());
     const next = instead ?? this.doc ?? this.before;
     // What takes the place of one that is not on the page stays off the page as well.
-    const behind = !!instead && !!this.doc && this.doc !== instead;
-    if (this.doc && !instead) this.putAside(this.doc);
+    const behind = where.behind || (!!instead && !!this.doc && this.doc !== instead);
+    if (this.doc && !instead && !behind) this.putAside(this.doc);
     const frame = h('div.editor', { class: content.format === 'docx' ? 'is-docx' : content.code ? 'is-code' : content.tex ? 'is-md is-tex' : 'is-md' });
     if (!behind) this.page.append(frame);
     let doc: OpenDocument | undefined;
@@ -380,7 +434,8 @@ export class App {
       enterInsert(view);
       if (wrote !== undefined) view.dispatch({ selection: { anchor: Math.min(wrote, view.state.doc.length) } });
     }
-    if (doc.beside) void this.beside.show(doc.beside);
+    if (doc.waits) void this.withPdf(doc);
+    else if (doc.beside) void this.beside.show(doc.beside);
     this.proof.comeBack(view);
   }
   /** Makes room for another one. The text stays as it is behind it, with the place in it and what can be undone. */
@@ -392,6 +447,7 @@ export class App {
     doc.place = view.scrollSnapshot();
     rest(view);
     doc.beside = this.beside.isOpen ? this.beside.pane.showing : undefined;
+    if (doc.placeTimer) this.keepPlace(doc);
     if (doc.draftTimer) void this.keepDraft(doc);
     this.before = doc;
     this.away();
@@ -416,6 +472,7 @@ export class App {
 
   /** It is not open any more. */
   private drop(doc: OpenDocument): void {
+    this.keepPlace(doc);
     clearTimeout(doc.draftTimer);
     if (doc === this.doc) this.away();
     if (doc === this.before) this.before = undefined;
@@ -446,61 +503,78 @@ export class App {
   private choice(doc = this.doc): Choice {
     return doc && isTex(doc.view.state) ? 'pdf' : (doc?.format ?? 'md');
   }
-  private fresh(choice: Choice, byMouse = false): void {
+  /** An empty one, or one with a name that there is no file for yet. */
+  private fresh(choice: Choice, { byMouse = false, about = { name: t('say.untitled') }, ...where }: Where & { byMouse?: boolean; about?: Partial<OpenDocument> & { name: string } } = {}): OpenDocument {
     const { settings } = this;
-    const about = { name: t('say.untitled') };
-    if (choice === 'docx') this.use({ format: choice, text: '', meta: newMeta(settings.docfont, settings.paragraphs) }, about);
-    else if (choice === 'md') this.use({ format: choice, text: '' }, about);
-    else {
-      this.use({ format: 'md', tex: true, text: newLatex(), hint: t('say.write') }, about);
-      this.toTheText();
-      void this.beside.show('set');
+    const doc = this.use(
+      choice === 'docx' ? { format: choice, text: '', meta: newMeta(settings.docfont, settings.paragraphs) }
+      : choice === 'md' ? { format: choice, text: '', code: about.code }
+      : { format: 'md', tex: true, text: newLatex(), hint: t('say.write') }, about, undefined, where);
+    if (choice === 'pdf') {
+      this.toTheText(doc);
+      if (this.doc === doc) void this.beside.show('set');
+      else doc.beside = 'set';
     }
-    if (byMouse) enterInsert(this.doc!.view);
+    if (byMouse) enterInsert(doc.view);
+    return doc;
+  }
+  /** As in Vim, `:e` with a new name begins a text that has it. The file is made when it is saved. */
+  private freshAt(path: string): OpenDocument {
+    const kind = kindFor(path);
+    const doc = this.fresh(formatOf(kind) === 'docx' ? 'docx' : isLatex(path) ? 'pdf' : 'md', { about: { name: fileName(path), path, kind, code: isCode(path) } });
+    this.status.say(t('say.new', { name: doc.name }));
+    return doc;
   }
   /** The first lines are for LaTeX. What somebody wants to see is the text. */
-  private toTheText({ view } = this.doc!): void {
+  private toTheText(doc: OpenDocument): void {
+    const { view } = doc;
     const place = isTex(view.state) && beginningOf(view.state.doc.toString());
     if (!place) return;
     view.dispatch({ selection: { anchor: place.at } });
-    requestAnimationFrame(() => {
-      if (view.state.selection.main.head === place.at) view.dispatch({ effects: EditorView.scrollIntoView(place.above, { y: 'start' }) });
+    const there = EditorView.scrollIntoView(place.above, { y: 'start' });
+    if (this.doc !== doc) doc.place = there;
+    else requestAnimationFrame(() => {
+      if (view.state.selection.main.head === place.at) view.dispatch({ effects: there });
     });
   }
 
   /** A file that somebody has opened. If the text of a PDF lies beside it, that is what there is to write in. */
-  private async receive(file: OpenedFile, instead?: OpenDocument): Promise<void> {
-    if (kindOf(file.bytes, file.name) !== 'pdf') this.show(file, {}, instead);
-    else {
+  private async receive(file: OpenedFile, where: Where = {}): Promise<OpenDocument | undefined> {
+    const isPdf = kindOf(file.bytes, file.name) === 'pdf';
+    if (isPdf) {
       const beside = `${stemOf(file.path)}.tex`;
-      if (!(await this.api.find(beside))) return void this.showPdf(file, instead); // That can take a while, and there is something to see meanwhile.
+      if (!(await this.api.find(beside))) return this.showPdf(file, where);
       const there = this.docs.find((doc) => this.isAt(beside, doc));
-      if (there) return this.turnTo(there);
-      const text = await this.api.read(beside);
-      this.show(text);
-      this.status.say(t('pdf.textBeside', { name: text.name }));
+      if (there && !where.behind) this.turnTo(there);
+      if (there) return there;
+      file = await this.api.read(beside);
     }
-    if (this.doc) this.toTheText();
-    await this.withPdf();
+    const doc = this.show(file, {}, where);
+    if (!doc) return undefined;
+    if (isPdf && this.doc === doc) this.status.say(t('pdf.textBeside', { name: file.name }));
+    if (file.place) this.goBack(doc, file.place);
+    else this.toTheText(doc);
+    await this.withPdf(doc);
+    return doc;
   }
   /** A LaTeX file comes with its PDF, if there is room for both and nobody has put it away. */
-  private async withPdf(): Promise<void> {
-    const { doc } = this;
-    if (!doc || !isTex(doc.view.state) || !this.beside.isWanted || this.page.clientWidth < 900 || !isWhole(doc.view.state.doc.toString())) return;
+  private async withPdf(doc: OpenDocument): Promise<void> {
+    doc.waits = this.doc !== doc;
+    if (doc.waits || !isTex(doc.view.state) || !this.beside.isWanted || this.page.clientWidth < 900 || !isWhole(doc.view.state.doc.toString())) return;
     // What was made from it the last time will do, if nothing has been written since.
     const last = doc.path && !doc.dirty ? await this.api.find(pdfOf(doc.path)) : undefined;
     const view = doc.path || !doc.original ? 'set' : 'original';
-    if (this.doc !== doc) return void (doc.beside = view); // For when somebody comes back to it.
+    if (this.doc !== doc) return void (doc.waits = true); // For when somebody comes back to it.
     void this.beside.show(view, last && last.modified >= doc.modified! && !sameFile(last.path, doc.original?.path) ? last.bytes : undefined);
   }
 
-  private show(file: OpenedFile, about: Partial<OpenDocument> = {}, instead?: OpenDocument): OpenDocument | undefined {
+  private show(file: OpenedFile, about: Partial<OpenDocument> = {}, where: Where = {}): OpenDocument | undefined {
     try {
       const code = file.path === this.rcPath || isCode(file.path);
       const loaded = loadDocument(file.bytes, file.name, code, this.settings);
       const origin = loaded.content.tex && originOf(loaded.content.text);
       const original = origin ? { path: this.api.resolve(origin, file.path), name: origin, pictures: async () => [] } : undefined;
-      const doc = this.use(loaded.content, { path: file.path, name: file.name, modified: file.modified, kind: loaded.kind, lost: loaded.lost, original, ...about }, loaded, instead);
+      const doc = this.use(loaded.content, { path: file.path, name: file.name, modified: file.modified, kind: loaded.kind, lost: loaded.lost, original, ...about }, loaded, where);
       if (!code) this.api.note(file.path, aboutText(readable(doc.view.state)));
       if (this.doc === doc && !file.writable) this.status.say(t('say.readOnly'));
       else if (this.doc === doc && loaded.lost.length) this.status.say(t('say.unread', { what: loaded.lost.join(', ') }), true);
@@ -514,24 +588,31 @@ export class App {
   /** The same document in another shape. What lies beside it stays there. */
   private showAgain(file: OpenedFile, doc: OpenDocument): OpenDocument | undefined {
     const beside = this.doc === doc && this.beside.isOpen ? this.beside.pane.showing : undefined;
-    const again = this.show(file, { ...(doc.original && { original: doc.original }), pdf: doc.pdf, beside: doc.beside }, doc);
+    const again = this.show(file, { ...(doc.original && { original: doc.original }), pdf: doc.pdf, beside: doc.beside }, { instead: doc });
     if (beside) void this.beside.show(beside);
     return again;
   }
 
-  /** The text of a PDF as LaTeX, with the PDF beside it. */
-  private async showPdf(file: OpenedFile, instead?: OpenDocument): Promise<void> {
+  /** The text of a PDF as LaTeX, with the PDF beside it. That can take a while, and there is something to see meanwhile. */
+  private async showPdf(file: OpenedFile, where: Where): Promise<OpenDocument | undefined> {
     let pdf: Pdf;
     try {
       pdf = await openPdf(file.bytes);
     } catch (error) {
-      return this.complain(t('say.unreadable', { name: file.name, reason: (error as Error).message }));
+      this.complain(t('say.unreadable', { name: file.name, reason: (error as Error).message }));
+      return undefined;
     }
-    let taken: Taken | undefined;
-    const original: Original = { path: file.path, name: file.name, bytes: file.bytes, pictures: async () => (await taken?.pictures()) ?? [] };
-    const doc = this.use({ format: 'md', tex: true, text: '', hint: t('pdf.reading', { name: file.name }) }, { name: `${stemOf(file.name)}.tex`, original }, undefined, instead);
+    const original: Original = { path: file.path, name: file.name, bytes: file.bytes, pictures: async () => [] };
+    const doc = this.use({ format: 'md', tex: true, text: '', hint: t('pdf.reading', { name: file.name }) }, { name: `${stemOf(file.name)}.tex`, original }, undefined, where);
     doc.frame.inert = true; // There is nothing to write in yet.
-    void this.beside.show('original');
+    if (this.doc === doc) void this.beside.show('original');
+    else doc.beside = 'original';
+    void this.takeText(doc, pdf, file, original);
+    return doc;
+  }
+  private async takeText(doc: OpenDocument, pdf: Pdf, file: OpenedFile, original: Original): Promise<void> {
+    let taken: Taken | undefined;
+    original.pictures = async () => (await taken?.pictures()) ?? [];
     try {
       taken = await takeText(pdf, file.name, file.bytes, (done, all) => this.doc === doc && this.status.say(t('pdf.progress', { done, all }), true));
     } catch (error) {
@@ -543,7 +624,8 @@ export class App {
     if (!taken) return;
     const { view } = doc;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: taken.latex }, annotations: Transaction.addToHistory.of(false) });
-    this.toTheText(doc);
+    if (file.place) this.goBack(doc, file.place);
+    else this.toTheText(doc);
     doc.saved = { text: view.state.doc };
     doc.words = countWords(readable(view.state));
     this.changed(doc, false);
@@ -555,41 +637,62 @@ export class App {
     this.status.say(taken.words ? t('pdf.read', { count: taken.pages }) + partly : t('pdf.scanned'), true);
   }
 
-  /** A file that is open already is only gone to. `again`: as it is on the disk, whatever has been written here since. */
-  private async open(path: string, again = false): Promise<void> {
-    const there = () => this.docs.find((doc) => this.isAt(path, doc));
-    if (there() && !again) return this.turnTo(there());
-    this.status.say(''); // What was said was about something else.
+  /**
+   * A file that is open already is only gone to. `again`: as it is on the disk, whatever has been
+   * written here since. `fresh`: somebody has typed the name, and may mean a new one, or a folder.
+   * `behind` is only for what was open the last time. If one of those is gone, that is not a problem.
+   */
+  private async open(path: string, { again = false, fresh = false, behind }: { again?: boolean; fresh?: boolean; behind?: boolean } = {}): Promise<OpenDocument | undefined> {
+    const there = () => (again ? undefined : this.docs.find((doc) => this.isAt(path, doc)));
+    const turn = () => {
+      const doc = there();
+      if (!behind) this.turnTo(doc);
+      return doc;
+    };
+    if (there()) return turn();
+    // What was said was about something else.
+    if (!behind) this.status.say('');
     try {
+      let what = fresh ? await this.api.look(path) : 'file';
+      if (!what && !/\.[^./\\]+$/.test(path)) {
+        path += { docx: '.docx', pdf: '.tex', md: '.md' }[this.choice()];
+        what = await this.api.look(path);
+      }
+      if (what === 'folder') return void (await this.tree.show(path));
+      if (!what && !/\.pdf$/i.test(path)) return there() ? turn() : this.freshAt(path);
       const file = await this.api.read(path);
-      if (there() && !again) this.turnTo(there()); // Somebody has asked for it twice.
-      else await this.receive(file, there());
+      // Somebody may have asked for it twice.
+      return there() ? turn() : await this.receive(file, { behind, instead: again ? this.docs.find((doc) => this.isAt(path, doc)) : undefined });
     } catch (error) {
-      this.complain((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+      if (behind === undefined) this.complain((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+      return undefined;
     }
   }
   /** Says why a file does not open, where it can be seen. */
   private complain(problem: string): void {
     if (this.doc) this.status.say(problem, true);
-    else void this.showStart(problem);
+    else this.complaint = this.showStart(problem);
   }
+  private complaint: Promise<void> | undefined;
 
-  private async recover(id: string): Promise<void> {
+  private async recover(id: string, behind = false): Promise<OpenDocument | undefined> {
     const there = this.docs.find((doc) => doc.id === id);
-    if (there) return this.turnTo(there);
-    const draft = await this.api.readDraft(id);
-    if (!draft) return this.showStart();
+    if (there) this.turnTo(there);
+    const draft = there ? undefined : await this.api.readDraft(id);
+    if (!draft) return there;
     const loaded = loadDocument(draft.data, draft.tex ? 'draft.tex' : `draft.${draft.format}`, !!draft.path && isCode(draft.path), this.settings);
     const file = draft.path ? await this.api.find(draft.path) : undefined;
     const kind = draft.path ? kindFor(draft.path) : loaded.kind;
     const doc = this.use(loaded.content, {
       id, name: draft.path ? fileName(draft.path) : (draft.name ?? t('say.untitled')), path: draft.path, modified: file?.modified, original: draft.original ? laterFrom(this.api, draft.original) : undefined, ...(formatOf(kind) === draft.format && { kind }),
-    }, loaded);
+    }, loaded, { behind });
     // Nothing in the file is known to be the same, so it counts as changed until it is saved.
     doc.saved = { text: doc.view.state.doc.append(doc.view.state.toText('\0')) };
     this.changed(doc, false);
-    this.status.say(t('say.recovered'));
-    void this.withPdf();
+    if (draft.at) this.goBack(doc, { at: draft.at, near: '', before: 0 });
+    if (this.doc === doc) this.status.say(t('say.recovered'));
+    void this.withPdf(doc);
+    return doc;
   }
 
   /** The first page. What is open stays open behind it. */
@@ -667,7 +770,8 @@ export class App {
       const old = tex && moves ? await this.keepOldPdf(doc, target) : undefined;
       state = doc.view.state;
       const written = await writeDocument(state, kind, this.settings, { crlf: doc.crlf, folder: tex ? folder : encodeURI(folder), tex });
-      const result = await this.api.save({ path: target, bytes: written.bytes, modified: same && !force ? doc.modified : undefined, mustBeNew: !same && !asked && !force });
+      // What has a name but has never been a file must not take the place of one that has come there since.
+      const result = await this.api.save({ path: target, bytes: written.bytes, modified: same && !force ? doc.modified : undefined, mustBeNew: (same ? doc.modified === undefined : !asked) && !force });
       if (!result.ok) {
         if (result.reason === 'changed') {
           if (await this.api.confirm(t('dialog.changedByOthers', { name: doc.name }), t('dialog.theirsLost'), t('dialog.saveAnyway'), t('dialog.cancel'))) return this.write(name, true, moveThere, doc);
@@ -699,6 +803,8 @@ export class App {
         }
         this.describe();
       }
+      // What was different is saved now.
+      if (moves) compareWith(now.view, null);
       const here = this.doc === now; // It may have been saved behind another one.
       if (here) this.status.say(says);
       if (moves && tex && isWhole(now.view.state.doc.toString())) void this.savePdf(now, this.beside.set('save', undefined, now), old);
@@ -779,6 +885,7 @@ export class App {
     const { saved } = doc;
     const rich = state.field(richField, false);
     const dirty = !(state.doc.eq(saved.text) && (!rich || (!!saved.rich && sameRich(rich, saved.rich) && sameLook(state.field(metaField), saved.meta))));
+    doc.placeTimer ??= setTimeout(() => this.keepPlace(doc), 1000);
     if (dirty !== doc.dirty) {
       doc.dirty = dirty;
       this.describe();
@@ -814,7 +921,7 @@ export class App {
     if (this.settings.autosave && doc.path && !doc.code) return void this.write('', false, false, doc);
     const { bytes } = await writeDocument(doc.view.state, doc.format === 'docx' ? 'docx' : 'text', this.settings, { bare: true });
     const { id, path, format, original } = doc;
-    await this.api.writeDraft({ id, title: path || original ? doc.name : suggestName(doc.view.state), format, path, saved: Date.now(), data: bytes, ...(isTex(doc.view.state) && { tex: true }), ...(original && { name: doc.name, original: original.path }) });
+    await this.api.writeDraft({ id, title: path || original ? doc.name : suggestName(doc.view.state), format, path, saved: Date.now(), data: bytes, at: doc.view.state.selection.main.head, ...(isTex(doc.view.state) && { tex: true }), ...(original && { name: doc.name, original: original.path }) });
   }
 
   private peek: ReturnType<typeof setTimeout> | undefined;
@@ -864,7 +971,7 @@ export class App {
     const { doc, docs } = this;
     const title = doc ? `${doc.name}${doc.dirty ? '*' : ''}` : 'Foxy Word';
     document.title = title;
-    this.api.describe({ title, path: doc?.path, dirty: docs.some(({ dirty }) => dirty), busy: this.jobs.size > 0, format: doc?.format });
+    this.api.describe({ title, path: doc?.path, dirty: docs.some(({ dirty }) => dirty), busy: this.jobs.size > 0, format: doc?.format, open: this.begun ? this.opened() : undefined });
     this.tree.refresh();
     // When there is only one, its name is at the bottom, and that is enough.
     const several = docs.length > 1 || (!doc && docs.length > 0 && !this.unused());
@@ -905,7 +1012,7 @@ export class App {
       case 'close-tab': return openModal() ? openModal()!.close() : void (doc && this.docs.length > 1 ? this.leave(doc) : this.closing());
       case 'new-window': return this.api.openWindow();
       case 'files': return void this.tree.toggle();
-      case 'open': return void this.api.openDialog().then((path) => (path ? this.open(path) : this.focus()));
+      case 'open': return void this.api.openDialog().then((path) => void (path ? this.open(path) : this.focus()));
       case 'settings': return settingsWindow({ settings: () => this.settings, change: (name, value) => this.change(name, value), chooseFont: (name) => void this.chooseFont(name), editRc: () => void this.open(this.rcPath), closed: () => this.focus() });
       case 'fox':
         this.companion.greet(false);
@@ -981,6 +1088,18 @@ export class App {
         if (onlyDoc()) view.dispatch(view.state.replaceSelection(PAGE_BREAK), { scrollIntoView: true, userEvent: 'input' });
         return;
       case 'scripts': return void this.chooseScript();
+      case 'headings': return this.chooseHeading(view);
+      case 'changes': return void this.showChanges(doc);
+      case 'no-changes':
+        compareWith(view, null);
+        return this.status.say('');
+      case 'grep': {
+        // What is marked is probably what somebody wants to find.
+        const { from, to } = view.state.selection.main;
+        const marked = modeOf(view).startsWith('visual') && to - from < 80 ? view.state.sliceDoc(from, to).trim() : '';
+        return commandLine(view, `grep ${marked.includes('\n') ? '' : marked}`);
+      }
+      case 'move-up': case 'move-down': return void movePast(view, id === 'move-up' ? -1 : 1);
       case 'learn': return this.learn('right');
       case 'grammar': {
         if (doc.code) return this.status.say(t('say.plainText'));
@@ -1182,10 +1301,15 @@ export class App {
       this.output.hide();
       return true;
     }
+    if (event.key === 'Escape' && this.doc && changesIn(this.doc.view.state) && modeOf(this.doc.view) === 'normal' && !pendingKeys(this.doc.view)) {
+      this.act('no-changes');
+      return true;
+    }
     if (event.key === 'Escape' && this.doc && this.proof.isReading(this.doc.view) && modeOf(this.doc.view) === 'normal' && !pendingKeys(this.doc.view)) {
       this.proof.stop();
       return true;
     }
+    if (/^Arrow(?:Up|Down)$/.test(event.key) && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && this.doc && !this.doc.code) return run(event.key === 'ArrowUp' ? 'move-up' : 'move-down');
     if (!mod || event.altKey) return false;
     if (event.key === 'Enter') return run('page-break');
     if (/^[+=]$/.test(event.key)) return run('zoom-in');
@@ -1246,6 +1370,42 @@ export class App {
     return row;
   }
 
+  /** What has changed since the text was saved, or that it is time to put that away. */
+  private async showChanges(doc: OpenDocument): Promise<void> {
+    const { view } = doc;
+    if (changesIn(view.state)) return this.act('no-changes');
+    if (!doc.path || doc.modified === undefined) return this.status.say(t('changes.never'));
+    let before: string;
+    try {
+      // From the disk, where somebody else may have been.
+      const file = await this.api.read(doc.path, true);
+      const { content, urls } = loadDocument(file.bytes, file.name, doc.code, this.settings);
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      before = content.text;
+    } catch (error) {
+      return this.status.say((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true);
+    }
+    if (this.doc !== doc) return;
+    if (before === view.state.doc.toString()) return this.status.say(t(doc.dirty ? 'changes.looks' : 'changes.none'));
+    compareWith(view, before);
+    const all = changesIn(view.state)!;
+    const words = (of: 'gone' | 'came') => all.reduce((sum, each) => sum + countWords(each[of]), 0);
+    this.status.say(t('changes.shown', { count: all.length, more: words('came'), fewer: words('gone') }), true);
+  }
+  /** A table of contents. The numbers are how many words there are in each part. */
+  private chooseHeading(view: EditorView): void {
+    const { state } = view;
+    const all = headingsOf(state);
+    if (!all.length) return this.status.say(t('headings.none'));
+    const here = all.findLast(({ at }) => at <= state.selection.main.head);
+    picker('headings', t('headings.title'), all.map((heading, i) => {
+      const { from, to } = partOf(all, i, state.doc.length);
+      return {
+        title: h('span', { style: { 'padding-left': `${(heading.level - 1) * 1.4}em` } }, heading.text), about: countWords(readable(state, from, to)).toLocaleString(locale()), words: heading.text, current: heading === here,
+        run: () => leap(view, heading.at, 'start'),
+      };
+    }), { placeholder: t('headings.search'), onClose: () => this.focus() });
+  }
   /** The files that are open, to choose from. */
   private chooseFile(): void {
     const { docs } = this;
@@ -1427,9 +1587,9 @@ export class App {
           // The same file once more means as it is on the disk.
           const again = this.isAt(path, doc) && (!name || force);
           if (again && doc.dirty && !force) return this.status.say(t('say.unsavedOpen'), true);
-          void this.open(path, again);
+          void this.open(path, { again, fresh: true });
         },
-        fresh: () => this.fresh(this.choice()),
+        fresh: () => void this.fresh(this.choice()),
         turn: (by, at) => {
           if (at === undefined) return this.step(by);
           const doc = this.docs.at(at);
@@ -1486,6 +1646,9 @@ export class App {
           const { doc } = this;
           if (doc && !doc.code) void this.proof.start(doc.view, lines && this.lines(lines));
         },
+        grep: (line) => void this.grep.start(line),
+        hits: { show: () => this.grep.show(), step: (by) => this.grep.step(by), go: (at) => void this.grep.go(at) },
+        move: (steps) => void (this.doc && movePast(this.doc.view, steps)),
         nothingWrong: () => this.status.say(this.notSpelt() ?? t('spell.nothing')),
         correct: (which) => this.correct(which),
         learn: (as, back) => {
@@ -1501,8 +1664,8 @@ export class App {
     const { api } = this;
     api.on('command', (id) => this.act(id, 'system'));
     // Several can come at once, and they keep their order.
-    let opening = Promise.resolve();
-    api.on('open', (path) => void (opening = opening.then(() => this.open(path))));
+    let opening: Promise<unknown> = Promise.resolve();
+    api.on('open', (path) => void (opening = opening.then(() => this.open(path, { fresh: true }))));
     api.on('rc', (text) => text !== this.rc && this.useRc(text));
     api.on('words', (text) => (this.checker.words = text));
     api.on('fullscreen', (on) => this.framed(!on));
@@ -1527,10 +1690,13 @@ export class App {
       event.stopPropagation();
       const paths = [...event.dataTransfer!.files].map((file) => api.pathOf(file)).filter(Boolean);
       void (async () => {
-        for (const path of paths) await this.open(path);
+        for (const path of paths) await this.open(path, { fresh: true }); // It may be a folder.
       })();
     }, true);
-    window.addEventListener('beforeunload', () => this.docs.forEach((doc) => void this.keepDraft(doc)));
+    window.addEventListener('beforeunload', () => this.docs.forEach((doc) => {
+      this.keepPlace(doc);
+      void this.keepDraft(doc);
+    }));
     document.fonts.ready.then(() => this.measure());
     this.page.addEventListener('mousedown', () => !this.menu.isOpen || this.menu.hide());
   }

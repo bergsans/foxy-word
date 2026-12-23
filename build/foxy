@@ -1,0 +1,43 @@
+#!/bin/sh
+# Opens texts in Foxy Word from a terminal:
+#
+#   foxy chapter.md letter.docx
+#
+# A name that there is no file for begins a new text, and a folder opens in the file panel.
+# This lies inside the program, and `npm run app` makes a link to it. The program is where
+# the link leads.
+
+here=$0
+while [ -L "$here" ]; do
+  to=$(readlink "$here")
+  case $to in
+    /*) here=$to ;;
+    *) here=$(dirname "$here")/$to ;;
+  esac
+done
+here=$(cd "$(dirname "$here")" && pwd -P)
+
+# The program may be running already, somewhere else.
+new=
+for name do
+  shift
+  case $name in
+    /*) ;;
+    *) name=$PWD/$name ;;
+  esac
+  case $name in
+    *.md | *.docx | *.doc | *.rtf | *.tex | *.pdf) [ -f "$name" ] || new=yes ;;
+    *) new=yes ;;
+  esac
+  set -- "$@" "$name"
+done
+
+if [ "$(uname)" = Darwin ]; then
+  app=${here%/Contents/Resources}
+  # A Mac only hands over files that are there, of the kinds that the program is known for.
+  # The others go to another copy of it, which gives them to the first one and closes.
+  [ -n "$new" ] && exec open -n -a "$app" --args "$@"
+  exec open -a "$app" "$@"
+fi
+# The terminal is free again at once.
+nohup "$here/../foxy-word" "$@" >/dev/null 2>&1 &

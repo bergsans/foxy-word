@@ -11,6 +11,14 @@ export const OPENABLE = ['.md', '.markdown', '.mdown', '.txt', '.text', '.docx',
 export const isLatex = (name: string): boolean => /\.(tex|latex|ltx)$/i.test(name);
 export const formatOf = (kind: FileKind): Format => (kind === 'text' || kind === 'pdf' ? 'md' : 'docx');
 
+export function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes); // An old text file from Windows.
+  }
+}
+
 /** Goes by what is in the file, since the name is only what somebody has called it. */
 export function kindOf(bytes: Uint8Array, name: string): FileKind {
   const start = String.fromCharCode(...bytes.subarray(0, 1024));

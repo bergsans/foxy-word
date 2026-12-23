@@ -209,6 +209,32 @@ export function cut(rich: Rich, doc: Text, from: number, to: number): Slice {
   return { text: doc.sliceString(from, to), lines: rich.lines.slice(first - 1, last), spans };
 }
 
+/** Two pieces of whole lines change places, and what is between them stays there. Offsets and lines are those of the text before that. */
+export function swapped(rich: Rich, doc: Text, first: { from: number; to: number }, second: { from: number; to: number }): Rich {
+  const pieces = [first, { from: first.to, to: second.from }, second];
+  const by = [second.to - first.to, second.to - second.from - (first.to - first.from), first.from - second.from];
+  const spans: Span[] = [];
+  for (const span of rich.spans) {
+    if (span.to < first.from || span.from > second.to || (span.mark !== 'anchor' && (span.to === first.from || span.from === second.to))) {
+      spans.push(span);
+      continue;
+    }
+    if (span.mark === 'anchor') {
+      const i = span.from <= first.to ? 0 : span.from < second.from ? 1 : 2;
+      spans.push({ ...span, from: span.from + by[i], to: span.to + by[i] });
+      continue;
+    }
+    // Something that goes on from one piece into the next is taken apart.
+    if (span.from < first.from) spans.push({ ...span, to: first.from });
+    if (span.to > second.to) spans.push({ ...span, from: second.to });
+    for (const [i, { from, to }] of pieces.entries()) if (span.from < to && span.to > from) spans.push({ ...span, from: Math.max(span.from, from) + by[i], to: Math.min(span.to, to) + by[i] });
+  }
+  const at = (pos: number) => doc.lineAt(pos).number - 1;
+  const [a, b, c, d] = [at(first.from), at(first.to) + 1, at(second.from), at(second.to) + 1];
+  const { lines } = rich;
+  return { lines: [...lines.slice(0, a), ...lines.slice(c, d), ...lines.slice(b, c), ...lines.slice(a, b), ...lines.slice(d)], spans: tidySpans(spans) };
+}
+
 /** True when a piece carries no formatting at all, and can be treated as plain text. */
 export const isPlain = (slice: Rich): boolean => slice.spans.length === 0 && slice.lines.every((p) => p === BODY || samePara(p, BODY));
 

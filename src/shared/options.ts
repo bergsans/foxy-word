@@ -23,6 +23,7 @@ export interface Settings {
   spell: boolean;
   spelllang: 'auto' | Language;
   autosave: boolean;
+  resume: boolean;
   latex: boolean;
   displaylines: boolean;
   clipboard: 'unnamed' | 'off';
@@ -83,6 +84,7 @@ export const OPTIONS: OptionDef[] = [
   { name: 'spell', type: 'bool', default: true, group: 'writing' },
   { name: 'spelllang', aliases: ['spl'], type: 'choice', default: 'auto', group: 'writing', choices: ['auto', ...LANGUAGE_NAMES] },
   { name: 'autosave', aliases: ['aw'], type: 'bool', default: false, group: 'writing' },
+  { name: 'resume', type: 'bool', default: true, group: 'writing' },
   { name: 'latex', aliases: ['tex'], type: 'bool', default: true, group: 'writing' },
   { name: 'displaylines', type: 'bool', default: true, group: 'keys' },
   { name: 'swedishkeys', aliases: ['swe'], type: 'bool', default: true, group: 'keys' },

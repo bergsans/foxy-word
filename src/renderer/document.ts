@@ -1,6 +1,6 @@
 // Between the bytes of a file and what the editor holds.
 import { t } from '../shared/i18n';
-import { formatOf, isLatex, kindFor, kindOf, newMeta, type DocMeta, type DocObject, type FileKind, type RichDocument } from '../shared/document';
+import { decodeText, formatOf, isLatex, kindFor, kindOf, newMeta, type DocMeta, type DocObject, type FileKind, type RichDocument } from '../shared/document';
 import type { Settings } from '../shared/options';
 import { BODY, startsWithIndent } from '../shared/rich';
 import type { EditorState } from '@codemirror/state';
@@ -34,14 +34,6 @@ export interface Loaded {
   crlf: boolean;
   /** Pictures that were unpacked for showing. */
   urls: string[];
-}
-
-function decodeText(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes); // An old text file from Windows.
-  }
 }
 
 /** Some files are other things than their names say. They are read as what they are. */

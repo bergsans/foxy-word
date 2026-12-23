@@ -64,6 +64,8 @@ export const HELP: HelpEntry[] = [
   entry('scroll', 'move', ['<C-d>', '<C-u>', '<C-f>', '<C-b>']),
   entry('center', 'move', ['zz', 'zt', 'zb']),
   entry('jump-back', 'move', ['<C-o>', '<C-i>']),
+  entry('headings', 'move', ['gO', '<Space>O', ':toc<CR>']),
+  entry('headings-next', 'move', [']]', '[[']),
   entry('marks', 'move', ['ma', "'a"]),
 
   // change
@@ -81,7 +83,7 @@ export const HELP: HelpEntry[] = [
   entry('copy', 'change', ['yiw', 'yy', '<Mod-c>']),
   entry('paste', 'change', ['p', 'P', '<Mod-v>']),
   entry('cut', 'change', ['dd', 'diw', '<Mod-x>']),
-  entry('move-paragraph', 'change', ['dd', 'p']),
+  entry('move-paragraph', 'change', ['<A-Up>', '<A-Down>', ']e', '[e']),
   entry('swap', 'change', ['xp', 'ddp']),
   entry('clips', 'change', ['<Space>y']),
   entry('registers', 'change', ['"ayy', '"ap']),
@@ -129,6 +131,8 @@ export const HELP: HelpEntry[] = [
   entry('clear-search', 'search', ['<Esc>', ':noh<CR>']),
   entry('substitute', 'search', [':%s/{{old}}/{{new}}/g<CR>']),
   entry('substitute-selection', 'search', [':s/{{old}}/{{new}}/g<CR>']),
+  entry('grep', 'search', [':grep {{fox}}<CR>', '<Space>/']),
+  entry('grep-next', 'search', [':cn<CR>', ':cp<CR>', ':copen<CR>']),
 
   // spelling
   entry('spell', 'spell', ['<Space>S', ':set nospell<CR>']),
@@ -141,6 +145,7 @@ export const HELP: HelpEntry[] = [
   // files
   entry('save', 'files', [':w<CR>', '<Space>w', '<Mod-s>']),
   entry('save-as', 'files', [':w {{chapter}}.docx<CR>', '<Mod-S-s>']),
+  entry('changes', 'files', ['<Space>d', ':DiffOrig<CR>', ']c', '[c']),
   entry('quit', 'files', [':q<CR>', ':wq<CR>', 'ZZ']),
   entry('files', 'files', ['<Space>e', '<Mod-S-e>']),
   entry('files-change', 'files', ['a', 'A', 'r', 'd']),
@@ -149,7 +154,7 @@ export const HELP: HelpEntry[] = [
   entry('tabs-next', 'files', ['gt', 'gT', '3gt', ':bn<CR>', ':bp<CR>']),
   entry('tabs-other', 'files', ['<Space><Space>', '<C-6>', '<C-o>']),
   entry('tabs-list', 'files', [':ls<CR>', ':b {{name}}<CR>']),
-  entry('new', 'files', ['<Space>n', '<Mod-n>']),
+  entry('new', 'files', ['<Space>n', '<Mod-n>', ':e {{name}}.md<CR>']),
   entry('formats', 'files', []),
   entry('pdf', 'files', [':export text.pdf<CR>']),
   entry('pdf-beside', 'files', ['<Space>v', ':make<CR>', '<C-w>l']),
@@ -158,6 +163,8 @@ export const HELP: HelpEntry[] = [
   entry('insert-file', 'files', [':r {{name}}.md<CR>']),
   entry('drafts', 'files', ['<Space>n']),
   entry('autosave', 'files', [':set autosave<CR>']),
+  entry('resume', 'files', [':set noresume<CR>']),
+  entry('terminal', 'files', []),
   entry('words-count', 'files', ['g<C-g>']),
 
   // look

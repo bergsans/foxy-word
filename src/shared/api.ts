@@ -1,6 +1,8 @@
 // What the window can ask of the computer. The preload script puts this on
 // `window.foxy`; everything else in the window is an ordinary web page.
 import type { FileKind, Format } from './document';
+import type { GrepRequest, GrepResult } from './grep';
+import type { Place } from './place';
 import type { Tongue } from './spelling/speller';
 
 export interface OpenedFile {
@@ -10,6 +12,14 @@ export interface OpenedFile {
   modified: number;
   /** False when the file is locked or belongs to someone else. */
   writable: boolean;
+  /** Where somebody was in it the last time. */
+  place?: Place;
+}
+/** The texts that a window holds, in the order of their tabs. */
+export interface OpenTexts {
+  texts: { path?: string; draft?: string }[];
+  /** The one on the page. */
+  current: number;
 }
 export interface SaveRequest {
   path: string;
@@ -35,6 +45,8 @@ export interface Draft {
   name?: string;
   /** The PDF that it was taken from. */
   original?: string;
+  /** Where somebody was in it. */
+  at?: number;
 }
 export interface Recent {
   path: string;
@@ -53,11 +65,10 @@ export interface StartInfo {
   /** What somebody has added to the word lists. */
   words: string;
   version: string;
-  file?: OpenedFile;
-  /** Where the other files are, when it was started with several. */
-  others: string[];
-  /** Why the file it was started with could not be read. */
-  problem?: string;
+  /** The files that it was started with. */
+  files: string[];
+  /** What was open the last time. */
+  again?: OpenTexts;
   recent: Recent[];
   drafts: Omit<Draft, 'data'>[];
 }
@@ -139,6 +150,10 @@ export interface FoxyApi {
   read(path: string, aside?: boolean): Promise<OpenedFile>;
   /** The same for a file that may not be there. */
   find(path: string): Promise<OpenedFile | undefined>;
+  /** What there is at a place, if there is anything. */
+  look(path: string): Promise<'file' | 'folder' | undefined>;
+  /** Where somebody is in a text, for the next time. */
+  keepPlace(path: string, place: Place): void;
   /** Where a file lies that was dropped on the window. */
   pathOf(file: File): string;
   save(request: SaveRequest): Promise<SaveResult>;
@@ -161,8 +176,8 @@ export interface FoxyApi {
   watch(folders: string[]): void;
   /** Where a name typed on the command line leads. */
   resolve(name: string, from?: string): string;
-  /** Tells the system what the window holds, for its title and for unsaved changes. `busy`: a file is still being made. */
-  describe(state: { title: string; path?: string; dirty: boolean; busy?: boolean; format?: Format }): void;
+  /** Tells the system what the window holds, for its title and for unsaved changes. `busy`: a file is still being made. `open`: what to open again the next time. */
+  describe(state: { title: string; path?: string; dirty: boolean; busy?: boolean; format?: Format; open?: OpenTexts }): void;
   /** Whether the system's own window buttons should show. */
   frame(visible: boolean, colours: { paper: string; ink: string }): void;
   fullScreen(on?: boolean): void;
@@ -179,6 +194,8 @@ export interface FoxyApi {
   readDraft(id: string): Promise<Draft | undefined>;
   removeDraft(id: string): Promise<void>;
 
+  /** Searches all the texts in a folder. Another search takes the place of one that is not done. */
+  grep(request: GrepRequest): Promise<GrepResult>;
   run(request: ShellRequest): Promise<ShellResult>;
   stop(id: number): void;
   scripts(): Promise<Script[]>;

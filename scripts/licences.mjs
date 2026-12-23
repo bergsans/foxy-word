@@ -15,6 +15,7 @@ const OTHERS = [
   { name: 'Readers for pictures in PDF files', about: 'BSD-2-Clause, BSD-3-Clause, Apache-2.0 and MIT', folder: 'src/renderer/public/pdf/wasm' },
   { name: 'The Swedish word list', about: 'CC-BY-4.0, from SALDO and Språkbanken Text, https://spraakbanken.gu.se, changed', files: ['src/renderer/public/words/LICENSE-sv.txt'] },
   { name: 'The English word list', about: 'from SCOWL, http://wordlist.aspell.net, changed', files: ['src/renderer/public/words/LICENSE-en.txt'] },
+  { name: 'ripgrep', about: 'MIT, https://github.com/BurntSushi/ripgrep', files: ['scripts/licences/ripgrep.txt'] },
   { name: 'llama.cpp', about: 'MIT, https://github.com/ggml-org/llama.cpp', like: 'node_modules/node-llama-cpp/LICENSE', copyright: 'Copyright (c) 2023-2026 The ggml authors' },
   // A plain Node goes along on Linux. See pack.mjs.
   ...(process.platform === 'linux' ? [{ name: 'Node.js', about: 'MIT, https://nodejs.org', files: [join(dirname(dirname(process.execPath)), 'LICENSE')] }] : []),
@@ -56,7 +57,7 @@ async function alongWith(name, from, seen = new Set()) {
 
 const read = async (files) => (await Promise.all(files.map((file) => readFile(file, 'utf8')))).map((text) => text.replace(/\r\n/g, '\n').trim()).join('\n\n');
 export async function writeLicences(target = 'dist/licences.txt') {
-  await alongWith('node-llama-cpp', resolve('.'));
+  for (const name of ['node-llama-cpp', '@vscode/ripgrep']) await alongWith(name, resolve('.'));
   const { devDependencies } = JSON.parse(await readFile('package.json', 'utf8'));
   for (const name of Object.keys(devDependencies)) if (name.startsWith('@fontsource/')) packages.add(resolve('node_modules', name));
   /** The same words are there once, below the names of all who use them. */

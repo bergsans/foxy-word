@@ -30,6 +30,9 @@
       "save": "Save",
       "clips": "Clipboard",
       "pdf": "PDF",
+      "headings": "Headings",
+      "grep": "Search all",
+      "changes": "Changes",
       "bold": "Bold",
       "italic": "Italic",
       "underline": "Underline",
@@ -115,6 +118,39 @@
     "saved_one": "{{count}} file saved.",
     "saved_other": "{{count}} files saved.",
     "unchanged": "Everything is saved already."
+  },
+  "headings": {
+    "title": "Headings",
+    "search": "Search the headings",
+    "none": "There are no headings in this text.",
+    "last": "There is no other heading that way."
+  },
+  "grep": {
+    "title_one": "{{count}} place with “{{pattern}}” in {{folder}}",
+    "title_other": "{{count}} places with “{{pattern}}” in {{folder}}",
+    "many_one": "The first place with “{{pattern}}” in {{folder}}",
+    "many_other": "The first {{count}} places with “{{pattern}}” in {{folder}}",
+    "filter": "Search what was found",
+    "searching": "Searching {{folder}} …",
+    "none": "“{{pattern}}” is not in {{folder}}.",
+    "found_one": "“{{pattern}}” is in {{count}} place. :copen shows it.",
+    "found_other": "“{{pattern}}” is in {{count}} places. :copen shows them.",
+    "at": "{{at}} of {{count}}: {{pattern}}. :cn goes to the next one.",
+    "last": "There are no more of them that way.",
+    "before": "Nothing has been searched for yet. :grep searches all the texts in the folder.",
+    "what": "Write what to look for: :grep fox",
+    "nowhere": "There is no folder to search. Open a file or a folder first.",
+    "flag": "{{flag}} is not for use here. -w looks for whole words, and -g *.md only in files like that.",
+    "missing": "ripgrep is not on this computer. Run npm install and npm run app again."
+  },
+  "changes": {
+    "shown_one": "{{count}} change since you saved: +{{more}}, −{{fewer}} words. ]c goes there, Esc hides it.",
+    "shown_other": "{{count}} changes since you saved: +{{more}}, −{{fewer}} words. ]c goes to the next, Esc hides them.",
+    "none": "Nothing has changed since you saved.",
+    "looks": "The words are the same. Only the form has changed.",
+    "never": "The text has never been saved, so there is nothing to compare it with.",
+    "last": "There is no other change that way.",
+    "first": "Space d shows what has changed since you saved."
   },
   "clips": {
     "title": "Clipboard",
@@ -241,6 +277,8 @@
     "readOnly": "The file is read-only. Save it under another name if you change anything.",
     "unreadable": "{{name}}: {{reason}}",
     "recovered": "The draft is back. Save it with :w.",
+    "new": "{{name}} is new. The file is made when you save it.",
+    "gone": "No longer there: {{names}}.",
     "unsavedQuit": "You have not saved. :wq saves and closes, :q! closes anyway.",
     "unsavedClose": "{{name}} is not saved. Add ! to close it anyway.",
     "unsavedAll": "{{name}} is not saved. :wqa saves everything and quits, :qa! quits anyway.",
@@ -655,6 +693,10 @@
       "label": "Save automatically",
       "help": "Saves the file a second or so after you stop writing. Text that is not saved is always kept as a draft."
     },
+    "resume": {
+      "label": "Go on where you were",
+      "help": "The texts that were open the last time open again when the program starts."
+    },
     "latex": {
       "label": "LaTeX",
       "help": "Sets PDFs with LaTeX, if the computer has it. Otherwise Foxy Word prints them itself."
@@ -796,7 +838,7 @@
       },
       "swedish": {
         "title": "Keys on a Swedish keyboard",
-        "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time. å goes to the next misspelling, and Å to the one before. Turn it off with :set noswedishkeys.",
+        "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time, and gö and gä go to the heading before and the next one. å goes to the next misspelling, and Å to the one before. Turn it off with :set noswedishkeys.",
         "words": "swedish keyboard å ä ö brackets braces mac layout"
       },
       "language": {
@@ -892,6 +934,16 @@
         "more": "Ctrl+O goes back through your jumps and Ctrl+I forward.",
         "words": "go back jump list previous place"
       },
+      "headings": {
+        "title": "See all the headings",
+        "more": "Choose a heading to go there. The number is how many words there are under it.",
+        "words": "headings table of contents outline chapters sections overview navigate"
+      },
+      "headings-next": {
+        "title": "To the next heading or chapter, and the one before",
+        "more": "On a Swedish keyboard: gä and gö. d]] deletes everything up to the next heading.",
+        "words": "next heading previous heading jump chapter section"
+      },
       "marks": {
         "title": "Leave a mark and find your way back",
         "more": "ma puts the mark a where you are. An apostrophe and a take you back.",
@@ -964,8 +1016,8 @@
       },
       "move-paragraph": {
         "title": "Move a paragraph",
-        "more": "Cut the paragraph with dd, go to where you want it and press p.",
-        "words": "move paragraph line up down swap order"
+        "more": "The paragraph changes places with the one above it or below it, and the empty lines stay between them. In a list it is one item at a time. Mark several paragraphs first to move all of them. When it is a long way, dap and then p where you want it is quicker.",
+        "words": "move paragraph up down reorder swap order line"
       },
       "swap": {
         "title": "Swap two characters or lines",
@@ -1151,6 +1203,16 @@
         "more": "Select first. When you press : the range fills itself in.",
         "words": "replace in selection paragraph"
       },
+      "grep": {
+        "title": "Search all the texts in the folder",
+        "more": "The folder is the one that the file panel shows. Word files are searched too, but not PDF. ripgrep does the searching, so regular expressions work: :grep hats?. -w looks for whole words, and -g *.md only in files like that.",
+        "words": "grep ripgrep rg search all files folder everywhere find text in other files"
+      },
+      "grep-next": {
+        "title": "To the next match in the other texts",
+        "more": ":cn goes to the next place, :cp to the one before, and :copen shows the list again.",
+        "words": "next match results list grep quickfix"
+      },
       "save": {
         "title": "Save",
         "words": "save write file store"
@@ -1159,6 +1221,11 @@
         "title": "Save with a new name or in a new format",
         "more": "The name decides what it becomes: .docx or .doc is Word, .rtf is RTF, .md is Markdown, .tex is LaTeX, and .pdf is a PDF. The text is converted for you.",
         "words": "save as convert word markdown change format export docx doc rtf md tex latex old word"
+      },
+      "changes": {
+        "title": "See what you have changed since you saved",
+        "more": "New words have a colour behind them, and those that are gone are still there, struck out. ]c goes to the next change and [c to the one before. Esc hides them again.",
+        "words": "changes difference compare diff difforig what have I changed saved version"
       },
       "quit": {
         "title": "Quit",
@@ -1201,7 +1268,7 @@
       },
       "new": {
         "title": "New document",
-        "more": "Then choose MD, DOC or PDF with m, d or p.",
+        "more": "Then choose MD, DOC or PDF with m, d or p. :e with a name that is not there begins a new text with that name.",
         "words": "new file create new document start"
       },
       "formats": {
@@ -1235,12 +1302,22 @@
       },
       "drafts": {
         "title": "Get back unsaved text after a crash",
-        "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, the draft is on the first page next time.",
+        "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, all of it is there when you start it again. Drafts that do not open by themselves are on the first page.",
         "words": "crashed computer died gone lost recover draft unsaved disappeared forgot to save backup"
       },
       "autosave": {
         "title": "Save automatically",
         "words": "automatic saving autosave"
+      },
+      "resume": {
+        "title": "Go on where you were",
+        "more": "The texts that were open the last time open again when the program starts, and every text opens where you left it. With :set noresume you begin on the first page instead.",
+        "words": "old files open at start remember the place continue last files tabs reopen session restart"
+      },
+      "terminal": {
+        "title": "Open from the terminal",
+        "more": "Write foxy chapter.md in the terminal, tmux included. A name that is not there begins a new text, and foxy . shows the folder in the file panel.",
+        "words": "terminal foxy command shell tmux open file command line"
       },
       "words-count": {
         "title": "Count words and characters",

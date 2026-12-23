@@ -6,18 +6,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Draft, FileChange, FoxyApi, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
+import type { Draft, FileChange, FoxyApi, OpenTexts, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
 import { kindFor, newMeta, OPENABLE, type FileKind } from '../shared/document';
 import { language, languageOf, setLanguage, t } from '../shared/i18n';
+import type { GrepRequest } from '../shared/grep';
 import { defaults } from '../shared/options';
+import type { Place } from '../shared/place';
 import { BODY } from '../shared/rich';
 import { writeDocx, writeParts } from '../renderer/formats/docx-write';
 import { writeRtf } from '../renderer/formats/rtf-write';
 import { capsOff } from './caps';
 import { configFolder, rcPath, rcSaved, readRc, readWords, settings, watchConfig, writeRc, writeWords } from './config';
-import { changeFiles, drafts, FolderWatch, listFolder, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
+import { changeFiles, drafts, FolderWatch, listFolder, look, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
 import { Fox } from './fox';
+import { grep } from './grep';
 import { cleanUp, typeset } from './latex';
+import { closeMemory, forgetWindow, keepOpen, keepPlace, movePlaces, openIn, openLastTime, placeOf } from './memory';
 import { buildMenu } from './menu';
 import { run, scriptFolder, scripts, searchPath, stop } from './shell';
 
@@ -69,6 +73,8 @@ interface Open {
   mayClose: boolean;
   /** The page is there to listen. */
   ready: boolean;
+  /** Its texts are there. If the page falls over before that, it begins again without them. */
+  begun?: boolean;
 }
 const windows = new Map<number, Open>();
 let quitting = false;
@@ -85,7 +91,8 @@ function lastBounds(): Partial<Electron.Rectangle> {
   }
 }
 
-function createWindow(files: string[] = []): BrowserWindow {
+/** `again`: what was open in a window the last time. */
+function createWindow(files: string[] = [], again?: OpenTexts): BrowserWindow {
   const wanted = settings();
   const others = windows.size;
   const dark = wanted.theme === 'ember' || wanted.theme === 'slate' || (wanted.theme === 'auto' && nativeTheme.shouldUseDarkColors);
@@ -103,6 +110,7 @@ function createWindow(files: string[] = []): BrowserWindow {
   const { id } = window.webContents;
   const open: Open = { window, files, dirty: false, busy: false, mayClose: false, ready: false, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
   windows.set(id, open);
+  if (again) keepOpen(id, again, false);
 
   window.once('ready-to-show', () => {
     window.show();
@@ -127,6 +135,8 @@ function createWindow(files: string[] = []): BrowserWindow {
   window.on('closed', () => {
     open.watch.set([]);
     windows.delete(id);
+    // What was in the last one comes back the next time. The others have been closed for good.
+    if (windows.size && !quitting) forgetWindow(id);
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openLink(url);
@@ -206,12 +216,11 @@ const emptyWord = (name: string) => {
 function listen(): void {
   answer('start', async (open): Promise<StartInfo> => {
     const { window } = open;
-    const [file, ...others] = open.files.splice(0); // Only the first time. After that the window decides for itself.
+    const files = open.files.splice(0); // Only the first time. After that the window decides for itself.
+    const again = open.begun === false ? undefined : openIn(window.webContents.id);
+    open.begun = false;
     open.ready = true;
-    const opened = file ? await readDocument(file).catch((error: Error) => error) : undefined;
-    const problem = opened instanceof Error ? opened.message : undefined;
-    if (opened && !(opened instanceof Error)) void remember(opened.path);
-    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), words: readWords(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, others, problem, recent: await recent(), drafts: await drafts() };
+    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), words: readWords(), version: app.getVersion(), files, again, recent: await recent(), drafts: await drafts() };
   });
 
   // Files
@@ -239,8 +248,10 @@ function listen(): void {
   answer('read', async (_open, file: string, aside = false) => {
     const opened = await readDocument(path(file));
     if (opened.path !== rcPath() && !aside) void remember(opened.path);
-    return opened;
+    return { ...opened, place: placeOf(opened.path) };
   });
+  answer('look', (_open, file: string) => look(path(file)));
+  obey('keepPlace', (_open, file: string, { at, near, before }: Place) => keepPlace(path(file), { at: Number(at), near: String(near).slice(0, 100), before: Number(before) }));
   answer('find', (_open, file: string) => readDocument(path(file)).catch(() => undefined));
   answer('save', async (open, request: SaveRequest) => {
     const result = await saveDocument({ ...request, path: path(request.path) });
@@ -273,17 +284,23 @@ function listen(): void {
   // The file panel
   answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: t('dialog.chooseFolder'), buttonLabel: t('dialog.choose'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
   answer('list', (_open, folder: string) => listFolder(path(folder)));
-  answer('change', (_open, change: FileChange) => {
+  answer('change', async (_open, change: FileChange) => {
     path('path' in change ? change.path : change.folder);
-    return changeFiles(change, emptyWord);
+    const result = await changeFiles(change, emptyWord);
+    if (result.ok && result.path && change.kind === 'rename') movePlaces(change.path, result.path);
+    return result;
   });
   obey('watch', (open, folders: string[]) => open.watch.set(folders.map(path)));
 
   // The window
-  obey('describe', (open, state: { title: string; path?: string; dirty: boolean; busy?: boolean }) => {
+  obey('describe', (open, state: Parameters<FoxyApi['describe']>[0]) => {
     open.dirty = state.dirty;
     open.busy = !!state.busy;
     if (open.window.isDestroyed()) return;
+    if (state.open) {
+      open.begun = true;
+      keepOpen(open.window.webContents.id, state.open);
+    }
     open.window.setTitle(state.title);
     if (mac) {
       open.window.setRepresentedFilename(state.path ?? '');
@@ -321,6 +338,10 @@ function listen(): void {
   answer('removeDraft', (_open, id: string) => removeDraft(id));
 
   // Commands
+  answer('grep', (_open, request: GrepRequest) => grep({
+    folder: path(request.folder), pattern: String(request.pattern), capitals: request.capitals, flags: request.flags.map(String).filter((flag) => /^-[FPSUiswx]+$/.test(flag)), globs: request.globs.map(String),
+    unsaved: request.unsaved.map((each) => ({ path: path(each.path), text: String(each.text) })),
+  }));
   answer('run', ({ window }, request: ShellRequest) => run(`${window.webContents.id}:${request.id}`, request));
   obey('stop', ({ window }, id: number) => stop(`${window.webContents.id}:${id}`));
   answer('scripts', () => scripts());
@@ -349,7 +370,7 @@ function listen(): void {
 // ---------------------------------------------------------------- start and stop
 
 const filesIn = (args: string[], from: string): string[] =>
-  args.slice(app.isPackaged ? 1 : 2).filter((arg) => !arg.startsWith('-') && /\.\w+$/.test(arg)).map((name) => resolve(from, name));
+  args.slice(app.isPackaged ? 1 : 2).filter((arg) => arg && !arg.startsWith('-') && (app.isPackaged || /\.\w+$/.test(arg))).map((name) => resolve(from, name));
 /** They go to the window in front, beside what is open there. */
 const show = (files: string[]): void => {
   const open = windows.get(front()?.webContents.id ?? -1);
@@ -393,8 +414,11 @@ else {
       },
       words: (text) => toAll('words', text),
     });
-    createWindow(waiting?.length ? waiting : filesIn(process.argv, process.cwd())).once('ready-to-show', () => setTimeout(wakeFox, 1000)); // The window first.
+    const files = waiting?.length ? waiting : filesIn(process.argv, process.cwd());
     waiting = undefined;
+    const last = settings().resume ? openLastTime() : [];
+    for (const again of last.slice(0, -1)) createWindow([], again);
+    createWindow(files, last.at(-1)).once('ready-to-show', () => setTimeout(wakeFox, 1000)); // The window first.
     void searchPath(); // Takes a moment, and is wanted the first time a command runs.
     app.on('activate', () => windows.size || createWindow());
   });
@@ -402,6 +426,7 @@ else {
   // `:q` in the last window means that you are done.
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
+    closeMemory();
     fox.letSleep();
     cleanUp();
   });

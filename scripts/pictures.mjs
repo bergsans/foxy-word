@@ -73,6 +73,21 @@ const scenes = {
       await keys(page, ':', ...'e 02-the-rain.md', 'Enter', 200, 'G', 'O', ...'And then it stopped.', 'Escape', ':', ...'e 03-the-hat.docx', 'Enter', 200, 'j', 'j', 'j', 200);
     },
   },
+  grep: {
+    size: [1180, 560, 1180],
+    address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, 'j', ':', ...'grep fox', 'Enter', 400, 'ArrowDown', 'ArrowDown', 'ArrowDown');
+    },
+  },
+  changes: {
+    size: [1180, 620, 1180],
+    address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, '/', ...'problem', 'Enter', 'i', ...'only ', 'Escape', '/', ...'Nobody', 'Enter', 'e', 'e', 'a', ...', not even the squirrel', 'Escape', '/', ...'old badger', 'Enter', 'c', 'w', ...'grumpy', 'Escape', '/', ...', in pencil', 'Enter', 'D');
+      await keys(page, ':', ...'noh', 'Enter', 'Space', 'd', 300, 'g', 'g', ']', 'c', ']', 'c');
+    },
+  },
   fox: {
     address: { open: CHAPTER, fox: 'awake', rc: 'theme=acme' },
     async act(page) {

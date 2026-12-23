@@ -25,6 +25,8 @@ export async function readDocument(path: string): Promise<OpenedFile> {
   return { path, name: basename(path), bytes: new Uint8Array(bytes), modified: info.mtimeMs, writable };
 }
 
+export const look = (path: string): Promise<'file' | 'folder' | undefined> => stat(path).then((info) => (info.isDirectory() ? 'folder' : 'file'), (error: NodeJS.ErrnoException) => (/^ENO(ENT|TDIR)$/.test(error.code ?? '') ? undefined : 'file'));
+
 /** Writes beside the file and then changes places, so that there is always a whole file on disk. */
 async function writeWhole(path: string, bytes: Uint8Array, mode?: number): Promise<void> {
   const beside = join(dirname(path), `.${basename(path)}.${randomBytes(4).toString('hex')}.tmp`);

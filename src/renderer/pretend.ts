@@ -4,7 +4,9 @@ import { answerWithoutModel } from '../shared/fox-brain';
 import { starterRc } from '../shared/foxyrc';
 import { language, languageOf, setLanguage, t, type Language } from '../shared/i18n';
 import { newMeta } from '../shared/document';
+import type { Hit } from '../shared/grep';
 import { aboutText } from './document';
+import { readDocx } from './formats/docx-read';
 import { writeDocx } from './formats/docx-write';
 import { fromMarkdown } from './formats/markdown';
 
@@ -147,7 +149,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined, others: [],
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', files: open ? [`${home}/${open}`] : [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -156,10 +158,21 @@ export function pretend(): void {
         drafts: [...drafts.values()],
       };
     },
+    async grep({ folder, pattern }) {
+      const hits: Hit[] = [];
+      for (const [path, { bytes }] of [...files].sort()) {
+        if (!path.startsWith(`${folder}/`)) continue;
+        const text = /\.docx$/.test(path) ? readDocx(bytes).text : new TextDecoder().decode(bytes);
+        for (const [i, line] of text.split('\n').entries()) for (const { index, 0: match } of line.matchAll(new RegExp(pattern, 'gi'))) hits.push({ path, line: i + 1, from: index, before: line.slice(0, index), match, after: line.slice(index + match.length) });
+      }
+      return { ok: true, hits, more: false };
+    },
     openDialog: async () => `${home}/${notes}`,
     saveDialog: async (name) => `${home}/${name.split('/').pop()}`,
     read,
     find: (path) => read(path).catch(() => undefined),
+    look: async (path) => (files.has(path) ? 'file' : folders.has(path) ? 'folder' : undefined),
+    keepPlace: () => {},
     async save({ path, bytes, mustBeNew }) {
       if (mustBeNew && files.has(path)) return { ok: false, reason: 'exists', message: t('error.exists') };
       files.set(path, { bytes, modified: Date.now() });

@@ -21,7 +21,7 @@ export interface MenuItem {
 }
 
 export const MENU: MenuItem[][] = [
-  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e' }, { id: 'other', key: '<Space>', several: true }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'clips', key: 'y' }],
+  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e' }, { id: 'other', key: '<Space>', several: true }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'headings', key: 'O', extra: true }, { id: 'grep', key: '/', extra: true }, { id: 'changes', key: 'd', extra: true }, { id: 'clips', key: 'y' }],
   [
     { id: 'bold', key: 'b', operator: true }, { id: 'italic', key: 'i', operator: true },
     { id: 'underline', key: 'u', operator: true }, { id: 'strike', key: 's', operator: true, extra: true },

@@ -28,6 +28,7 @@
     "words": "node --max-old-space-size=6000 scripts/words.mjs"
   },
   "dependencies": {
+    "@vscode/ripgrep": "^1.18.0",
     "node-llama-cpp": "^3.22.4"
   },
   "devDependencies": {

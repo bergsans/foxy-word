@@ -208,9 +208,98 @@ const tests = {
     await it.page.waitForSelector('.start:not([hidden])');
     assert.match(await it.page.locator('.start-problem').textContent(), /trasig\.docx/);
     await it.end();
-    const other = await begin(join(home, 'finns inte.docx'), undefined, home);
-    assert.match(await other.page.locator('.start-problem').textContent(), /finns inte\.docx/);
+    // A name that there is no file for is a new text, as in Vim. The file is made when it is saved.
+    const other = await begin(join(home, 'ny.docx'), undefined, home);
+    assert.match(await other.message(), /^ny\.docx är ny\./);
+    assert.equal(await stat(join(home, 'ny.docx')).catch(() => 'no file'), 'no file');
+    await other.keys('iHej<Esc>');
+    await other.command('w');
+    assert.match(await other.message(), /ny\.docx sparad/);
+    assert.equal((await readFile(join(home, 'ny.docx'))).toString('latin1', 0, 2), 'PK');
+    // If a file has come there meanwhile, it is not written over.
+    await other.command('e nyare');
+    assert.match(await other.message(), /^nyare\.docx är ny\./, 'the same kind as the one before');
+    await other.keys('iMitt<Esc>');
+    await writeFile(join(home, 'nyare.docx'), 'Någon annans.');
+    await other.command('w');
+    assert.match(await other.message(), /finns redan/);
+    assert.equal(await readFile(join(home, 'nyare.docx'), 'utf8'), 'Någon annans.');
+    // A folder opens in the file panel, and what lacks an ending is found anyway.
+    await writeFile(join(home, 'lapp.docx'), await readFile(join(home, 'ny.docx')));
+    await other.command('e lapp');
+    assert.equal(await other.text(), 'Hej');
+    await other.command('e .');
+    assert.ok((await other.page.locator('.tree-row').allTextContents()).includes('lapp.docx'));
     await other.end();
+  },
+
+  async 'goes on where somebody was'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const [long, letter, third] = ['long.md', 'letter.docx', 'third.md'].map((name) => join(home, name));
+    const lines = Array.from({ length: 150 }, (_, i) => `Stycke nummer ${i + 1} handlar om hatten.`);
+    await writeFile(long, `${lines.join('\n\n')}\n`);
+    await writeFile(third, 'Kort.\n');
+    const it = await begin(long, undefined, home);
+    await it.command(`e ${letter}`);
+    await it.keys('iEtt brev.<Esc>');
+    await it.command('w');
+    await it.command(`e ${third}`);
+    await it.keys('1gt');
+    await it.keys('199Gfh');
+    const row = (page) => page.locator('.fw-band-row').boundingBox();
+    const word = (page) => page.evaluate(() => { const c = document.querySelector('.cm-content'); const { state } = c.cmTile.view ?? c.cmTile.root.view; const { head } = state.selection.main; return state.sliceDoc(state.doc.lineAt(head).from, head + 6); });
+    assert.equal(await word(it.page), 'Stycke nummer 100 handla');
+    await it.command('qa');
+    await new Promise((r) => setTimeout(r, 700));
+
+    // The same files, each where it was, though somebody has written in one of them meanwhile.
+    await writeFile(long, `Nytt.\n\nNytt.\n\n${lines.join('\n\n')}\n`);
+    await rm(third);
+    const again = await begin(undefined, undefined, home);
+    const names = (each) => each.page.locator('.tab-words').allTextContents();
+    assert.deepEqual(await names(again), ['long.md', 'letter.docx']);
+    assert.match(await again.message(), /third\.md/);
+    assert.equal(await word(again.page), 'Stycke nummer 100 handla');
+    await again.page.waitForTimeout(300);
+    const { y } = await row(again.page);
+    assert.ok(y > 150 && y < 650, `in the middle of the page: ${y}`);
+    await again.keys('gt');
+    assert.equal(await word(again.page), 'Ett brev.');
+    // It is there also when only the file has been closed.
+    await again.command('b long');
+    await again.command('q');
+    await again.command(`e ${long}`);
+    assert.equal(await word(again.page), 'Stycke nummer 100 handla');
+    // One that somebody starts with goes beside the others.
+    await again.command('qa');
+    await new Promise((r) => setTimeout(r, 700));
+    await writeFile(third, 'Kort.\n');
+    const third_ = await begin(third, undefined, home);
+    assert.equal(await third_.text(), 'Kort.\n');
+    assert.deepEqual((await names(third_)).sort(), ['letter.docx', 'long.md', 'third.md']);
+    await third_.command('qa');
+    await new Promise((r) => setTimeout(r, 700));
+    // And whoever does not want it gets the first page.
+    const none = await begin(undefined, 'set nofullscreen\nset noresume\n', home);
+    await none.page.waitForSelector('.start:not([hidden])');
+    assert.equal(await none.page.locator('.tab').count(), 0);
+    await none.end();
+  },
+
+  async 'begins without the texts from last time if they made it fall over'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'heavy.md');
+    await writeFile(file, 'Tung.\n');
+    await mkdir(join(home, 'data'));
+    const memory = { places: {}, windows: [{ texts: [{ path: file }], current: 0 }] };
+    await writeFile(join(home, 'data', 'memory.json'), JSON.stringify({ ...memory, trying: true }));
+    const it = await begin(undefined, undefined, home);
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.end();
+    await writeFile(join(home, 'data', 'memory.json'), JSON.stringify(memory));
+    const again = await begin(undefined, undefined, home);
+    assert.equal(await again.text(), 'Tung.\n');
+    await again.end();
   },
 
   async 'writes where you click and marks what you drag over'() {
@@ -421,9 +510,207 @@ const tests = {
     it.app.process().kill('SIGKILL');
     await new Promise((r) => setTimeout(r, 500));
     const again = await begin(undefined, undefined, home);
-    const drafts = again.page.locator('.start-lists section').last().locator('.start-name');
-    assert.deepEqual((await drafts.allTextContents()).sort(), ['Also unsaved', 'three.md']);
+    assert.deepEqual(await again.page.locator('.tab-words').allTextContents(), ['one.md', 'three.md*', 'Utan namn*', 'two.md']);
+    assert.equal(await again.text(), 'Also unsaved.');
+    await again.keys('gT');
+    assert.equal(await again.text(), 'Three. Unsaved.\n');
+    assert.equal(await readFile(join(home, 'three.md'), 'utf8'), 'Three.\n');
     await again.end();
+  },
+
+  async 'shows the headings, and goes between them'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'bok.md');
+    await writeFile(file, `# Hatten\n\nEtt två tre.\n\n## Vad som *låg* i den\n\nFyra fem.\n\n${'Fyllnad.\n\n'.repeat(60)}# Regnet\n\nSex.\n`);
+    const it = await begin(file, undefined, home);
+    const line = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); const { state } = c.cmTile.view ?? c.cmTile.root.view; return state.doc.lineAt(state.selection.main.head).text; });
+    await it.keys(']]');
+    assert.equal(await line(), '## Vad som *låg* i den');
+    await it.page.keyboard.press('g');
+    await it.page.evaluate(() => document.querySelector('.cm-content').dispatchEvent(new KeyboardEvent('keydown', { key: 'ä', code: 'Quote', bubbles: true, cancelable: true })));
+    assert.equal(await line(), '# Regnet');
+    await it.keys(']]');
+    assert.match(await it.message(), /ingen rubrik till åt det hållet/);
+    await it.keys('2[[');
+    assert.equal(await line(), '# Hatten');
+    await it.keys('gO');
+    await it.page.waitForSelector('.modal-headings');
+    assert.deepEqual(await it.page.locator('.pick').evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, ' '))), ['Hatten 71', 'Vad som låg i den 67', 'Regnet 2']);
+    await it.page.keyboard.type('regn');
+    await it.keys('<CR>');
+    assert.equal(await line(), '# Regnet');
+    assert.equal(await it.page.locator('.modal-headings').count(), 0);
+    await it.keys('<Control+o>');
+    assert.equal(await line(), '# Hatten');
+    await it.keys('jd]]');
+    assert.match(await it.text(), /^Hatten\n## Vad som/);
+    // In DOC, headings are what looks like one.
+    await it.command(`w ${join(home, 'bok.docx')}`);
+    await it.command(`e ${join(home, 'bok.docx')}`);
+    await it.keys('gg<Space>O');
+    await it.page.waitForSelector('.modal-headings');
+    assert.equal(await it.page.locator('.pick').count(), 3);
+    await it.keys('<ArrowDown><CR>');
+    assert.equal(await line(), 'Vad som låg i den');
+    await it.end();
+  },
+
+  async 'moves paragraphs up and down'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'a.md');
+    const text = 'Ett.\n\nTvå är\ntvå rader.\n\nTre.\n\n1. a\n2. b\n';
+    await writeFile(file, text);
+    const it = await begin(file, undefined, home);
+    const inFile = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); return (c.cmTile.view ?? c.cmTile.root.view).state.doc.toString(); });
+    await it.keys('4G<Alt+ArrowDown>');
+    assert.equal(await inFile(), 'Ett.\n\nTre.\n\nTvå är\ntvå rader.\n\n1. a\n2. b\n');
+    // Whoever writes goes on writing in the same place.
+    await it.keys('A Här.<Alt+ArrowUp> Och här.<Esc>');
+    assert.equal(await inFile(), 'Ett.\n\nTvå är\ntvå rader. Här. Och här.\n\nTre.\n\n1. a\n2. b\n');
+    await it.keys('uuuu');
+    assert.equal(await inFile(), text);
+    // As a command it takes a number, and can be repeated.
+    await it.keys('gg2]e');
+    assert.equal(await inFile(), 'Två är\ntvå rader.\n\nTre.\n\nEtt.\n\n1. a\n2. b\n');
+    await it.keys('[e.');
+    assert.equal(await inFile(), text);
+    await it.keys('G<Alt+ArrowDown>k<Alt+ArrowUp>');
+    assert.equal(await inFile(), text.replace('1. a\n2. b', '1. b\n2. a'));
+    await it.keys('u');
+    // What is marked moves together, and stays marked.
+    await it.keys('6GVk<Alt+ArrowUp>');
+    assert.equal(await it.mode(), 'V-LINE');
+    await it.keys('d');
+    assert.equal(await inFile(), 'Ett.\n\nTvå är\ntvå rader.\n\n1. a\n2. b\n');
+    // In DOC it takes its form along.
+    await it.command('enew');
+    await it.command('q!');
+    await it.keys('<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.keys('di# Rubrik\nVanlig text.\n> Citat.<Esc>gg');
+    await it.keys('<Alt+ArrowDown><Alt+ArrowDown>');
+    assert.deepEqual(await it.page.locator('.cm-line').evaluateAll((all) => all.map((each) => `${/p-(h1|quote)/.exec(each.className)?.[1] ?? ''} ${each.textContent}`)), [' Vanlig text.', 'quote Citat.', 'h1 Rubrik']);
+    await it.keys('u');
+    assert.deepEqual(await it.page.locator('.cm-line').evaluateAll((all) => all.map((each) => `${/p-(h1|quote)/.exec(each.className)?.[1] ?? ''} ${each.textContent}`)), [' Vanlig text.', 'h1 Rubrik', 'quote Citat.']);
+    await it.end();
+  },
+
+  async 'searches every text in the folder'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const folder = join(home, 'texter');
+    await mkdir(join(folder, 'mer'), { recursive: true });
+    await writeFile(join(folder, 'a.md'), `${'Rad.\n\n'.repeat(80)}Här är räven, och där är en räv till.\n`);
+    await writeFile(join(folder, 'mer', 'c.txt'), 'En räv.\n');
+    const it = await begin(join(folder, 'a.md'), undefined, home);
+    await it.command(`w ${join(folder, 'mer', 'b.docx')}`);
+    await it.command('grep räv');
+    await it.page.waitForSelector('.modal-hits');
+    assert.equal(await it.page.locator('.modal-hits .modal-title').textContent(), '5 ställen med ”räv” i texter/');
+    const rows = () => it.page.locator('.hit').evaluateAll((all) => all.map((row) => [...row.children].map((part) => part.innerText.replace(/\u00a0/g, ' ')).join('|')));
+    assert.deepEqual(await rows(), ['a.md|Här är |räven, och där är en räv till.', '|Här är räven, och där är en |räv till.', 'b.docx|Här är |räven, och där är en räv till.', '|Här är räven, och där är en |räv till.', 'c.txt|En |räv.']);
+    await it.page.screenshot({ path: `${shots}/grep.png` });
+    const at = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); const { state } = c.cmTile.view ?? c.cmTile.root.view; const { head } = state.selection.main; const line = state.doc.lineAt(head); return `${line.number}:${head - line.from}`; });
+    const tabs = () => it.page.locator('.tab-words').allTextContents();
+    await it.keys('<Control+n><Control+n><Control+n><CR>');
+    await it.page.waitForTimeout(400);
+    assert.deepEqual(await tabs(), ['a.md', 'b.docx']);
+    assert.equal((await at()).split(':')[1], '28');
+    assert.deepEqual(await it.page.locator('.fw-asked').allTextContents(), ['räv']);
+    assert.match(await it.message(), /^4 av 5: räv/);
+    await it.keys('b');
+    assert.equal(await it.page.locator('.fw-asked').count(), 0, 'only until one goes on');
+    await it.command('cn');
+    assert.deepEqual([await tabs(), await at()], [['a.md', 'b.docx', 'c.txt'], '1:3']);
+    await it.command('cn');
+    assert.match(await it.message(), /inga fler åt det hållet/);
+    await it.keys('5[q');
+    assert.match(await it.message(), /inga fler/);
+    await it.keys('4[q');
+    assert.equal(await at(), '161:7');
+    await it.keys('<Control+o>');
+    assert.equal(await at(), '1:3', 'Ctrl-O goes back in one step');
+
+    // What is not saved is searched as it is now, and the list can be seen again.
+    await it.command('b a.md');
+    await it.keys('ggOEn varg i början.<Esc>');
+    await it.keys('hviw<Space>/');
+    assert.equal(await it.page.locator('.bar input').inputValue(), 'grep början');
+    await it.keys('<CR>');
+    await it.page.waitForSelector('.modal-hits');
+    assert.deepEqual(await rows(), ['a.md|En varg i |början.']);
+    await it.keys('<Esc>');
+    await it.command('rg (räv');
+    await it.page.waitForFunction(() => /finns inte i texter/.test(document.querySelector('.bar-message').textContent));
+    await it.command('grep -w räv');
+    await it.page.waitForSelector('.modal-hits');
+    assert.equal((await rows()).length, 3);
+    await it.keys('<Esc>');
+    await it.command('copen');
+    assert.equal((await rows()).length, 3);
+    await it.keys('<Esc>');
+    await it.command('grep --files');
+    assert.match(await it.message(), /--files går inte att använda här/);
+    // The apostrophe on the keyboard finds the one in the text, there and here.
+    await it.command('enew');
+    await it.keys("iThat's it. It's over.<Esc>gg");
+    assert.equal(await it.text(), 'That’s it. It’s over.');
+    await it.keys("/it's<CR>");
+    assert.equal(await at(), '1:11');
+    // A bracket by itself is a bracket.
+    await it.keys('oSee [the hat](hat.md).<Esc>gg/hat]<CR>');
+    assert.equal(await at(), '2:9');
+    await it.end();
+  },
+
+  async 'shows what has changed since the text was saved'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'a.md');
+    await writeFile(file, 'Räven satt på fönsterbrädan.\n\nDet här stycket försvinner.\n\nSlut.\n');
+    const it = await begin(file, undefined, home);
+    await it.keys('<Space>d');
+    assert.match(await it.message(), /Inget har ändrats/);
+    await it.keys('f.bcwbrädan<Esc>2jddddGOEtt nytt stycke.<Esc>');
+    await it.keys('<Space>d');
+    const seen = async () => [await it.page.locator('.fw-gone').allTextContents(), await it.page.locator('.fw-added').allTextContents()];
+    assert.deepEqual(await seen(), [['fönsterbrädan', 'Det här stycket försvinner.'], ['brädan', 'Ett nytt stycke.']]);
+    assert.match(await it.message(), /^3 ändringar sedan du sparade: \+4, −5 ord\./);
+    await it.page.screenshot({ path: `${shots}/changes.png` });
+    // It keeps up with whoever goes on writing, and with somebody who changes their mind.
+    await it.keys('A Och mer.<Esc>');
+    await it.page.waitForTimeout(250);
+    assert.deepEqual((await seen())[1], ['brädan', 'Ett nytt stycke. Och mer.']);
+    await it.keys('gg]c');
+    const at = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); const { state } = c.cmTile.view ?? c.cmTile.root.view; return state.selection.main.head; });
+    assert.equal(await at(), 14);
+    await it.keys('2]c[c');
+    assert.equal(await at(), 22);
+    await it.keys('<Esc>');
+    assert.deepEqual(await seen(), [[], []]);
+    // In DOC too, and what is saved is not different any more.
+    await it.command(`w ${join(home, 'a.docx')}`);
+    await it.command(`e ${join(home, 'a.docx')}`);
+    await it.keys('ggciwEn hare<Esc>');
+    await it.command('DiffOrig');
+    assert.deepEqual(await seen(), [['Räven'], ['En hare']]);
+    await it.command('w');
+    assert.deepEqual(await seen(), [[], []]);
+    await it.keys('<Space>biw');
+    await it.keys('<Space>d');
+    assert.match(await it.message(), /bara formen/);
+    await it.command('enew');
+    await it.keys('iNytt.<Esc><Space>d');
+    assert.match(await it.message(), /aldrig sparats/);
+    // One can write right beside a paragraph that is gone.
+    const lines = join(home, 'lines.md');
+    await writeFile(lines, 'a\nb\n\nc\nd');
+    await it.command(`e ${lines}`);
+    await it.keys('jddGdd<Space>d');
+    assert.deepEqual((await seen())[0], ['b', 'd']);
+    await it.keys('ggA mer<Esc>jA här<Esc>GA också<Esc>');
+    await it.page.waitForTimeout(300);
+    assert.deepEqual(await seen(), [['b', '¶ d'], ['mer', 'här', 'också']]);
+    assert.equal(await it.page.evaluate(() => { const c = document.querySelector('.cm-content'); return (c.cmTile.view ?? c.cmTile.root.view).state.doc.toString(); }), 'a mer\n här\nc också');
+    await it.end();
   },
 
   async 'keeps a PDF with its text, whichever text is on the page'() {
@@ -643,10 +930,17 @@ const tests = {
     await it.page.waitForTimeout(2200);
     it.app.process().kill('SIGKILL');
     await new Promise((r) => setTimeout(r, 500));
+    // It is on the first page, for whoever begins there…
+    const first = await begin(undefined, 'set nofullscreen\nset language=sv\nset noresume\n', it.home);
+    await first.page.locator('.start-lists button', { hasText: 'Det här sparades aldrig' }).click();
+    await first.page.waitForTimeout(300);
+    assert.equal(await first.text(), 'Det här sparades aldrig.');
+    first.app.process().kill('SIGKILL');
+    await new Promise((r) => setTimeout(r, 500));
+    // …and otherwise it is there already.
     const again = await begin(undefined, undefined, it.home);
-    await again.page.locator('.start-lists button', { hasText: 'Det här sparades aldrig' }).click();
-    await again.page.waitForTimeout(300);
     assert.equal(await again.text(), 'Det här sparades aldrig.');
+    assert.match(await again.message(), /Utkastet är tillbaka/);
     await again.end();
   },
 
@@ -1019,7 +1313,7 @@ const tests = {
     assert.equal(await inFile(), text, 'all of it goes back in one step');
 
     // Only some of the lines, or what is marked.
-    await it.command('5,$gr');
+    await it.command('5,$gra');
     assert.deepEqual(await asked(), ['know']);
     await it.keys('q');
     await it.keys('gg4jVjj<Space>g');

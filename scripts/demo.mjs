@@ -251,7 +251,27 @@ await wait(200);
 await hold(1500);
 await press('and this goes back again.', 'space', 'space');
 await wait(500);
-await hold(2000);
+await hold(1300);
+
+await line(':grep fox', 'Search everything that you have written.');
+await page.waitForSelector('.modal-hits');
+await wait(200);
+await hold(2600);
+await page.keyboard.press('ArrowUp'); // The last one of them.
+await shoot(500);
+await page.keyboard.press('Enter');
+await page.waitForSelector('.is-docx .fw-asked');
+await wait(200);
+await hold(1200);
+await press('', 'c', 'i', 'w');
+await type('squirrel', 60);
+await page.keyboard.press('Escape');
+await hold(300);
+await press('What has changed since you saved.', 'space', 'd');
+await page.waitForSelector('.fw-gone');
+await wait(200);
+await hold(2600);
+await page.keyboard.press('Escape');
 say('Foxy Word. Free, and yours to change.');
 await hold(1800);
 

@@ -21,6 +21,8 @@ interface Row {
 }
 type Typing = { kind: 'new-file' | 'new-folder' | 'rename'; at: string; depth: number; value: string };
 
+/** Whether something lies in a folder, and not in one whose name only begins in the same way. */
+const isIn = (path: string, folder: string): boolean => path.startsWith(folder) && (/[\\/]$/.test(folder) || /^[\\/]?$/.test(path.slice(folder.length, folder.length + 1)));
 const MIN = 180;
 const WIDTH = 'foxy-tree-width';
 const ROOT = 'foxy-tree-root';
@@ -81,18 +83,29 @@ export class Tree {
   focus(): void {
     this.list.focus();
   }
+  /** With this folder in it. */
+  async show(folder: string): Promise<void> {
+    await this.setRoot(folder);
+    this.dom.hidden = false;
+    this.list.focus();
+  }
   hide(): void {
     if (!this.isOpen) return;
     this.dom.hidden = true;
     this.host.leave();
   }
 
+  /** The one that shows, or that would show, if somebody opened the panel. */
+  async folder(): Promise<string | undefined> {
+    const { path } = this.host.current();
+    return this.root && (!path || isIn(path, this.root)) ? this.root : this.startFolder();
+  }
   /** The folder from last time, or the one above the folder of the document, so that its neighbours show. */
   private async startFolder(): Promise<string | undefined> {
     const { above } = this.host.api;
     const path = this.host.current().path ?? (await this.host.api.recent())[0]?.path;
     const last = kept(ROOT);
-    if (last && (!path || path.startsWith(last))) return last;
+    if (last && (!path || isIn(path, last))) return last;
     const folder = path && above(path);
     const parent = folder && above(folder);
     // Not all the way up to where everybody's files are.
@@ -100,10 +113,7 @@ export class Tree {
   }
   private async choose(): Promise<void> {
     const folder = await this.host.api.openFolderDialog();
-    if (!folder) return;
-    await this.setRoot(folder);
-    this.dom.hidden = false;
-    this.list.focus();
+    if (folder) await this.show(folder);
   }
   async setRoot(folder: string | undefined): Promise<void> {
     if (!folder) return;

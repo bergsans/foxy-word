@@ -30,6 +30,9 @@
       "save": "Spara",
       "clips": "Urklipp",
       "pdf": "PDF",
+      "headings": "Rubriker",
+      "grep": "Sök i alla",
+      "changes": "Ändringar",
       "bold": "Fet",
       "italic": "Kursiv",
       "underline": "Understruken",
@@ -115,6 +118,39 @@
     "saved_one": "{{count}} fil sparad.",
     "saved_other": "{{count}} filer sparade.",
     "unchanged": "Allt är redan sparat."
+  },
+  "headings": {
+    "title": "Rubriker",
+    "search": "Sök bland rubrikerna",
+    "none": "Texten har inga rubriker.",
+    "last": "Det finns ingen rubrik till åt det hållet."
+  },
+  "grep": {
+    "title_one": "{{count}} ställe med ”{{pattern}}” i {{folder}}",
+    "title_other": "{{count}} ställen med ”{{pattern}}” i {{folder}}",
+    "many_one": "Det första stället med ”{{pattern}}” i {{folder}}",
+    "many_other": "De första {{count}} ställena med ”{{pattern}}” i {{folder}}",
+    "filter": "Sök bland det som hittades",
+    "searching": "Söker i {{folder}} …",
+    "none": "”{{pattern}}” finns inte i {{folder}}.",
+    "found_one": "”{{pattern}}” finns på {{count}} ställe. :copen visar det.",
+    "found_other": "”{{pattern}}” finns på {{count}} ställen. :copen visar dem.",
+    "at": "{{at}} av {{count}}: {{pattern}}. :cn går till nästa.",
+    "last": "Det finns inga fler åt det hållet.",
+    "before": "Inget är sökt än. :grep söker i alla texter i mappen.",
+    "what": "Skriv vad du söker efter: :grep räv",
+    "nowhere": "Det finns ingen mapp att söka i. Öppna en fil eller en mapp först.",
+    "flag": "{{flag}} går inte att använda här. -w söker efter hela ord, och -g *.md bara i sådana filer.",
+    "missing": "ripgrep finns inte på den här datorn. Kör npm install och npm run app igen."
+  },
+  "changes": {
+    "shown_one": "{{count}} ändring sedan du sparade: +{{more}}, −{{fewer}} ord. ]c går dit, Esc gömmer den.",
+    "shown_other": "{{count}} ändringar sedan du sparade: +{{more}}, −{{fewer}} ord. ]c går till nästa, Esc gömmer dem.",
+    "none": "Inget har ändrats sedan du sparade.",
+    "looks": "Orden är de samma. Det är bara formen som har ändrats.",
+    "never": "Texten har aldrig sparats, så det finns inget att jämföra med.",
+    "last": "Det finns ingen ändring till åt det hållet.",
+    "first": "Mellanslag d visar vad som har ändrats sedan du sparade."
   },
   "clips": {
     "title": "Urklipp",
@@ -241,6 +277,8 @@
     "readOnly": "Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.",
     "unreadable": "{{name}}: {{reason}}",
     "recovered": "Utkastet är tillbaka. Spara det med :w.",
+    "new": "{{name}} är ny. Filen skapas när du sparar.",
+    "gone": "Finns inte kvar: {{names}}.",
     "unsavedQuit": "Du har inte sparat. :wq sparar och stänger, :q! stänger ändå.",
     "unsavedClose": "{{name}} är inte sparad. Lägg till ! för att stänga den ändå.",
     "unsavedAll": "{{name}} är inte sparad. :wqa sparar allt och avslutar, :qa! avslutar ändå.",
@@ -655,6 +693,10 @@
       "label": "Spara automatiskt",
       "help": "Sparar filen någon sekund efter att du slutat skriva. Osparad text finns alltid kvar som utkast."
     },
+    "resume": {
+      "label": "Fortsätt där du var",
+      "help": "Texterna som var öppna sist öppnas igen när programmet startar."
+    },
     "latex": {
       "label": "LaTeX",
       "help": "Sätter PDF:er med LaTeX, om det finns på datorn. Annars skriver Foxy Word ut dem själv."
@@ -796,7 +838,7 @@
       },
       "swedish": {
         "title": "Svenska tangenter",
-        "more": "I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget. å går till nästa stavfel, och Å till det förra. Slå av med :set noswedishkeys.",
+        "more": "I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget, och gö och gä går till förra och nästa rubrik. å går till nästa stavfel, och Å till det förra. Slå av med :set noswedishkeys.",
         "words": "svenskt tangentbord å ä ö hakparentes klammer mac layout"
       },
       "language": {
@@ -892,6 +934,16 @@
         "more": "Ctrl+O går bakåt bland dina hopp och Ctrl+I framåt.",
         "words": "gå tillbaka hopplista förra stället"
       },
+      "headings": {
+        "title": "Se alla rubriker",
+        "more": "Välj en rubrik för att gå dit. Siffran är antalet ord under den.",
+        "words": "rubriker innehållsförteckning rubriklista disposition översikt kapitel avsnitt navigera"
+      },
+      "headings-next": {
+        "title": "Till nästa rubrik eller kapitel, och till det förra",
+        "more": "På svenskt tangentbord: gä och gö. d]] tar bort allt fram till nästa rubrik.",
+        "words": "nästa rubrik förra rubriken hoppa kapitel avsnitt"
+      },
       "marks": {
         "title": "Sätta ett märke och hitta tillbaka",
         "more": "ma lägger märket a där du står. Apostrof och a tar dig tillbaka.",
@@ -964,8 +1016,8 @@
       },
       "move-paragraph": {
         "title": "Flytta ett stycke",
-        "more": "Klipp ut stycket med dd, gå dit du vill ha det och tryck p.",
-        "words": "flytta stycke rad upp ner byta plats ordning"
+        "more": "Stycket byter plats med det ovanför eller det nedanför, och blankraderna blir kvar mellan dem. I en lista flyttas en punkt i taget. Markera flera stycken först för att flytta alla. Ska det långt bort går det fortare med dap, och p där du vill ha det.",
+        "words": "flytta stycke stycket uppåt nedåt byta plats ordning ordna om rad"
       },
       "swap": {
         "title": "Byta plats på två tecken eller rader",
@@ -1151,6 +1203,16 @@
         "more": "Markera först. När du trycker : fylls området i av sig självt.",
         "words": "ersätt i markering stycke"
       },
+      "grep": {
+        "title": "Söka i alla texter i mappen",
+        "more": "Mappen är den som filpanelen visar. Word-filer söks också, men inte PDF. Sökningen görs av ripgrep, så reguljära uttryck fungerar: :grep hatt(en|ar). -w söker efter hela ord och -g *.md bara i sådana filer.",
+        "words": "grep ripgrep rg sök i alla filer mapp överallt hitta text i andra filer"
+      },
+      "grep-next": {
+        "title": "Till nästa träff i de andra texterna",
+        "more": ":cn går till nästa ställe, :cp till det förra och :copen visar listan igen.",
+        "words": "nästa träff sökträffar listan grep quickfix resultat"
+      },
       "save": {
         "title": "Spara",
         "words": "spara skriv fil save"
@@ -1159,6 +1221,11 @@
         "title": "Spara med nytt namn eller i nytt format",
         "more": "Namnet bestämmer vad det blir: .docx eller .doc är Word, .rtf är RTF, .md är Markdown, .tex är LaTeX och .pdf är en PDF. Texten görs om åt dig.",
         "words": "spara som konvertera word markdown byt format exportera docx doc rtf md tex latex gammalt word"
+      },
+      "changes": {
+        "title": "Se vad du har ändrat sedan du sparade",
+        "more": "Nya ord har färg bakom sig, och de som är borta står kvar överstrukna. ]c går till nästa ändring och [c till den förra. Esc gömmer dem igen.",
+        "words": "ändringar skillnad jämför diff difforig vad har jag ändrat sparade versionen"
       },
       "quit": {
         "title": "Avsluta",
@@ -1201,7 +1268,7 @@
       },
       "new": {
         "title": "Nytt dokument",
-        "more": "Sedan väljer du MD, DOC eller PDF med m, d eller p.",
+        "more": "Sedan väljer du MD, DOC eller PDF med m, d eller p. :e med ett namn som inte finns börjar en ny text med det namnet.",
         "words": "ny fil skapa nytt dokument börja"
       },
       "formats": {
@@ -1235,12 +1302,22 @@
       },
       "drafts": {
         "title": "Få tillbaka osparad text efter en krasch",
-        "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat ligger utkastet på startsidan nästa gång.",
+        "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat finns allt kvar när du startar det igen. Utkast som inte öppnas av sig själva ligger på förstasidan.",
         "words": "kraschade krasch datorn dog försvann återställa utkast osparat glömde spara säkerhetskopia"
       },
       "autosave": {
         "title": "Spara automatiskt",
         "words": "automatisk sparning autospara"
+      },
+      "resume": {
+        "title": "Fortsätta där du var",
+        "more": "Texterna som var öppna sist öppnas igen när programmet startar, och varje text öppnas där du slutade. Med :set noresume kommer du till förstasidan i stället.",
+        "words": "gamla filer öppnas vid start minns platsen fortsätt senaste filerna flikar session starta om"
+      },
+      "terminal": {
+        "title": "Öppna från terminalen",
+        "more": "Skriv foxy kapitel.md i terminalen, också i tmux. Ett namn som inte finns börjar en ny text, och foxy . visar mappen i filpanelen.",
+        "words": "terminal foxy kommando skal tmux öppna fil kommandorad"
       },
       "words-count": {
         "title": "Räkna ord och tecken",

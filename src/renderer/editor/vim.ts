@@ -4,13 +4,16 @@ import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 import { EditorSelection, findClusterBreak, Prec, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
+import { anyQuotes } from '../../shared/grep';
 import { t } from '../../shared/i18n';
 import type { Settings } from '../../shared/options';
 import { cut, isPlain, type Slice } from '../../shared/rich';
+import { changesIn } from './changes';
 import { margins, paragraphLines } from './focus';
 import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
 import { insertNewlineContinueMarkup } from './markdown';
+import { headingsOf } from './outline';
 import { isRich, registerFlag, remember, richField, takeDeleted } from './richtext';
 import { nextWrong } from './spelling';
 import { useInsertCheck } from './typing';
@@ -50,6 +53,11 @@ export interface VimHost {
     say(message: string): void;
     /** Goes through the grammar, of these lines or of everything. */
     grammar(lines?: { first: number; last: number }): void;
+    /** Searches every text in the folder, and goes between the places that were found. */
+    grep(line: string): void;
+    hits: { show(): void; step(by: number): void; go(at: number): void };
+    /** The paragraph changes places with the ones after it, or before it when it is negative. */
+    move(steps: number): void;
     /** There is no misspelt word to go to. */
     nothingWrong(): void;
     /** Suggestions for the word at the cursor, or one of them at once, counted from 1. */
@@ -354,6 +362,38 @@ function motions(): void {
   Vim.mapCommand(']s', 'motion', 'fox-misspelt', { forward: true, toJumplist: true }, {});
   Vim.mapCommand('[s', 'motion', 'fox-misspelt', { forward: false, toJumplist: true }, {});
 
+  /** To the next heading, and to the one before. After an operator, everything to the end will do. */
+  Vim.defineMotion('fox-heading', (cm, head, args, _vim, input) => {
+    const view = viewOf(cm);
+    const { doc } = view.state;
+    const from = offset(view, head);
+    const all = headingsOf(view.state).map(({ at }) => at).filter((at) => (args.forward ? at > from : at < from));
+    if (!args.forward) all.reverse();
+    let at = all[(args.repeat || 1) - 1];
+    if (at === undefined) {
+      if (input.operator) at = args.forward ? doc.length : 0;
+      else host.command.say(t(headingsOf(view.state).length ? 'headings.last' : 'headings.none'));
+    }
+    const line = doc.lineAt(at ?? from);
+    return { line: line.number - 1, ch: (at ?? from) - line.from };
+  });
+  Vim.mapCommand(']]', 'motion', 'fox-heading', { forward: true, toJumplist: true }, {});
+  Vim.mapCommand('[[', 'motion', 'fox-heading', { forward: false, toJumplist: true }, {});
+
+  /** Between the changes, when they show. */
+  Vim.defineMotion('fox-change', (cm, head, args) => {
+    const view = viewOf(cm);
+    const from = offset(view, head);
+    const all = changesIn(view.state)?.map(({ at }) => at).filter((at) => (args.forward ? at > from : at < from));
+    if (!args.forward) all?.reverse();
+    const at = all?.[(args.repeat || 1) - 1];
+    if (at === undefined) host.command.say(t(all ? 'changes.last' : 'changes.first'));
+    const line = view.state.doc.lineAt(at ?? from);
+    return { line: line.number - 1, ch: (at ?? from) - line.from };
+  });
+  Vim.mapCommand(']c', 'motion', 'fox-change', { forward: true, toJumplist: true }, {});
+  Vim.mapCommand('[c', 'motion', 'fox-change', { forward: false, toJumplist: true }, {});
+
   for (const context of ['visual', 'operatorPending']) {
     Vim.mapCommand('ip', 'motion', 'fox-a-paragraph', { textObjectInner: true }, { context });
     Vim.mapCommand('ap', 'motion', 'fox-a-paragraph', {}, { context });
@@ -379,6 +419,15 @@ class Jumps {
     this.marks.push(other.setBookmark(to));
     if (this.marks.length > 100) for (const mark of this.marks.splice(0, 2)) mark.clear();
     this.at = this.marks.length - 1;
+  }
+  /** The last jump ends here instead, if it ended where one is now. */
+  goFurther(cm: Cm, from: Pos, to: Pos): boolean {
+    const last = this.marks[this.at];
+    const there = last?.cm === cm && this.marks[this.at - 1]?.cm !== cm && last.find();
+    if (!there || there.line !== from.line || there.ch !== from.ch) return false;
+    last.clear();
+    this.marks[this.at] = cm.setBookmark(to);
+    return true;
   }
   /** So many steps back or forth, past what is no longer there. */
   walk(cm: Cm, steps: number): { cm: Cm; pos: Pos } | undefined {
@@ -410,6 +459,14 @@ class Jumps {
 const jumps = new Jumps();
 let walking = false;
 
+/** To another place in the text, with what is there in the middle of the page or at the top of it. Ctrl-O comes back. `further`: one has only just come to this text, on the way there. */
+export function leap(view: EditorView, at: number, y: 'center' | 'start' = 'center', further = false): void {
+  const cm = getCM(view);
+  const from = cm?.getCursor();
+  view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y }) });
+  if (!cm || !from) return;
+  if (!further || !jumps.goFurther(cm, from, cm.getCursor())) jumps.add(cm, from, cm.getCursor());
+}
 /** Another text has come to the page. */
 export function turnVim(view: EditorView): void {
   const [from, to] = [current && getCM(current), getCM(view)];
@@ -507,7 +564,7 @@ export interface MenuKey {
 function menu(keys: MenuKey[]): void {
   Vim.unmap('<Space>', undefined as never); // The space bar would otherwise be `l`.
   for (const { id, key } of keys) {
-    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
+    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar|headings|grep|changes)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
     Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
   }
   // What is marked can be made bold with B and italic with I, and stays marked for the next
@@ -525,6 +582,15 @@ function menu(keys: MenuKey[]): void {
   Vim.defineAction('fox-smaller', () => host.act('smaller'));
   Vim.mapCommand('+', 'action', 'fox-larger', {}, {});
   Vim.mapCommand('-', 'action', 'fox-smaller', {}, {});
+  // A paragraph up or down. The engine has to be done with the keys before the text moves under it.
+  Vim.defineAction('fox-move', (_cm, args) => afterwards(() => host.command.move(((args as { down?: boolean }).down ? 1 : -1) * (args.repeat || 1))));
+  Vim.mapCommand(']e', 'action', 'fox-move', { down: true } as never, { isEdit: true });
+  Vim.mapCommand('[e', 'action', 'fox-move', { down: false } as never, { isEdit: true });
+  Vim.defineAction('fox-hit', (_cm, args) => afterwards(() => host.command.hits.step(((args as { down?: boolean }).down ? 1 : -1) * (args.repeat || 1))));
+  Vim.mapCommand(']q', 'action', 'fox-hit', { down: true } as never, {});
+  Vim.mapCommand('[q', 'action', 'fox-hit', { down: false } as never, {});
+  Vim.defineAction('fox-headings', () => afterwards(() => host.act('headings')));
+  Vim.mapCommand('gO', 'action', 'fox-headings', {}, {});
   Vim.defineAction('fox-count', () => host.act('count'));
   Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
   // The row that one is on, and not the beginning of its paragraph.
@@ -625,14 +691,25 @@ function commands(): void {
   define('colorscheme', 'colo', (_cm, params) => command.set(`theme=${(params.argString ?? '').trim()}`));
   define('help', 'h', (_cm, params) => command.ask((params.argString ?? '').trim()));
   define('fox', 'fox', (_cm, params) => command.ask((params.argString ?? '').trim()));
-  define('grammar', 'gr', (cm, params) => afterwards(() => command.grammar(lines(params, cm))));
+  define('grammar', 'gra', (cm, params) => afterwards(() => command.grammar(lines(params, cm))));
+  for (const [name, short] of [['grep', 'gr'], ['rg', 'rg'], ['Rg', 'Rg']]) define(name, short, (_cm, params) => afterwards(() => command.grep(read(params).rest)));
+  const counted = (params: Params) => Number.parseInt(read(params).rest) || 1;
+  for (const [name, short] of [['copen', 'cope'], ['cwindow', 'cw'], ['clist', 'cl']]) define(name, short, () => afterwards(() => command.hits.show()));
+  define('cnext', 'cn', (_cm, params) => afterwards(() => command.hits.step(counted(params))));
+  for (const [name, short] of [['cprevious', 'cp'], ['cNext', 'cN']]) define(name, short, (_cm, params) => afterwards(() => command.hits.step(-counted(params))));
+  define('cc', 'cc', (_cm, params) => afterwards(() => command.hits.go(counted(params) - 1)));
+  for (const [name, short] of [['cfirst', 'cfir'], ['crewind', 'cr']]) define(name, short, () => afterwards(() => command.hits.go(0)));
+  define('clast', 'cla', () => afterwards(() => command.hits.go(-1)));
   define('settings', 'setti', () => host.act('settings'));
   define('fonts', 'fon', () => host.act('font'));
+  for (const [name, short] of [['DiffOrig', 'Diff'], ['difforig', 'diff']]) define(name, short, () => afterwards(() => host.act('changes')));
+  define('diffoff', 'diffo', () => afterwards(() => host.act('no-changes')));
+  define('toc', 'toc', () => afterwards(() => host.act('headings')));
   define('open', 'op', () => host.act('open'));
 }
 
 /** Keys that are hard to reach on a Swedish keyboard. */
-const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['å', ']s'], ['Å', '[s'], ['¤', '$'], ['€', '$'], ['§', '`']];
+const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['gö', '[['], ['gä', ']]'], ['å', ']s'], ['Å', '[s'], ['¤', '$'], ['€', '$'], ['§', '`']];
 const LOOSE = ['ö', 'ä', 'å', 'Ö', 'Ä', 'Å', '§', '½', '°', '¤', '€'];
 function swedish(on: boolean): void {
   for (const [from] of SWEDISH) Vim.unmap(from, undefined as never);
@@ -734,8 +811,15 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   view.scrollDOM.classList.add('cm-vimMode');
 }
 
-/** In Vim, any sign may have a backslash in front of it. Here, `\-` is not a pattern at all, and the engine writes that itself for `*` on a dash. */
-const lenient = (query: RegExp): RegExp => new RegExp(query.source.replace(/\[(?:\\.|[^\]\\])*\]|\\(?:\\|([^\p{L}\p{N}^$\\.*+?()[\]{}|/]))/gu, (all, sign?: string) => sign ?? all), query.flags);
+/**
+ * In Vim, any sign may have a backslash in front of it, and a bracket by itself is only a bracket.
+ * Here neither is a pattern at all: `\-`, which the engine writes itself for `*` on a dash, and
+ * the end of `](address)`.
+ */
+const lenient = (query: RegExp): RegExp => new RegExp(anyQuotes(query.source).replace(
+  /\[(?:\\.|[^\]\\])*\]|\\([^\p{L}\p{N}^$\\.*+?()[\]{}|/])|\\.|(?<=[^(|])\{\d+(?:,\d*)?\}|([\]{}])/gsu,
+  (all, sign?: string, bracket?: string) => sign ?? (bracket ? `\\${bracket}` : all),
+), query.flags);
 
 /** What it asks on the command line. Its note about regular expressions is left out. */
 function asked(prompt: Element): Element {

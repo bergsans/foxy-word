@@ -25,7 +25,7 @@ async function wake(path: string, system: string, schema: typeof ANSWER_SCHEMA, 
   const model = await llama.loadModel({ modelPath: path });
   // Left to itself the library starts at least four threads. With fewer cores than that they
   // only wait for each other, and everything takes ten times as long.
-  const context = await model.createContext({ contextSize: { min: 4096, max: 6144 }, threads: llama.cpuMathCores });
+  const context = await model.createContext({ contextSize: { min: 5120, max: 6144 }, threads: llama.cpuMathCores });
   // These models like to think aloud first. Here there is nothing to think about.
   const chatWrapper = resolveChatWrapper(model, { customWrapperSettings: { gemma4: { reasoning: false }, qwen: { thoughts: 'discourage' } } });
   session = new LlamaChatSession({ contextSequence: context.getSequence(), chatWrapper, systemPrompt: system });

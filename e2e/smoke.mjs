@@ -1,5 +1,6 @@
 // Starts a finished, packaged program and sees that it is alive: it writes, puts a misspelt word
-// right, saves a Word file, opens a PDF beside it, wakes the fox and reads the grammar.
+// right, saves a Word file and finds it again, opens a PDF beside it, wakes the fox and reads the
+// grammar.
 // `node e2e/smoke.mjs <the program> [a small GGUF model]`
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ assert.equal(await page.locator('.start-title').textContent(), 'What will you wr
 // Everything in it is free, on the condition that this comes along.
 const resources = await app.evaluate(() => process.resourcesPath);
 const licences = await readFile(join(resources, 'licences.txt'), 'utf8');
-for (const name of ['@codemirror/view', '@replit/codemirror-vim', 'pdfjs-dist', 'llama.cpp', 'ET Book', '@fontsource/literata', 'node-llama-cpp', 'SALDO', 'SCOWL']) assert.ok(licences.includes(name), name);
+for (const name of ['@codemirror/view', '@replit/codemirror-vim', 'pdfjs-dist', 'llama.cpp', 'ET Book', '@fontsource/literata', 'node-llama-cpp', 'SALDO', 'SCOWL', 'ripgrep', 'PCRE2']) assert.ok(licences.includes(name), name);
 const chromium = process.platform === 'darwin' ? resources : join(resources, '..');
 assert.ok((await readFile(join(chromium, 'LICENSES.chromium.html'))).length > 1e6);
 console.log('licences ', licences.match(/^={88}$/gm).length / 2, 'different ones');
@@ -48,6 +49,14 @@ assert.match(said, /chapter\.docx saved, 6 words/);
 assert.equal((await readFile(file)).toString('latin1', 0, 2), 'PK');
 console.log('saves    ', said);
 await page.screenshot({ path: 'e2e/shots/smoke.png' }).catch(() => {});
+
+// What was saved can be searched for, by the ripgrep that came with the program.
+await page.keyboard.type(':grep st[aeiou]len');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.modal-hits');
+assert.deepEqual(await page.locator('.hit').allInnerTexts().then((all) => all.map((each) => each.replace(/\s+/g, ' '))), ['chapter.docx Someone had stolen it.']);
+console.log('searches ', await page.locator('.modal-hits .modal-title').textContent());
+await page.keyboard.press('Escape');
 
 const article = join(home, 'article.pdf');
 await copyFile('test/fixtures/article.pdf', article);

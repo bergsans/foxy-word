@@ -147,18 +147,24 @@ export function inDocument(state: EditorState, { text, at, fixed }: Sentence, { 
 
 // ---------------------------------------------------------------- the words that somebody is asked about
 
-const asked = StateEffect.define<{ from: number; to: number } | null>();
+interface Pointed {
+  from: number;
+  to: number;
+  /** Only until somebody does something. */
+  briefly?: boolean;
+}
+const asked = StateEffect.define<Pointed | null>();
 const mark = Decoration.mark({ class: 'fw-asked' });
-const field = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(marks, tr) {
-    let next = marks.map(tr.changes);
-    for (const effect of tr.effects) if (effect.is(asked)) next = effect.value && effect.value.to > effect.value.from ? Decoration.set(mark.range(effect.value.from, effect.value.to)) : Decoration.none;
-    return next;
+const field = StateField.define<{ marks: DecorationSet; briefly?: boolean }>({
+  create: () => ({ marks: Decoration.none }),
+  update(now, tr) {
+    for (const { value } of tr.effects.filter((effect) => effect.is(asked))) return { marks: value && value.to > value.from ? Decoration.set(mark.range(value.from, value.to)) : Decoration.none, briefly: value?.briefly };
+    if (now.briefly && (tr.docChanged || tr.selection)) return { marks: Decoration.none };
+    return tr.docChanged ? { ...now, marks: now.marks.map(tr.changes) } : now;
   },
-  provide: (self) => EditorView.decorations.from(self),
+  provide: (self) => EditorView.decorations.from(self, ({ marks }) => marks),
 });
 export const askedAbout: Extension = field;
-export const pointAt = (view: EditorView, place: { from: number; to: number } | null): void => {
-  if (place || view.state.field(field).size) view.dispatch({ effects: asked.of(place) });
+export const pointAt = (view: EditorView, place: Pointed | null): void => {
+  if (place || view.state.field(field).marks.size) view.dispatch({ effects: asked.of(place) });
 };

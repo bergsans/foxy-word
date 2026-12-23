@@ -8,6 +8,7 @@ import type { DocMeta, Format } from '../../shared/document';
 import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
 import type { Checker } from '../spelling';
+import { changesShown } from './changes';
 import { richClipboard } from './clipboard';
 import { currentLine, focusOn, typewriterScroll } from './focus';
 import { askedAbout } from './grammar';
@@ -75,6 +76,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     content.code ? [] : spelling.of(spelt(hooks.checker, settings)),
     askedAbout,
+    changesShown,
     EditorView.updateListener.of((update) => {
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.effects.length)) hooks.changed(update.docChanged || update.transactions.some((tr) => tr.isUserEvent('format')));
     }),

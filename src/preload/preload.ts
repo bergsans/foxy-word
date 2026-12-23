@@ -9,11 +9,11 @@ const windows = process.platform === 'win32';
 const home = process.argv.find((arg) => arg.startsWith('--foxy-home='))?.slice(12) ?? '/';
 
 const ASKED = [
-  'start', 'openDialog', 'saveDialog', 'read', 'find', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc', 'writeWords',
-  'writeDraft', 'readDraft', 'removeDraft', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread',
+  'start', 'openDialog', 'saveDialog', 'read', 'find', 'look', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc', 'writeWords',
+  'writeDraft', 'readDraft', 'removeDraft', 'grep', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread',
 ] as const;
 const TOLD = [
-  'openWindow', 'note', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk',
+  'openWindow', 'note', 'keepPlace', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk',
 ] as const;
 const EVENTS = new Set(['fullscreen', 'command', 'close', 'open', 'rc', 'words', 'tree', 'fox-state', 'fox-answer']);
 
