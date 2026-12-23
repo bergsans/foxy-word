@@ -3,9 +3,10 @@
 //
 //   npm run demo
 //
-// Needs Chrome to put it together, and LaTeX for the end. Without a screen: xvfb-run -s "-screen 0 1920x1200x24" npm run demo
+// Needs Chrome to put it together, LaTeX for the end, and the language model for the grammar, in
+// the folder that FOXY_MODELS says. Without a screen: xvfb-run -s "-screen 0 1920x1200x24" npm run demo
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron, chromium } from 'playwright';
@@ -19,6 +20,9 @@ const only = process.argv.includes('--frames'); // Leaves every frame in release
 
 execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'inherit' });
 const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+const models = process.env.FOXY_MODELS ?? join(home, 'models');
+const hasModel = await access(join(models, 'gemma-4-E2B_q4_0-it.gguf')).then(() => true, () => false);
+if (!hasModel) console.log('There is no language model, so the grammar is left out.');
 const novel = join(home, 'The novel');
 await mkdir(join(home, 'config'));
 await mkdir(join(novel, 'Letters'), { recursive: true });
@@ -28,7 +32,7 @@ await writeFile(join(novel, 'people.md'), '# People\n\nA fox. A squirrel. A badg
 await copyFile('test/fixtures/article.pdf', join(novel, 'notes-on-hats.pdf'));
 const app = await _electron.launch({
   args: ['--no-sandbox', `--force-device-scale-factor=${SCALE}`, '.'],
-  env: { ...process.env, HOME: home, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_MODELS: join(home, 'models') },
+  env: { ...process.env, HOME: home, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_MODELS: models },
 });
 const page = await app.firstWindow();
 await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [WIDTH, HEIGHT]);
@@ -143,7 +147,7 @@ await page.waitForSelector('.is-docx');
 await hold(300);
 
 say('When you write, there is only the text.');
-await type('# The fox and the key\nSomeone had stolen the Esc key. Again. There was a small dark hole in the top left corner.\n"It was not me," said the fox, befroe anybody had asked.');
+await type('# The fox and the key\nSomeone had stolen the Esc key. Again. There was a small dark hole in the top left corner.\n"It was not me," said the fox, befroe anybody had asked. Nobody believe a fox with a pipe.');
 await hold(900);
 
 await press('Then the keys become commands.', 'esc');
@@ -154,6 +158,19 @@ await press('and what it may have been.', 'z', '=');
 await hold(1300);
 await press('Spelling, in British English and Swedish.', '1');
 await hold(1500);
+if (hasModel) {
+  await press('Grammar, when you ask for it.', 'space', 'g');
+  await page.waitForSelector('.suggest:not([hidden])', { timeout: 300_000 }); // How long that takes is not for this film to say.
+  await wait(200);
+  await hold(1900);
+  await press('Nothing changes without a yes.', 'y');
+  // The rest of the text is read as well, and that is not worth filming.
+  while (!/^\d+ change/.test(await page.locator('.bar-message').textContent())) {
+    if (await page.locator('.suggest').isVisible()) await page.keyboard.press('n');
+    await wait(200);
+  }
+  await hold(1700);
+}
 await page.keyboard.type('k0ww');
 await shoot(300);
 say('Hesitate, and a menu tells you which ones.', 'space');
@@ -228,7 +245,13 @@ await line(':w notes-on-hats.tex', 'Save, and the PDF is made again.');
 await shoot(500);
 await until('is ready');
 await wait(900);
-await hold(3000);
+await hold(2600);
+await press('Every file has a tab. This goes from one to the next,', 'g', 't');
+await wait(200);
+await hold(1500);
+await press('and this goes back again.', 'space', 'space');
+await wait(500);
+await hold(2000);
 say('Foxy Word. Free, and yours to change.');
 await hold(1800);
 

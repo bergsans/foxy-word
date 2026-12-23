@@ -49,7 +49,7 @@ export class Companion {
 /** The same question gets the same words. */
 const pick = (list: string[], question: string): string => list[[...question].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % list.length];
 
-const megabytes = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB` : `${Math.round(bytes / 1e6)} MB`);
+export const megabytes = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB` : `${Math.round(bytes / 1e6)} MB`);
 
 export class FoxWindow {
   private view: Modal | undefined;

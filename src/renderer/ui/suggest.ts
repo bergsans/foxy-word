@@ -1,5 +1,5 @@
-// What a misspelt word may have been, in a small box below it. One key or one click puts it right.
-import { t } from '../../shared/i18n';
+// A small box below something in the text, with what can be done about it: what a misspelt word
+// may have been, or how a sentence could go. One key or one click is enough.
 import { h } from './dom';
 
 export interface Place {
@@ -7,38 +7,45 @@ export interface Place {
   top: number;
   bottom: number;
 }
+export interface Row {
+  key: string;
+  what: string | Node;
+  /** Something that would stand in the text, and looks like it. */
+  word?: boolean;
+  act: () => void;
+}
 
 export class Suggestions {
-  readonly dom = h('div.suggest', { hidden: true, tabIndex: -1, role: 'listbox', 'aria-label': t('spell.title') });
-  /** What there is to choose between. The last one adds the word to the list. */
-  private rows: { button: HTMLElement; act: () => void }[] = [];
+  readonly dom = h('div.suggest', { hidden: true, tabIndex: -1, role: 'listbox' });
+  private rows: Row[] = [];
   private at = 0;
+  private left: (() => void) | undefined;
 
-  constructor(private readonly host: { choose(word: string): void; learn(): void; leave(): void }) {
+  constructor(private readonly leave: () => void) {
     this.dom.onkeydown = (event) => this.key(event);
-    this.dom.onblur = () => this.hide();
+    this.dom.onblur = () => {
+      const { left } = this;
+      this.hide();
+      left?.();
+    };
   }
 
   get isOpen(): boolean {
     return !this.dom.hidden;
   }
 
-  show(words: string[], place: Place): void {
-    this.rows = [];
-    const row = (kind: string, key: string, what: string, act: () => void) => {
-      const i = this.rows.length;
-      const button = h(`button.${kind}` as 'button', {
+  /** `none` is what to say when there is no word among them. `left`: somebody has gone somewhere else without choosing. */
+  show(title: string, rows: Row[], place: Place, { none, left }: { none?: string; left?: () => void } = {}): void {
+    this.rows = rows;
+    this.left = left;
+    this.dom.setAttribute('aria-label', title);
+    this.dom.replaceChildren(...(none && !rows.some(({ word }) => word) ? [h('p.suggest-none', null, none)] : []), ...rows.map(({ key, what, word }, i) =>
+      h(`button.suggest-${word ? 'word' : 'other'}` as 'button', {
         tabIndex: -1, role: 'option', onclick: () => this.choose(i),
         onmousedown: (event: Event) => event.preventDefault(),
         // A pointer that happens to be there when the box opens has not chosen anything.
         onmousemove: ({ movementX, movementY }: MouseEvent) => (movementX || movementY) && this.mark(i),
-      }, h('kbd', null, key), h('span', null, what));
-      this.rows.push({ button, act });
-      return button;
-    };
-    this.dom.replaceChildren(
-      ...(words.length ? words.map((word, i) => row('suggest-word', String(i + 1), word, () => this.host.choose(word))) : [h('p.suggest-none', null, t('spell.none'))]),
-      row('suggest-add', 'g', t('spell.add'), () => this.host.learn()));
+      }, h('kbd', null, key), h('span', null, what))));
     this.dom.hidden = false;
     this.move(place);
     this.mark(0);
@@ -55,12 +62,13 @@ export class Suggestions {
     this.dom.style.top = `${Math.max(6, bottom + 6 > lowest && above > 6 ? above : Math.min(bottom + 6, lowest))}px`;
   }
   hide(): void {
+    this.left = undefined;
     this.dom.hidden = true;
   }
 
   private mark(at: number): void {
     this.at = Math.max(0, Math.min(this.rows.length - 1, at));
-    for (const [i, { button }] of this.rows.entries()) {
+    for (const [i, button] of [...this.dom.querySelectorAll('button')].entries()) {
       button.classList.toggle('is-at', i === this.at);
       button.setAttribute('aria-selected', String(i === this.at));
     }
@@ -71,18 +79,18 @@ export class Suggestions {
   }
 
   private key(event: KeyboardEvent): void {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.key === 'Shift') return;
     const { key } = event;
-    if (key === 'Enter' || key === ' ') this.choose(this.at);
-    else if (key === 'g') this.choose(this.rows.length - 1);
-    else if (/^[1-9]$/.test(key)) {
-      if (Number(key) < this.rows.length) this.choose(Number(key) - 1);
-    } else if (key === 'j' || key === 'ArrowDown') this.mark(this.at + 1);
+    const row = this.rows.findIndex((each) => each.key === (key === 'Escape' ? 'q' : key));
+    if (row >= 0) this.choose(row);
+    else if (key === 'Enter' || key === ' ') this.choose(this.at);
+    else if (key === 'j' || key === 'ArrowDown') this.mark(this.at + 1);
     else if (key === 'k' || key === 'ArrowUp') this.mark(this.at - 1);
     else if (key === 'Escape' || key === 'q') {
       this.hide();
-      this.host.leave();
-    } else return;
+      this.leave();
+    }
+    // Nothing else gets through to the text.
     event.preventDefault();
     event.stopPropagation();
   }

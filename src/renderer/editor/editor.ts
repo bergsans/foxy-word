@@ -10,6 +10,7 @@ import { plain, type Rich } from '../../shared/rich';
 import type { Checker } from '../spelling';
 import { richClipboard } from './clipboard';
 import { currentLine, focusOn, typewriterScroll } from './focus';
+import { askedAbout } from './grammar';
 import { latexMode } from './latex';
 import { markdownMode, setConceal } from './markdown';
 import { lineNumbering } from './numbers';
@@ -73,6 +74,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     // The browser has a spelling of its own, which knows neither what is text nor what language it is in.
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     content.code ? [] : spelling.of(spelt(hooks.checker, settings)),
+    askedAbout,
     EditorView.updateListener.of((update) => {
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.effects.length)) hooks.changed(update.docChanged || update.transactions.some((tr) => tr.isUserEvent('format')));
     }),

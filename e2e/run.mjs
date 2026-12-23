@@ -14,13 +14,13 @@ await build({ entryPoints: ['src/shared/help.ts'], bundle: true, format: 'esm', 
 const shots = 'e2e/shots';
 await mkdir(shots, { recursive: true });
 
-/** @param {string} [file] @param {string} [rc] */
+/** @param {string | string[]} [file] @param {string} [rc] */
 async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=sv\n', home) {
   home ??= await mkdtemp(join(tmpdir(), 'foxy-'));
   await mkdir(join(home, 'config'), { recursive: true });
   await writeFile(join(home, 'config', 'foxyrc'), rc);
   const app = await _electron.launch({
-    args: ['--no-sandbox', '--lang=sv', '.', ...(file ? [file] : [])], // A computer in Swedish.
+    args: ['--no-sandbox', '--lang=sv', '.', ...(file ? [file].flat() : [])], // A computer in Swedish.
     env: { ...process.env, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_MODELS: process.env.FOXY_MODELS ?? join(home, 'models') },
   });
   const page = await app.firstWindow();
@@ -243,6 +243,222 @@ const tests = {
     await it.page.mouse.click(line.x + 30, y);
     await it.page.waitForTimeout(80);
     assert.equal(await it.mode(), 'INSERT');
+    await it.end();
+  },
+
+  async 'keeps several files open, with a tab for each'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    await mkdir(join(home, 'old'));
+    const file = (name) => join(home, name);
+    const text = (name) => readFile(file(name), 'utf8');
+    const long = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a text about hats.`).join('\n\n');
+    for (const [name, body] of [['hats.md', long], ['notes.md', 'Notes about pipes.'], ['old/notes.md', 'Older notes.'], ['fur.md', 'About fur.']]) await writeFile(file(name), `${body}\n`);
+    // When there is only one, its name at the bottom is enough.
+    const it = await begin(file('hats.md'), 'set nofullscreen\nset theme=acme\n', home);
+    const tabs = () => it.page.locator('.tab').evaluateAll((all) => all.map((tab) => `${tab.classList.contains('is-current') ? '>' : ''}${[...tab.querySelector('.tab-words').childNodes].map((part) => part.textContent).join(' ')}`));
+    const current = async () => [await it.page.locator('.tab.is-current kbd').textContent(), await it.page.locator('.bar-name').textContent(), await it.page.evaluate(() => document.querySelector('.editor').contains(document.activeElement))].join(' ');
+    const place = () => it.page.evaluate(() => [document.querySelector('.fw-current').textContent, Math.round(document.querySelector('.cm-scroller').scrollTop)]);
+    assert.deepEqual(await tabs(), []);
+    await it.keys('60j');
+    await it.page.waitForTimeout(100);
+    await it.command('e notes.md');
+    assert.deepEqual(await tabs(), ['hats.md', '>notes.md']);
+    // Names that are the same are told apart.
+    await it.command('e old/notes.md');
+    assert.deepEqual(await tabs(), ['hats.md', `notes.md ${home.split(/[\\/]/).pop()}`, '>notes.md old']);
+    assert.equal(await it.text(), 'Older notes.\n');
+    await it.command('tabe ../fur.md');
+    assert.equal((await tabs()).length, 4);
+    await it.page.screenshot({ path: `${shots}/tabs.png` });
+
+    // Every way that there is in Vim, and a few more.
+    const ways = [
+      ['gt', '1 hats.md'], ['gt', '2 notes.md'], ['gT', '1 hats.md'], ['gT', '4 fur.md'], ['3gt', '3 notes.md'], ['2gT', '1 hats.md'], ['<Control+6>', '3 notes.md'], ['<Space><Space>', '1 hats.md'],
+      ['<Control+Tab>', '2 notes.md'], ['<Control+Shift+Tab>', '1 hats.md'], [process.platform === 'darwin' ? '<Meta+4>' : '<Alt+4>', '4 fur.md'], ['<Control+o>', '1 hats.md'], ['<Control+o>', '2 notes.md'], ['<Control+i>', '1 hats.md'],
+    ];
+    for (const [keys, there] of ways) {
+      await it.keys(keys);
+      assert.equal(await current(), `${there} true`, keys);
+    }
+    const commands = [['bn', '2 notes.md'], ['bp', '1 hats.md'], ['b3', '3 notes.md'], ['b 2', '2 notes.md'], ['b fu', '4 fur.md'], ['b#', '2 notes.md'], ['bl', '4 fur.md'], ['bf', '1 hats.md'], ['tabn 3', '3 notes.md'], ['tabp', '2 notes.md'], ['e hats.md', '1 hats.md'], ['b9', '1 hats.md']];
+    for (const [command, there] of commands) {
+      await it.command(command);
+      assert.equal(await current(), `${there} true`, `:${command}`);
+    }
+    assert.equal(await it.message(), 'Only 4 files are open.');
+    await it.page.locator('.tab-name').nth(3).click();
+    assert.equal(await current(), '4 fur.md true');
+    await it.command('ls');
+    assert.deepEqual(await it.page.locator('.modal-open .pick-title').allTextContents(), ['hats.md', 'notes.md', 'notes.md', 'fur.md']);
+    await it.page.keyboard.type('hat');
+    await it.page.keyboard.press('Enter');
+
+    // Everything is where it was left: the place, and what can be undone.
+    await it.keys('gg60j');
+    await it.page.waitForTimeout(100);
+    const before = await place();
+    assert.equal(before[0], '61');
+    assert.ok(before[1] > 500);
+    await it.keys('ddgtgT');
+    await it.page.waitForTimeout(100);
+    assert.deepEqual(await place(), before);
+    await it.keys('u');
+    await it.page.waitForTimeout(100);
+    assert.equal(await it.page.locator('.tab.is-current .tab-dirty').count(), 0);
+
+    // Somebody who is writing goes on writing, in the same place.
+    const second = process.platform === 'darwin' ? '<Meta+2>' : '<Alt+2>';
+    await it.keys(`${second}A And more`);
+    await it.keys('<Control+Tab>');
+    assert.equal(await it.mode(), 'INSERT');
+    await it.page.keyboard.type('Not only. ');
+    await it.keys(second);
+    await it.page.keyboard.type(' of it.');
+    assert.equal(await it.text(), 'Notes about pipes. And more of it.\n');
+    await it.keys('<Esc>');
+    assert.deepEqual((await tabs()).map((tab) => tab.includes('*')), [false, true, true, false]);
+
+    // A file is open in one place only, also when it is asked for from elsewhere.
+    await it.command('w fur.md');
+    assert.equal(await it.message(), 'fur.md is open already. Close it first, or choose another name.');
+    assert.equal(await text('fur.md'), 'About fur.\n');
+    await it.app.evaluate(({ app }, [from, ...names]) => app.emit('second-instance', {}, ['electron', '.', ...names], from), [home, 'hats.md', 'old/notes.md']);
+    await it.page.waitForTimeout(400);
+    assert.equal(await current(), '3 notes.md* true');
+    assert.equal(await it.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
+
+    // Closing. What has not been saved is asked about.
+    await it.command('q');
+    assert.match(await it.message(), /^You have not saved/);
+    const answer = (...answers) => it.app.evaluate(({ dialog }, answers) => {
+      globalThis.asked = [];
+      dialog.showMessageBox = async (_window, { message }) => (globalThis.asked.push(message), { response: answers.shift() ?? 2 });
+    }, answers);
+    const asked = () => it.app.evaluate(() => globalThis.asked);
+    await answer(2);
+    await it.page.locator('.tab').nth(2).hover();
+    await it.page.locator('.tab-close').nth(2).click();
+    await it.page.waitForTimeout(200);
+    assert.deepEqual(await asked(), ['Do you want to save “notes.md”?']);
+    assert.equal((await tabs()).length, 4);
+    // Closing the window asks about each of them, and nothing is thrown away if somebody has second thoughts.
+    await answer(1, 2);
+    await it.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    await it.page.waitForTimeout(400);
+    assert.equal((await asked()).length, 2);
+    assert.deepEqual((await tabs()).map((tab) => tab.includes('*')), [false, true, true, false]);
+    await it.command('qa');
+    assert.match(await it.message(), /^notes\.md is not saved\. :wqa/);
+    await it.command('wa');
+    assert.equal(await it.message(), '2 files saved.');
+    assert.equal(await text('notes.md'), 'Notes about pipes. And more of it.\n');
+    assert.equal(await text('old/notes.md'), 'Not only. Older notes.\n');
+    await it.page.locator('.tab-name').nth(3).click({ button: 'middle' });
+    await it.command('b hats');
+    await it.command('bd');
+    await it.page.waitForTimeout(200);
+    assert.equal((await tabs()).length, 2);
+    await it.command('q');
+    await it.page.waitForTimeout(200);
+    assert.deepEqual(await tabs(), []);
+    await it.end();
+  },
+
+  async 'begins another text beside those that are open'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    await writeFile(join(home, 'one.md'), 'One.\n');
+    await writeFile(join(home, 'two.md'), 'Two.\n');
+    const it = await begin([join(home, 'one.md'), join(home, 'two.md')], undefined, home);
+    const names = () => it.page.locator('.tab-words').allTextContents();
+    const another = async (kind) => {
+      await it.keys('<Space>n');
+      await it.page.waitForSelector('.start:not([hidden])');
+      await it.keys(kind);
+    };
+    await it.page.waitForFunction(() => document.querySelectorAll('.tab').length === 2);
+    assert.equal(await it.text(), 'One.\n');
+    // The first page, and back again.
+    await it.keys('<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    assert.deepEqual(await names(), ['one.md', 'two.md']);
+    await it.keys('<Esc>');
+    assert.equal(await it.page.locator('.start').isVisible(), false);
+    assert.equal(await it.text(), 'One.\n');
+    await another('d');
+    assert.deepEqual(await names(), ['one.md', 'Utan namn', 'two.md']);
+    assert.equal(await it.page.locator('.editor.is-docx').count(), 1);
+    // Closing it can also mean to save it first, as something else.
+    await it.keys('iA hat.<Esc>');
+    await it.app.evaluate(({ dialog }, filePath) => {
+      dialog.showMessageBox = async () => ({ response: 0 });
+      dialog.showSaveDialog = async () => ({ filePath });
+    }, join(home, 'hat.md'));
+    await it.page.locator('.tab.is-current').hover();
+    await it.page.locator('.tab.is-current .tab-close').click();
+    await it.page.waitForTimeout(400);
+    assert.deepEqual(await names(), ['one.md', 'two.md']);
+    assert.equal(await readFile(join(home, 'hat.md'), 'utf8'), 'A hat.\n');
+    await it.command('b one');
+    await another('d');
+    // Nobody misses an empty page.
+    await writeFile(join(home, 'three.md'), 'Three.\n');
+    await it.command(`e ${join(home, 'three.md')}`);
+    assert.deepEqual(await names(), ['one.md', 'three.md', 'two.md']);
+    // The program can start again with all of them.
+    await it.keys('A Unsaved.<Esc>');
+    await it.command('enew');
+    await it.keys('iAlso unsaved.<Esc>gT');
+    const reloaded = it.page.waitForEvent('domcontentloaded');
+    await it.command('set language=en');
+    await reloaded;
+    await it.page.waitForSelector('body.is-ready');
+    assert.deepEqual(await names(), ['one.md', 'three.md*', 'Untitled*', 'two.md']);
+    assert.equal(await it.text(), 'Three. Unsaved.\n');
+    await it.keys('gt');
+    assert.equal(await it.text(), 'Also unsaved.');
+    // And everything that has been written is there after an accident.
+    await it.page.waitForTimeout(1800);
+    it.app.process().kill('SIGKILL');
+    await new Promise((r) => setTimeout(r, 500));
+    const again = await begin(undefined, undefined, home);
+    const drafts = again.page.locator('.start-lists section').last().locator('.start-name');
+    assert.deepEqual((await drafts.allTextContents()).sort(), ['Also unsaved', 'three.md']);
+    await again.end();
+  },
+
+  async 'keeps a PDF with its text, whichever text is on the page'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    await writeFile(join(home, 'one.tex'), '\\documentclass{article}\n\\begin{document}\nEtt.\n\\end{document}\n');
+    await writeFile(join(home, 'two.md'), 'Två.\n');
+    const it = await begin(join(home, 'one.tex'), undefined, home);
+    await it.page.waitForSelector('.pdf-page canvas', { timeout: 90_000 });
+    await it.command('w');
+    const latex = await promisify(execFile)(process.platform === 'win32' ? 'where' : 'which', ['xelatex']).then(() => true, () => false);
+    await made(it, /one\.pdf är klar/);
+    await it.command('e two.md');
+    assert.equal(await it.page.locator('.pdf').isVisible(), false);
+    // It is there again at once, without being made again.
+    if (latex) await it.app.evaluate(({ ipcMain }) => {
+      globalThis.typeset = ipcMain._invokeHandlers.get('foxy:typeset');
+      ipcMain.removeHandler('foxy:typeset');
+    });
+    await it.keys('gt');
+    await it.page.waitForSelector('.pdf-page canvas', { timeout: 5000 });
+    if (latex) await it.app.evaluate(({ ipcMain }) => ipcMain.handle('foxy:typeset', (...all) => globalThis.typeset(...all)));
+    // And it follows its text also when that is saved from another one.
+    const { mtimeMs } = await stat(join(home, 'one.pdf'));
+    await it.keys('jjA Två.<Esc>gt');
+    await it.command('wa');
+    await made(it, /one\.pdf är klar/);
+    assert.ok((await stat(join(home, 'one.pdf'))).mtimeMs > mtimeMs);
+    assert.equal(await it.page.locator('.pdf').isVisible(), false);
+    assert.equal(await it.text(), 'Två.\n');
+    // A PDF that is broken is made again.
+    await copyFile(join(home, 'one.tex'), join(home, 'three.tex'));
+    await writeFile(join(home, 'three.pdf'), 'This is not a PDF.');
+    await it.command('e three.tex');
+    await it.page.waitForSelector('.pdf-page canvas', { timeout: 90_000 });
+    assert.match(await it.page.locator('.pdf-name').textContent(), /^three\.pdf/);
     await it.end();
   },
 
@@ -731,6 +947,115 @@ const tests = {
     await it.end();
   },
 
+  async 'goes through the grammar when asked, and changes nothing without a yes'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'grammar.md');
+    const text = '# The hat\n\nThe hat keep the rain *out* of his ears. If does not rain, he hangs it on a nail.\n\nNobody know where it were found. It is a a state of affair.\n\nThis one is right already, and so it stays.\n';
+    await writeFile(file, text);
+    const it = await begin(file, 'set nofullscreen\nset theme=acme\n', home);
+    /** A model that has read only this. `slow` is how long it takes over each sentence. */
+    const pretend = (state, answers, slow = 0) => it.app.evaluate(({ ipcMain }, [state, answers, slow]) => {
+      for (const name of ['foxState', 'proofread']) ipcMain.removeHandler(`foxy:${name}`);
+      globalThis.read = [];
+      ipcMain.handle('foxy:foxState', (_event, model) => ({ state, model, size: 3.3e9 }));
+      ipcMain.handle('foxy:proofread', async (_event, _model, tongue, sentence) => {
+        await new Promise((ready) => setTimeout(ready, slow));
+        globalThis.read.push(`${tongue} ${sentence}`);
+        return { raw: answers[sentence] ?? 'OK' };
+      });
+    }, [state, answers, slow]);
+    const answers = {
+      'The hat keep the rain out of his ears.': 'The hat keeps the rain out of his ears.', 'If does not rain, he hangs it on a nail.': 'If it does not rain, he hangs it on a nail.',
+      'Nobody know where it were found.': 'Nobody knows where it was found.', 'It is a a state of affair.': 'It is a state of affairs, and I am the new author of this text.',
+    };
+    const box = () => it.page.locator('.suggest:not([hidden]) button').evaluateAll((all) => all.map((row) => row.innerText.replace('\n', ' ')));
+    const asked = () => it.page.locator('.fw-asked').allTextContents();
+    const message = (pattern) => it.page.waitForFunction((source) => new RegExp(source, 'u').test(document.querySelector('.bar-message').textContent), pattern.source);
+
+    // Nothing is fetched before somebody has said yes.
+    await pretend('absent', {});
+    await it.app.evaluate(({ dialog, ipcMain }) => {
+      dialog.showMessageBox = async (_window, { detail }) => ((globalThis.told = detail), { response: 1 });
+      ipcMain.on('foxy:foxFetch', () => (globalThis.fetched = true));
+    });
+    await it.keys('<Space>g');
+    await it.page.waitForTimeout(200);
+    assert.match(await it.app.evaluate(() => globalThis.told), /^It is 3\.3 GB, and is fetched once\./);
+    assert.equal(await it.app.evaluate(() => globalThis.fetched), undefined);
+
+    // One question at a time, answered as in :s///c.
+    await pretend('awake', answers);
+    await it.keys('<Space>g');
+    await it.page.waitForSelector('.suggest:not([hidden])');
+    assert.deepEqual(await box(), ['y keeps', 'n leave it as it is', 'a change the rest without asking', 'q stop']);
+    assert.deepEqual(await asked(), ['keep']);
+    await it.page.screenshot({ path: `${shots}/grammar.png` });
+    await it.keys('y');
+    assert.match(await it.text(), /The hat keeps the rain \*?out\*? of/);
+    assert.equal((await box())[0], 'y it does');
+    await it.keys('n');
+    assert.match(await it.text(), /If does not rain/);
+    assert.deepEqual([(await box())[0], await asked()], ['y knows', ['know']]);
+    await it.page.locator('.suggest button').first().click();
+    assert.equal((await box())[0], 'y was');
+    await it.keys('<Esc>');
+    assert.match(await it.text(), /Nobody knows where it were found/);
+    assert.deepEqual(await asked(), []);
+    assert.equal(await it.message(), '2 changes. u takes them back.');
+    // Nothing is marked in the text afterwards, and every change can be undone.
+    assert.equal(await it.page.locator('.fw-asked').count(), 0);
+    await it.keys('uu');
+    assert.doesNotMatch(await it.text(), /keeps|knows/);
+
+    // What somebody has said no to is not asked about again, and what the model has read once it does not read again. Somebody else’s words never come through.
+    await it.keys('gg<Space>g');
+    await it.page.waitForSelector('.suggest:not([hidden])');
+    await it.keys('a');
+    await message(/^3 changes\./);
+    const inFile = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); return (c.cmTile.view ?? c.cmTile.root.view).state.doc.toString(); });
+    assert.equal(await inFile(), text.replace('keep the', 'keeps the').replace('know where it were', 'knows where it was'));
+    assert.equal((await it.app.evaluate(() => globalThis.read)).length, 5, 'the model reads every sentence once');
+    await it.keys('u');
+    assert.equal(await inFile(), text, 'all of it goes back in one step');
+
+    // Only some of the lines, or what is marked.
+    await it.command('5,$gr');
+    assert.deepEqual(await asked(), ['know']);
+    await it.keys('q');
+    await it.keys('gg4jVjj<Space>g');
+    await it.page.waitForSelector('.suggest:not([hidden])');
+    assert.deepEqual(await asked(), ['know']);
+    await it.keys('nn');
+    await message(/^Nothing to say about 3 sentences\.$/);
+    assert.equal(await it.mode(), 'NORMAL');
+
+    // Whoever goes on writing meanwhile is left in peace, and hears about it.
+    await pretend('awake', { 'He have a pipe.': 'He has a pipe.', 'She have a hat.': 'She has a hat.' }, 150);
+    await it.command('enew');
+    await it.keys('iHe have a pipe. She have a hat.<Esc>');
+    await it.keys('gg<Space>g');
+    assert.match(await it.message(), /^Reading … 0 of 2 sentences\. Esc stops\.$/);
+    await it.keys('A And');
+    await message(/^2 suggestions are waiting\. Space g shows them\.$/);
+    assert.deepEqual(await box(), []);
+    await it.keys(' more.<Esc>');
+    assert.equal(await it.text(), 'He have a pipe. She have a hat. And more.');
+    await it.keys('gt<Space><Space>');
+    assert.match(await it.message(), /^2 suggestions are waiting/);
+    await it.keys('<Space>g');
+    assert.deepEqual([(await box())[0], await asked()], ['y has', ['have']]);
+    await it.keys('yy');
+    assert.equal(await it.text(), 'He has a pipe. She has a hat. And more.');
+    // And it can be told to stop.
+    await pretend('awake', {}, 400);
+    await it.keys('ggyypA Yes.<Esc>');
+    await it.command('grammar');
+    assert.match(await it.message(), /^Reading …/);
+    await it.keys('<Esc>');
+    assert.equal(await it.message(), '');
+    await it.end();
+  },
+
   async 'leaves what is not text alone'() {
     const home = await mkdtemp(join(tmpdir(), 'foxy-'));
     const latex = join(home, 'text.tex');
@@ -795,7 +1120,7 @@ Och här är den \textbf{slutt}.
       ['one two three', 'daw', 'two three'], ['one two three', 'wD', 'one '], ['One. Two. Three.', 'wwdas', 'One. Three.'], ['a\nb\nc\nd', '3dd', 'd'],
       ['one two', 'wciwnew<Esc>', 'one new'], ['a (b c) d', 'f(lci(x<Esc>', 'a (x) d'], ['one two', 'gUiw', 'ONE two'], ['abc', 'xp', 'bac'], ['one\ntwo', 'ddp', 'two\none'],
       ['one\ntwo', '"ayyjdd"ap', 'one\none'], ['a\nb\nc', 'qaIx<Esc>jq2@a', 'xa\nxb\nxc'], ['a b c d', 'dw.', 'c d'], ['a b', 'dwu', 'a b'], ['ab\nab', '<Control+v>jIx<Esc>', 'xab\nxab'],
-      ['old old\nold', ':%s/old/new/g<CR>', 'new new\nnew'], ['old\nold\nold', 'Vj:s/old/new/g<CR>', 'new\nnew\nold'], ['ab cd ab', '*x', 'ab cd b'], ['a k b k', '/k<CR>nx', 'a k b '],
+      ['old old\nold', ':%s/old/new/g<CR>', 'new new\nnew'], ['old\nold\nold', 'Vj:s/old/new/g<CR>', 'new\nnew\nold'], ['ab cd ab', '*x', 'ab cd b'], ['a -', '$*x', 'a '], ['a-b-c', '/\\-<CR>nx', 'a-bc'], ['a k b k', '/k<CR>nx', 'a k b '],
       ['one two', '<Space>biw', '**one** two'], ['one two', '<Space>iiw', '*one* two'], ['One. Two.', '<Space>iis', '*One.* Two.'], ['one two', '<Space>siw', '~~one~~ two'], ['a b', '<Space>bb', '**a b**'],
       ['one two', 'veB<Esc>', '**one** two'], ['one two', 'veI<Esc>', '*one* two'], ['a', '<Space>1', '# a'], ['# a', '<Space>0', 'a'], ['a', '<Space>q', '> a'], ['a', '<Space>l', '- a'], ['a', '<Space>o', '1. a'],
       ['b\na', ':%!sort<CR>', 'a\nb'], ['b\na', '!ipsort<CR>', 'a\nb'], ['One. Two.', ')x', 'One. wo.'], ['a\n\nb', '}x', 'a\n\nb'],

@@ -24,9 +24,21 @@ export interface VimHost {
   act(id: string): void;
   command: {
     write(name: string, force: boolean): Promise<boolean>;
-    quit(force: boolean): void;
+    writeAll(): Promise<boolean>;
+    /** `all`: every file that is open, and the window with them. */
+    quit(force: boolean, all?: boolean): void;
     edit(name: string, force: boolean): void;
     fresh(): void;
+    /** To another file: so many steps to the right, or `at` a place in the row, counted from 0, or from the end when it is negative. */
+    turn(by: number, at?: number): void;
+    /** To the file with this name or number. */
+    buffer(name: string): void;
+    /** Shows what is open. */
+    list(): void;
+    close(name: string, force: boolean): void;
+    closeOthers(force: boolean): void;
+    /** To a place in another text. */
+    jump(view: EditorView, at: number): void;
     read(name: string): void;
     set(args: string): void;
     /** Lines are counted from 1. Without lines the command stands on its own. */
@@ -36,6 +48,8 @@ export interface VimHost {
     make(): void;
     ask(question: string): void;
     say(message: string): void;
+    /** Goes through the grammar, of these lines or of everything. */
+    grammar(lines?: { first: number; last: number }): void;
     /** There is no misspelt word to go to. */
     nothingWrong(): void;
     /** Suggestions for the word at the cursor, or one of them at once, counted from 1. */
@@ -93,6 +107,13 @@ export const leaveInsert = (view: EditorView): void => {
 export const enterInsert = (view: EditorView): void => {
   if (modeOf(view) === 'normal') press(view, 'i');
 };
+/** Back to normal mode, with nothing half done. */
+export const rest = (view: EditorView): void => {
+  leaveInsert(view);
+  if (modeOf(view) !== 'normal' || pendingKeys(view)) press(view, '<Esc>');
+};
+/** The engine has something left to do when a command is done, so another text has to wait for that. */
+const afterwards = (run: () => void): void => queueMicrotask(run);
 
 /** Keys that mean nothing where they are pressed, such as another space after the first one. The engine lets go of them, and they would end up in the text. */
 const nothing = EditorView.domEventHandlers({
@@ -339,6 +360,95 @@ function motions(): void {
   }
 }
 
+// ---------------------------------------------------------------- from one file to another
+
+/** Where one has been. The engine has a list of its own, but only for one text, and in Vim Ctrl-O goes back through all of them. */
+class Jumps {
+  /** The engine keeps something here. */
+  cachedCursor: Pos | undefined;
+  private marks: ReturnType<Cm['setBookmark']>[] = [];
+  private at = -1;
+
+  /** `other` is the text that `to` is in, when that is another one. */
+  add(cm: Cm, from: Pos, to: Pos, other = cm): void {
+    // What was further on is forgotten when one goes another way.
+    for (const mark of this.marks.splice(this.at + 1)) mark.clear();
+    const last = this.marks[this.at];
+    const there = last?.cm === cm && last.find();
+    if (!there || there.line !== from.line || there.ch !== from.ch) this.marks.push(cm.setBookmark(from));
+    this.marks.push(other.setBookmark(to));
+    if (this.marks.length > 100) for (const mark of this.marks.splice(0, 2)) mark.clear();
+    this.at = this.marks.length - 1;
+  }
+  /** So many steps back or forth, past what is no longer there. */
+  walk(cm: Cm, steps: number): { cm: Cm; pos: Pos } | undefined {
+    const here = cm.getCursor();
+    let found: { cm: Cm; pos: Pos } | undefined;
+    for (let i = this.at + Math.sign(steps), left = Math.abs(steps); left && this.marks[i]; i += Math.sign(steps)) {
+      const mark = this.marks[i];
+      const pos = mark.find();
+      if (!pos || (mark.cm === cm && pos.line === here.line && pos.ch === here.ch)) continue;
+      found = { cm: mark.cm, pos };
+      this.at = i;
+      left--;
+    }
+    return found;
+  }
+  /** For '' and ``, which stay in the text. */
+  find(cm: Cm, steps: number): Pos | undefined {
+    for (let i = this.at + steps; this.marks[i]; i += Math.sign(steps)) {
+      const pos = this.marks[i].cm === cm && this.marks[i].find();
+      if (pos) return pos;
+    }
+    return undefined;
+  }
+  forget(cm: Cm): void {
+    this.at -= this.marks.slice(0, this.at + 1).filter((mark) => mark.cm === cm).length;
+    this.marks = this.marks.filter((mark) => mark.cm !== cm);
+  }
+}
+const jumps = new Jumps();
+let walking = false;
+
+/** Another text has come to the page. */
+export function turnVim(view: EditorView): void {
+  const [from, to] = [current && getCM(current), getCM(view)];
+  if (from && to && from !== to && !walking) jumps.add(from, from.getCursor(), to.getCursor(), to);
+  current = view;
+  (to?.state.vimPlugin as { updateStatus?: () => void } | undefined)?.updateStatus?.(); // There may be a command at the bottom that nobody finished.
+}
+/** A text has been closed. */
+export function dropVim(view: EditorView): void {
+  const cm = getCM(view);
+  if (cm) jumps.forget(cm);
+  if (current === view) current = undefined;
+}
+
+function files(): void {
+  Vim.getVimGlobalState_().jumpList = jumps as never;
+  Vim.defineAction('jumpListWalk', (cm, args, vimState) => {
+    const place = vimState.visualMode ? undefined : jumps.walk(cm as Cm, (args.repeat || 1) * (args.forward ? 1 : -1));
+    if (!place) return;
+    if (place.cm === cm) return cm.setCursor(place.pos);
+    afterwards(() => {
+      walking = true;
+      try {
+        host.command.jump(place.cm.cm6, offset(place.cm.cm6, place.pos));
+      } finally {
+        walking = false;
+      }
+    });
+  });
+
+  // With a number, gt goes to that file, and gT so many files back.
+  Vim.defineAction('fox-next-file', (_cm, args) => afterwards(() => host.command.turn(1, args.repeatIsExplicit ? args.repeat! - 1 : undefined)));
+  Vim.defineAction('fox-previous-file', (_cm, args) => afterwards(() => host.command.turn(-(args.repeat || 1))));
+  Vim.defineAction('fox-other-file', (_cm, args) => afterwards(() => (args.repeatIsExplicit ? host.command.turn(1, args.repeat! - 1) : host.act('other'))));
+  Vim.mapCommand('gt', 'action', 'fox-next-file', {}, {});
+  Vim.mapCommand('gT', 'action', 'fox-previous-file', {}, {});
+  for (const key of ['<C-6>', '<C-^>', '<C-S-^>', '<C-S-6>']) Vim.mapCommand(key, 'action', 'fox-other-file', {}, { context: 'normal' });
+}
+
 // ---------------------------------------------------------------- registers
 
 function registers(): void {
@@ -397,7 +507,7 @@ export interface MenuKey {
 function menu(keys: MenuKey[]): void {
   Vim.unmap('<Space>', undefined as never); // The space bar would otherwise be `l`.
   for (const { id, key } of keys) {
-    Vim.defineAction(`fox-menu-${id}`, () => host.act(id));
+    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
     Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
   }
   // What is marked can be made bold with B and italic with I, and stays marked for the next
@@ -473,11 +583,29 @@ function commands(): void {
   define('wq', 'wq', writeAndQuit);
   define('xit', 'x', writeAndQuit);
   define('exit', 'exi', writeAndQuit);
-  define('quit', 'q', (_cm, params) => command.quit(read(params).force));
-  define('close', 'clo', (_cm, params) => command.quit(read(params).force));
-  define('edit', 'e', (_cm, params) => command.edit(read(params).rest, read(params).force));
-  define('enew', 'ene', () => command.fresh());
-  define('new', 'new', () => host.act('new'));
+  define('quit', 'q', (_cm, params) => afterwards(() => command.quit(read(params).force)));
+  define('close', 'clo', (_cm, params) => afterwards(() => command.quit(read(params).force)));
+  const edit = (name: string, force: boolean) => afterwards(() => (name === '#' ? host.act('other') : command.edit(name, force)));
+  define('edit', 'e', (_cm, params) => edit(read(params).rest, read(params).force));
+  define('enew', 'ene', () => afterwards(() => command.fresh()));
+  define('new', 'new', () => afterwards(() => host.act('new')));
+
+  // Every file that is open has its name at the top, so buffers and tabs are the same thing here.
+  const turn = (by: number, at?: number) => afterwards(() => command.turn(by, at));
+  for (const [name, short] of [['bnext', 'bn'], ['tabnext', 'tabn']]) define(name, short, (_cm, params) => turn(1, Number.parseInt(read(params).rest) - 1 || undefined));
+  for (const [name, short] of [['bprevious', 'bp'], ['bNext', 'bN'], ['tabprevious', 'tabp'], ['tabNext', 'tabN']]) define(name, short, () => turn(-1));
+  for (const [name, short] of [['bfirst', 'bf'], ['brewind', 'br'], ['tabfirst', 'tabfir'], ['tabrewind', 'tabr']]) define(name, short, () => turn(0, 0));
+  for (const [name, short] of [['blast', 'bl'], ['tablast', 'tabl']]) define(name, short, () => turn(0, -1));
+  const buffer = (name: string) => afterwards(() => (name === '#' ? host.act('other') : command.buffer(name)));
+  define('buffer', 'b', (_cm, params) => buffer(read(params).rest));
+  for (let n = 1; n < 100; n++) define(`b${n}`, `b${n}`, () => buffer(String(n))); // The engine takes the number for a part of the name.
+  for (const name of ['ls', 'buffers', 'files', 'tabs']) define(name, name, () => afterwards(() => command.list()));
+  for (const [name, short] of [['bdelete', 'bd'], ['bwipeout', 'bw'], ['tabclose', 'tabc']]) define(name, short, (_cm, params) => afterwards(() => command.close(read(params).rest, read(params).force)));
+  for (const [name, short] of [['only', 'on'], ['tabonly', 'tabo']]) define(name, short, (_cm, params) => afterwards(() => command.closeOthers(read(params).force)));
+  for (const [name, short] of [['tabedit', 'tabe'], ['tabnew', 'tabnew']]) define(name, short, (_cm, params) => (read(params).rest ? edit(read(params).rest, false) : afterwards(() => command.fresh())));
+  define('wall', 'wa', () => void command.writeAll());
+  for (const [name, short] of [['wqall', 'wqa'], ['xall', 'xa']]) define(name, short, () => void command.writeAll().then((ok) => ok && command.quit(false, true)));
+  for (const [name, short] of [['qall', 'qa'], ['quitall', 'quita']]) define(name, short, (_cm, params) => afterwards(() => command.quit(read(params).force, true)));
   define('read', 'r', (cm, params) => {
     const { doc, selection } = viewOf(cm).state;
     const at = lines(params, cm)?.last ?? doc.lineAt(selection.main.head).number;
@@ -497,9 +625,10 @@ function commands(): void {
   define('colorscheme', 'colo', (_cm, params) => command.set(`theme=${(params.argString ?? '').trim()}`));
   define('help', 'h', (_cm, params) => command.ask((params.argString ?? '').trim()));
   define('fox', 'fox', (_cm, params) => command.ask((params.argString ?? '').trim()));
+  define('grammar', 'gr', (cm, params) => afterwards(() => command.grammar(lines(params, cm))));
   define('settings', 'setti', () => host.act('settings'));
   define('fonts', 'fon', () => host.act('font'));
-  define('files', 'fi', () => host.act('open'));
+  define('open', 'op', () => host.act('open'));
 }
 
 /** Keys that are hard to reach on a Swedish keyboard. */
@@ -525,6 +654,7 @@ export function setUpVim(theHost: VimHost, keys: MenuKey[]): void {
   for (const key of LOOSE) Vim.mapCommand(key, 'action', 'fox-nothing', {}, { context: 'normal' });
   operators();
   motions();
+  files();
   registers();
   menu(keys);
   commands();
@@ -576,10 +706,10 @@ export function vimMode(): Extension {
 
 /** Connects a new editor: messages, the command line and changes of mode go to the host. */
 export function attachVim(view: EditorView, bar: HTMLElement, say: (message: string, lasting: boolean) => void): void {
-  current = view;
   const cm = getCM(view)! as Cm & { openNotification: unknown };
   cm.state.statusbar = bar;
   (cm.state.vimPlugin as { updateStatus: () => void }).updateStatus = () => {
+    if (current !== view) return; // The line at the bottom belongs to the text on the page.
     const { dialog } = cm.state;
     // Putting it in again would take the focus from it, and then it would close.
     if (dialog ? dialog.parentElement !== bar : bar.firstChild) bar.replaceChildren(...(dialog ? [dialog] : []));
@@ -590,8 +720,10 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
     if (text) say(text, options?.duration === 0);
     return () => {};
   };
-  const { openDialog } = cm;
+  const { openDialog, getSearchCursor, addOverlay } = cm;
   cm.openDialog = (prompt, ...rest) => openDialog.call(cm, asked(prompt), ...rest);
+  cm.getSearchCursor = (query, pos) => getSearchCursor.call(cm, lenient(query), pos);
+  cm.addOverlay = ({ query }) => addOverlay.call(cm, { query: lenient(query) });
   cm.on('vim-mode-change', () => host.changed());
   cm.on('vim-keypress', () => {
     // An operator typed twice means the whole line, but in `iiw` the second i belongs to the target.
@@ -601,6 +733,9 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   });
   view.scrollDOM.classList.add('cm-vimMode');
 }
+
+/** In Vim, any sign may have a backslash in front of it. Here, `\-` is not a pattern at all, and the engine writes that itself for `*` on a dash. */
+const lenient = (query: RegExp): RegExp => new RegExp(query.source.replace(/\[(?:\\.|[^\]\\])*\]|\\(?:\\|([^\p{L}\p{N}^$\\.*+?()[\]{}|/]))/gu, (all, sign?: string) => sign ?? all), query.flags);
 
 /** What it asks on the command line. Its note about regular expressions is left out. */
 function asked(prompt: Element): Element {

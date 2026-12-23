@@ -14,6 +14,8 @@ export interface StartActions {
   recover(id: string): void;
   forget(id: string): void;
   act(id: string): void;
+  /** To what is open behind this page. */
+  back(): void;
 }
 
 const kbd = (key: string) => h('kbd', null, key);
@@ -44,8 +46,11 @@ export class StartPage {
     return !this.dom.hidden;
   }
 
-  /** `problem` is why a file could not be opened. Here there is no line at the bottom to say it on. */
-  show(recent: Recent[], drafts: Omit<Draft, 'data'>[], problem = ''): void {
+  /**
+   * `problem` is why a file could not be opened. Here there is no line at the bottom to say it on.
+   * `back`: there is something open to go back to.
+   */
+  show(recent: Recent[], drafts: Omit<Draft, 'data'>[], problem = '', back = false): void {
     this.recent = recent.slice(0, 5);
     const sample = (choice: Choice, name: string, key: string, about: string, ...text: Node[]) =>
       h('button.sheet', { class: `sheet-${choice}`, onclick: (event: MouseEvent) => this.actions.fresh(choice, event.detail > 0) },
@@ -73,7 +78,8 @@ export class StartPage {
               h('button.start-forget', { title: t('start.discardDraft', { name: draft.title }), onclick: () => this.actions.forget(draft.id) }, t('start.discard'))))))),
         h('nav.start-keys', null,
           ...([['e', 'open', 'open'], ['f', 'folder', 'files'], [',', 'settings', 'settings'], ['?', 'fox', 'fox']] as const).map(([key, label, id]) =>
-            h('button.word', { onclick: () => this.actions.act(id) }, kbd(key), t(`start.${label}`)))),
+            h('button.word', { onclick: () => this.actions.act(id) }, kbd(key), t(`start.${label}`))),
+          back && h('button.word', { onclick: () => this.actions.back() }, kbd('esc'), t('start.back'))),
       ),
       foxButton('start-fox', 0.9, ['?'], () => this.actions.act('fox')),
     );
@@ -100,6 +106,7 @@ export class StartPage {
     else if (key === 'f') this.actions.act('files');
     else if (key === ',') this.actions.act('settings');
     else if (key === '?') this.actions.act('fox');
+    else if (key === 'Escape') this.actions.back();
     else if (colon && key === 'q') this.actions.act('quit');
     else return;
     event.preventDefault();

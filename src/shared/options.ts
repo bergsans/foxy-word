@@ -35,6 +35,7 @@ export interface Settings {
   fullscreen: boolean;
   fox: boolean;
   model: string;
+  preload: boolean;
   shell: string;
   formatprg: string;
   aftersave: string;
@@ -92,6 +93,7 @@ export const OPTIONS: OptionDef[] = [
   { name: 'smartcase', aliases: ['scs'], type: 'bool', default: true, group: 'keys' },
   { name: 'fox', type: 'bool', default: true, group: 'fox' },
   { name: 'model', type: 'text', default: 'gemma-4-e2b', group: 'fox', placeholder: 'gemma-4-e2b' },
+  { name: 'preload', type: 'bool', default: true, group: 'fox' },
   { name: 'formatprg', aliases: ['fp'], type: 'text', default: '', group: 'scripts', placeholder: 'prettier --parser markdown' },
   { name: 'aftersave', type: 'text', default: '', group: 'scripts' },
   { name: 'shell', aliases: ['sh'], type: 'text', default: '', group: 'scripts' },

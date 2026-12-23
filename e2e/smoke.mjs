@@ -1,5 +1,6 @@
 // Starts a finished, packaged program and sees that it is alive: it writes, puts a misspelt word
-// right, saves a Word file, opens a PDF and wakes the fox. `node e2e/smoke.mjs <the program> [a small GGUF model]`
+// right, saves a Word file, opens a PDF beside it, wakes the fox and reads the grammar.
+// `node e2e/smoke.mjs <the program> [a small GGUF model]`
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -68,6 +69,17 @@ if (model) {
   const brain = await page.locator('.fox-brain').textContent();
   assert.match(brain, /stay on your computer/, brain);
   console.log('the fox  ', brain);
+
+  // A small model has nothing sensible to say about a sentence, and then nothing comes through.
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('gT');
+  await page.waitForFunction(() => document.querySelector('.tab-name[aria-selected=true]').textContent.includes('chapter.docx'));
+  await page.keyboard.press('Space');
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => document.querySelector('.suggest:not([hidden])') || /^(?:Nothing to say about|The grammar could not)/.test(document.querySelector('.bar-message').textContent), undefined, { timeout: 170_000 });
+  const read = (await page.locator('.suggest:not([hidden])').count()) ? 'a suggestion' : await page.locator('.bar-message').textContent();
+  assert.match(read, /^(?:a suggestion|Nothing to say about)/, read);
+  console.log('grammar  ', read);
 }
 await page.evaluate(() => window.foxy.describe({ title: '', dirty: false }));
 await app.close();

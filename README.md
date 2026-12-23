@@ -1,6 +1,6 @@
 # Foxy Word
 
-![A recording: somebody writes, puts a misspelt word right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, and turns a PDF into LaTeX and back](docs/demo.gif)
+![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, and goes from one open file to another](docs/demo.gif)
 
 A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
@@ -15,6 +15,8 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 - **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share. Modes, motions, text objects, registers, macros, `.`, `:%s`, `:%!`. Click in the text to write there, drag to mark something, and Caps Lock is Esc.
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
 - **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
+- **Grammar, when you ask for it.** `space g` has a language model on your own computer read the text and ask about each change. Otherwise it keeps quiet.
+- **Several files at once**, each with a tab, and Vim's own keys to go between them.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
 - **One clipboard**, shared with the computer, and a box that shows what you have copied.
 - **Files and folders** in a panel that folds away.
@@ -75,11 +77,32 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `+`, `-` | larger and smaller. In marked text in a DOC, the size of the text itself |
 | `space 1`, `space l`, `space q` | heading, list, quote |
 | `]s`, `z=` | the next misspelt word, and what it may have been |
+| `space g` | go through the grammar |
+| `gt`, `space space` | the next of the files that are open, and back to the last one |
 | `ö`, `ä` | the paragraph above and below, on a Swedish keyboard |
 | `:w chapter.docx` | save, in the format that the name says |
 | `space ?`, `F1`, or click the fox | ask |
 
 It starts in full screen. `F11` leaves it, and `set nofullscreen` in the settings file makes that permanent.
+
+### Several files
+
+![Three files open, each with a tab at the top](docs/tabs.png)
+
+Every file that you open gets a tab at the top, beside the others. When there is only one, there are no tabs to see.
+
+| | |
+| --- | --- |
+| `:e notes.md`, `Cmd+O`, or `space e` | open another one |
+| `gt`, `gT`, `3gt` | the next one, the one before, the third |
+| `space space`, `Ctrl+6` | the one that you were in last, and back again |
+| `Ctrl+Tab`, `Cmd+1` to `Cmd+9` | the same while you write. On Linux and Windows, `Alt` instead of `Cmd` |
+| `:b notes`, `:b2`, `:bn`, `:bp`, `:ls` | by a part of the name, by number, next, before, or from a list |
+| `Ctrl+O` | back through the places where you have been, in all of the files |
+| `:q`, `:bd`, `Cmd+W`, or the cross | close it. With the last one, `:q` closes the window |
+| `:wa`, `:qa`, `:wqa` | save all of them, close all of them, or both |
+
+In Vim, buffers, windows and tabs are three different things. Here a file that is open has a tab, and that is all there is to it, so the commands for buffers and for tabs do the same. The place in the text, what can be undone and the PDF beside it stay with each file.
 
 ### What it opens and saves
 
@@ -133,6 +156,29 @@ Swedish makes words as it goes along. *Kaffebönsaft* is not in any dictionary, 
 
 The lists have a million Swedish words and 230,000 English ones, and come with the program. Your own are in `~/.config/foxy-word/words.txt`, one to a line, and you can edit the file as you like. A new `.docx` says which language it is in, so that Word does not underline all of it. `npm run words` makes the lists again from their sources, after changes in [`scripts/words`](scripts/words).
 
+### Grammar
+
+![A sentence with one word marked, and a box below it that asks whether it should be another](docs/grammar.png)
+
+`space g` goes through the grammar, from where you are and all the way around. The language model reads one sentence at a time, and you are asked about each thing that it would change, as with `:s///c`:
+
+| | |
+| --- | --- |
+| `y` | change it |
+| `n` | leave it, and do not ask about it again |
+| `a` | change the rest without asking |
+| `q`, `Esc` | stop |
+
+Mark something first, and only that is read. `:grammar` does the same, and takes lines, as in `:.,$grammar`. `u` takes back what you have said yes to.
+
+**It is only there when you ask for it.** Nothing in the text is underlined, and nothing changes without a yes. If you go on writing while it reads, it lets you be, and tells you at the bottom that there are suggestions waiting.
+
+**It cannot write.** The model answers with a whole sentence, but [`sieve.ts`](src/shared/grammar/sieve.ts) takes that apart and lets very little through. It may change the form of a word, move it, and put in or take out the smallest ones, such as *it*, *is* and *to*. Another word than yours, a sentence that has become a different one, commas, dashes, capital letters, and whatever is right both ways: all of that is thrown away before you see it.
+
+**It is good, and it is not always right.** Out of forty English sentences with mistakes in them, the model that comes first puts 39 right, and out of forty Swedish ones 35. Where nothing is wrong, it still has something to say about one sentence in twenty. In published essays, most of what it has to say about the English is worth a yes, and about half of what it says about the Swedish. `:set model=gemma-4-e4b` is a larger one (5.2 GB) that finds more in Swedish. Either way it is a second pair of eyes, and the text is yours.
+
+The language model is the same one that Fox uses. It is fetched the first time that you ask for it, after a question, and everything happens on your own computer.
+
 ## Make it yours
 
 `space ,` opens the settings. They are kept in `~/.config/foxy-word/foxyrc`, in the same language as a vimrc:
@@ -173,11 +219,11 @@ Every word it says is in [`locales/en.json`](locales/en.json) and [`locales/sv.j
 
 ![Asking the fox](docs/fox.png)
 
-Fox can look up words in the help from the start. With a language model (fetched once, 3.3 GB), Fox understands whole questions. The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), which is open under the Apache 2.0 licence. It runs on your own computer, and neither questions nor texts leave it.
+Fox can look up words in the help from the start. With a language model (fetched once, 3.3 GB), Fox understands whole questions. The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), which is open under the Apache 2.0 licence. It runs on your own computer, and neither questions nor texts leave it. Once it has been fetched it is loaded when the program starts, so that nobody has to wait for it, and it takes about 4 GB of memory. `set nopreload` loads it when it is needed instead, and lets it go after ten minutes.
 
-Fox only knows this program, and cannot be talked into anything else. That does not depend on asking the model nicely: a grammar forces everything it produces to be the names of entries in [`help.ts`](src/shared/help.ts), and the window shows the text that is written for those entries in `locales/`. The model has no way of saying a word of its own, and it never sees your document.
+Fox only knows this program, and cannot be talked into anything else. That does not depend on asking the model nicely: a grammar forces everything it produces to be the names of entries in [`help.ts`](src/shared/help.ts), and the window shows the text that is written for those entries in `locales/`. The model has no way of saying a word of its own, and Fox never sees your document.
 
-`:set model=gemma-4-e4b` gives Fox a larger model. A GGUF file of your own, `ollama:name` or the address of a local server work too, behind the same gate.
+`:set model=gemma-4-e4b` gives Fox a larger model. A GGUF file of your own, `ollama:name` or the address of a local server works too, behind the same gate.
 
 ## The thinking behind it
 
@@ -189,7 +235,7 @@ Fox only knows this program, and cannot be talked into anything else. That does 
 
 **Small tools, tied together.** What Foxy Word cannot do, a script can: text goes out through a pipe and comes back changed. It is [the Unix philosophy](https://claesmagnusberg.se/here-be-seaswines/2020-04-11-on-the-unix-philosophy-taleb-and-foucault/), and it is also what makes [an interface collaborative instead of competitive](https://claesmagnusberg.se/here-be-seaswines/2020-08-11-competitive-collaborative-interfaces/). For the same reason your texts are ordinary files in ordinary formats. In an open system everything can be replaced, and that includes this program.
 
-**The writing is yours.** The language model finds the right key, and that is all it does. It does not finish your sentences, it does not make your tone friendlier, and it never sees your text. [Writing is supposed to be a struggle](https://claesmagnusberg.se/here-be-seaswines/2026-12-19-why-we-should-and-should-not-imitate-machines/), and what comes out of it is not only the text. A tool can be strong and still be [tied to the mast](https://claesmagnusberg.se/here-be-seaswines/2026-12-22-odysseus-at-the-mast/).
+**The writing is yours.** The language model finds the right key, and looks for slips in the grammar if you ask it to. It does not finish your sentences, it does not make your tone friendlier, and it has no words of its own to put into them. [Writing is supposed to be a struggle](https://claesmagnusberg.se/here-be-seaswines/2026-12-19-why-we-should-and-should-not-imitate-machines/), and what comes out of it is not only the text. A tool can be strong and still be [tied to the mast](https://claesmagnusberg.se/here-be-seaswines/2026-12-22-odysseus-at-the-mast/).
 
 **It does not have to suit everybody.** The world has room for large cities and for [small taverns](https://claesmagnusberg.se/here-be-seaswines/2020-05-02-when-bad-ux-is-good/). This is a tavern, with a fox in it.
 

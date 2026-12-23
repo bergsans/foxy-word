@@ -13,6 +13,7 @@ export function scrollBar(): { dom: HTMLElement; attach: (scroller: HTMLElement)
     thumb.style.height = `${Math.max(size * 100, 4)}%`;
     thumb.style.top = `${(scrollTop / Math.max(1, scrollHeight)) * 100}%`;
   };
+  const watch = new ResizeObserver(update);
   dom.onpointerdown = (event) => {
     if (!scroller || event.button !== 0) return;
     const from = thumb.getBoundingClientRect();
@@ -31,9 +32,11 @@ export function scrollBar(): { dom: HTMLElement; attach: (scroller: HTMLElement)
   return {
     dom,
     attach(element) {
+      if (scroller) watch.unobserve(scroller);
+      scroller?.removeEventListener('scroll', update);
       scroller = element;
       element.addEventListener('scroll', update, { passive: true });
-      new ResizeObserver(update).observe(element);
+      watch.observe(element);
       update();
     },
     update,

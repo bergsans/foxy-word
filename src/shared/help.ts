@@ -136,6 +136,7 @@ export const HELP: HelpEntry[] = [
   entry('spell-fix', 'spell', ['z=', '1z=']),
   entry('spell-add', 'spell', ['zg', 'zug', 'zw']),
   entry('spell-language', 'spell', [':set spelllang=en<CR>']),
+  entry('proofread', 'spell', ['<Space>g', '<Mod-S-g>', ':grammar<CR>']),
 
   // files
   entry('save', 'files', [':w<CR>', '<Space>w', '<Mod-s>']),
@@ -144,6 +145,10 @@ export const HELP: HelpEntry[] = [
   entry('files', 'files', ['<Space>e', '<Mod-S-e>']),
   entry('files-change', 'files', ['a', 'A', 'r', 'd']),
   entry('open', 'files', ['<Mod-o>', ':e {{name}}.md<CR>']),
+  entry('tabs', 'files', [':e {{name}}.md<CR>', '<Mod-o>']),
+  entry('tabs-next', 'files', ['gt', 'gT', '3gt', ':bn<CR>', ':bp<CR>']),
+  entry('tabs-other', 'files', ['<Space><Space>', '<C-6>', '<C-o>']),
+  entry('tabs-list', 'files', [':ls<CR>', ':b {{name}}<CR>']),
   entry('new', 'files', ['<Space>n', '<Mod-n>']),
   entry('formats', 'files', []),
   entry('pdf', 'files', [':export text.pdf<CR>']),
@@ -183,6 +188,7 @@ export const HELP: HelpEntry[] = [
   entry('fox', 'fox', ['<F1>', '<Space>?', ':help {{topic}}<CR>']),
   entry('fox-private', 'fox', []),
   entry('fox-model', 'fox', [':set model=gemma-4-e4b<CR>']),
+  entry('preload', 'fox', [':set nopreload<CR>']),
   entry('fox-hide', 'fox', [':set nofox<CR>']),
 ];
 

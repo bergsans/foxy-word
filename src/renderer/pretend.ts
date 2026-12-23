@@ -101,6 +101,9 @@ So he wore it a little to one side, as if that had been the idea all along. Nobo
   },
 };
 
+/** All the grammar that this computer knows. */
+const MENDED = [['nobody have', 'nobody has'], ['lining were', 'lining was'], ['like that belong', 'like that belongs'], ['På vad sätt', 'På vilket sätt']];
+
 /** In the address: ?lang=en&rc=theme=slate&open=The%20novel/Chapters/01-the-key.md&fox=awake&empty */
 export function pretend(): void {
   const query = new URLSearchParams(location.search);
@@ -144,7 +147,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined, others: [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -226,6 +229,7 @@ export function pretend(): void {
     },
     foxCancel: () => {},
     foxForget: async () => {},
+    proofread: async (_model, _tongue, sentence) => ({ raw: MENDED.reduce((said, [wrong, right]) => said.replace(wrong, right), sentence) }),
     foxAsk: (_model, id, question) => setTimeout(() => emit('fox-answer', { id, raw: JSON.stringify({ about: 'foxy-word', ids: answerWithoutModel(question).entries.map((entry) => entry.id) }) }), 900),
     capsOff: () => {},
     contextMenu: () => {},

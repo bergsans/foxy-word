@@ -16,7 +16,8 @@
     "open": "Öppna fil",
     "folder": "Mapp",
     "settings": "Inställningar",
-    "fox": "Fråga räven"
+    "fox": "Fråga räven",
+    "back": "Tillbaka till texten"
   },
   "menu": {
     "title": "Meny",
@@ -25,6 +26,7 @@
     "items": {
       "new": "Nytt",
       "files": "Filer",
+      "other": "Förra filen",
       "save": "Spara",
       "clips": "Urklipp",
       "pdf": "PDF",
@@ -51,6 +53,7 @@
       "theme": "Tema",
       "focus": "Fokus",
       "spell": "Stavning",
+      "grammar": "Grammatik",
       "fullscreen": "Helskärm",
       "scripts": "Skript",
       "settings": "Inställningar",
@@ -102,6 +105,17 @@
       "no": "Behåll"
     }
   },
+  "tabs": {
+    "title": "Öppna filer",
+    "close": "Stäng {{name}}",
+    "only": "Bara en fil är öppen.",
+    "fewer": "Bara {{count}} filer är öppna.",
+    "none": "Ingen öppen fil heter {{name}}.",
+    "taken": "{{name}} är redan öppen. Stäng den först, eller välj ett annat namn.",
+    "saved_one": "{{count}} fil sparad.",
+    "saved_other": "{{count}} filer sparade.",
+    "unchanged": "Allt är redan sparat."
+  },
   "clips": {
     "title": "Urklipp",
     "choose": "väljer",
@@ -127,6 +141,26 @@
       "sv": "svenska",
       "en": "brittisk engelska"
     }
+  },
+  "grammar": {
+    "reading": "Läser … {{done}} av {{all}} meningar. Esc slutar.",
+    "waking": "Väcker språkmodellen …",
+    "leave": "låt det stå",
+    "all": "ändra resten utan att fråga",
+    "stop": "sluta",
+    "waiting_one": "{{count}} förslag väntar. Mellanslag g visar det.",
+    "waiting_other": "{{count}} förslag väntar. Mellanslag g visar dem.",
+    "changed_one": "{{count}} ställe ändrat. u tar tillbaka det.",
+    "changed_other": "{{count}} ställen ändrade. u tar tillbaka dem.",
+    "nothing_one": "Inget att anmärka på i {{count}} mening.",
+    "nothing_other": "Inget att anmärka på i {{count}} meningar.",
+    "none": "Här finns inga meningar att läsa.",
+    "other": "Texten ser inte ut att vara på svenska eller engelska.",
+    "broken": "Grammatiken gick inte att läsa: {{reason}}",
+    "fetch": "Grammatiken läses av en språkmodell, och den finns inte på datorn än.",
+    "fetchWhat": "Den är på {{size}} och hämtas en gång. Sedan behövs inget nät, och det du skriver lämnar aldrig datorn.",
+    "fetching": "Hämtar språkmodellen. Du kan skriva under tiden, och räven vet hur långt det har kommit.",
+    "fetched": "Språkmodellen är på plats. Mellanslag g läser texten."
   },
   "output": {
     "title": "Utdata",
@@ -207,8 +241,10 @@
     "readOnly": "Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.",
     "unreadable": "{{name}}: {{reason}}",
     "recovered": "Utkastet är tillbaka. Spara det med :w.",
-    "unsavedQuit": "Du har inte sparat. :wq sparar och avslutar, :q! avslutar ändå.",
-    "unsavedOpen": "Du har inte sparat. Lägg till ! för att öppna ändå.",
+    "unsavedQuit": "Du har inte sparat. :wq sparar och stänger, :q! stänger ändå.",
+    "unsavedClose": "{{name}} är inte sparad. Lägg till ! för att stänga den ändå.",
+    "unsavedAll": "{{name}} är inte sparad. :wqa sparar allt och avslutar, :qa! avslutar ändå.",
+    "unsavedOpen": "Du har inte sparat. Lägg till ! för att läsa in filen på nytt ändå.",
     "theme": "Tema: {{name}}",
     "focus": "Fokus: {{name}}",
     "plainText": "Det här är en ren textfil. Den har ingen formatering.",
@@ -341,8 +377,9 @@
     "showFiles": "Visa filer",
     "save": "Spara",
     "saveAs": "Spara som …",
+    "closeTab": "Stäng flik",
     "pdf": "Exportera som PDF …",
-    "close": "Stäng",
+    "close": "Stäng fönster",
     "edit": "Redigera",
     "undo": "Ångra",
     "redo": "Gör om",
@@ -352,6 +389,7 @@
     "selectAll": "Markera allt",
     "find": "Sök",
     "count": "Räkna ord",
+    "grammar": "Granska grammatiken",
     "format": "Format",
     "bulletList": "Punktlista",
     "numberedList": "Numrerad lista",
@@ -366,6 +404,8 @@
     "beside": "PDF bredvid texten",
     "nextTheme": "Byt tema",
     "window": "Fönster",
+    "nextTab": "Nästa flik",
+    "previousTab": "Föregående flik",
     "minimize": "Minimera",
     "zoom": "Zooma",
     "front": "Visa överst",
@@ -661,7 +701,11 @@
     },
     "model": {
       "label": "Språkmodell",
-      "help": "gemma-4-e2b, gemma-4-e4b, sökvägen till en GGUF-fil, ollama:namn eller adressen till en egen server."
+      "help": "gemma-4-e2b räcker för räven och för engelsk grammatik. gemma-4-e4b är större och bättre på svenska. Det går också med sökvägen till en GGUF-fil, ollama:namn eller adressen till en egen server."
+    },
+    "preload": {
+      "label": "Ladda språkmodellen vid start",
+      "help": "Räven och grammatiken svarar genast. Tar omkring 4 GB minne så länge programmet är igång."
     },
     "formatprg": {
       "label": "Kommando för gq",
@@ -688,7 +732,7 @@
       "format": "Formatera",
       "paragraphs": "Stycken",
       "search": "Sök och ersätt",
-      "spell": "Stavning",
+      "spell": "Stavning och grammatik",
       "files": "Filer",
       "look": "Utseende",
       "scripts": "Skript",
@@ -1118,7 +1162,7 @@
       },
       "quit": {
         "title": "Avsluta",
-        "more": ":wq och ZZ sparar först. :q! stänger utan att spara.",
+        "more": ":wq och ZZ sparar först. :q! stänger utan att spara. Är flera filer öppna stänger :q den du är i, och :qa alla.",
         "words": "stänga lämna avsluta exit hur kommer jag ut vim"
       },
       "files": {
@@ -1134,6 +1178,26 @@
       "open": {
         "title": "Öppna en fil",
         "words": "öppna fil ladda dokument"
+      },
+      "tabs": {
+        "title": "Flera filer samtidigt",
+        "more": "Varje fil som öppnas får en flik högst upp. Klicka på fliken för att gå dit, och på krysset för att stänga. Är bara en fil öppen syns inga flikar. Finns filen redan i en flik kommer du dit.",
+        "words": "flikar flik buffert buffertar buffers tabbar flera filer öppna samtidigt"
+      },
+      "tabs-next": {
+        "title": "Hoppa mellan flikar",
+        "more": "gt går till nästa flik och gT till den förra, och 3gt till den tredje. Medan du skriver går det med Ctrl+Tabb, eller Cmd+1 till Cmd+9 (Alt på andra datorer än Mac).",
+        "words": "nästa förra flik buffert hoppa byta fil mellan filer bnext tabnext"
+      },
+      "tabs-other": {
+        "title": "Tillbaka till förra filen",
+        "more": "En gång till och du är tillbaka igen, så det går att hoppa fram och tillbaka mellan två filer. Ctrl+6 är Vims eget sätt. Ctrl-O går tillbaka genom alla ställen du har varit på, i alla filer.",
+        "words": "förra filen fram och tillbaka alternera växla två filer senaste"
+      },
+      "tabs-list": {
+        "title": "Se vilka filer som är öppna",
+        "more": "Välj en i listan, eller skriv :b och en siffra eller en del av namnet.",
+        "words": "lista öppna filer buffertar buffers ls visa"
       },
       "new": {
         "title": "Nytt dokument",
@@ -1266,6 +1330,11 @@
         "more": "Normalt avgör texten, och det är spelllang=auto. De andra är sv och en.",
         "words": "svensk engelsk brittisk stavning ordlista byta språk"
       },
+      "proofread": {
+        "title": "Granska grammatiken",
+        "more": "Språkmodellen läser en mening i taget och frågar om varje ändring: y ändrar, n låter det stå, a ändrar resten och q slutar. Inget ändras utan ett ja, och u tar tillbaka det. Markera något först om bara det ska läsas. Den kan böja ord, flytta dem och lägga till eller ta bort de minsta, men inte skriva något nytt.",
+        "words": "grammatik rätta grammatiken grammatikkontroll språkfel korrekturläsa granska språket böjning syftningsfel"
+      },
       "conceal": {
         "title": "Visa eller gömma Markdown-tecknen",
         "more": "Normalt syns stjärnor och nummertecken bara på raden du står på.",
@@ -1310,13 +1379,18 @@
       },
       "fox-private": {
         "title": "Vart tar mina frågor vägen?",
-        "more": "Ingenstans. Språkmodellen körs på din dator, och varken frågor eller texter skickas iväg. Nätet används bara när du hämtar modellen. Stavningskontrollen har sina ordlistor med sig.",
+        "more": "Ingenstans. Språkmodellen körs på din dator, och varken frågor eller texter skickas iväg. Den ser din text bara när du ber om grammatiken. Nätet används bara när du hämtar modellen. Stavningskontrollen har sina ordlistor med sig.",
         "words": "integritet privat internet molnet skickas data säkerhet ai språkmodell"
       },
       "fox-model": {
         "title": "Byta språkmodell",
-        "more": "gemma-4-e2b är standard. gemma-4-e4b är större och träffsäkrare. Du kan också ange en egen GGUF-fil eller ollama:namn.",
+        "more": "gemma-4-e2b är standard, och räcker för frågor och för engelsk grammatik. gemma-4-e4b är större och bättre på svenska. Du kan också ange en egen GGUF-fil eller ollama:namn.",
         "words": "modell ai gemma ollama llama gguf öppen större"
+      },
+      "preload": {
+        "title": "Spara minne",
+        "more": "Språkmodellen laddas när programmet startar, så att ingen behöver vänta på den, och tar omkring 4 GB. Med nopreload laddas den när den behövs, och släpps efter tio minuter.",
+        "words": "minne ram ladda språkmodellen vid start långsam dator tung"
       },
       "fox-hide": {
         "title": "Gömma räven",

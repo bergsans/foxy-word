@@ -23,7 +23,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
         ...(mac ? [{ label: t('bar.recent'), role: 'recentDocuments', submenu: [{ label: t('bar.clearRecent'), role: 'clearRecentDocuments' }] } as MenuItemConstructorOptions] : [{ label: t('bar.recent'), click: recent }]),
         item(t('bar.showFiles'), 'files', 'CmdOrCtrl+Shift+E'), line,
         item(t('bar.save'), 'save', 'CmdOrCtrl+S'), item(t('bar.saveAs'), 'save-as', 'CmdOrCtrl+Shift+S'), item(t('bar.pdf'), 'export-pdf'), line,
-        { label: t('bar.close'), role: 'close' },
+        item(t('bar.closeTab'), 'close-tab', 'CmdOrCtrl+W'), { label: t('bar.close'), role: 'close', accelerator: 'CmdOrCtrl+Shift+W' },
       ],
     },
     {
@@ -31,7 +31,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       submenu: [
         item(t('bar.undo'), 'undo', 'CmdOrCtrl+Z'), item(t('bar.redo'), 'redo', 'CmdOrCtrl+Shift+Z'), line,
         { label: t('bar.cut'), role: 'cut' }, { label: t('bar.copy'), role: 'copy' }, { label: t('bar.paste'), role: 'paste' }, item(t('bar.selectAll'), 'select-all', 'CmdOrCtrl+A'), line,
-        item(t('bar.find'), 'search', 'CmdOrCtrl+F'), item(t('bar.count'), 'count'),
+        item(t('bar.find'), 'search', 'CmdOrCtrl+F'), item(t('bar.count'), 'count'), line, item(t('bar.grammar'), 'grammar', 'CmdOrCtrl+Shift+G'),
       ],
     },
     {
@@ -49,7 +49,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
         item(t('bar.beside'), 'pdf'), item(t('bar.nextTheme'), 'theme'), item(t('menu.items.focus'), 'focus'), item(t('menu.items.spell'), 'spell'), { label: t('menu.items.fullscreen'), role: 'togglefullscreen' },
       ],
     },
-    ...(mac ? [{ label: t('bar.window'), role: 'windowMenu', submenu: [{ label: t('bar.minimize'), role: 'minimize' }, { label: t('bar.zoom'), role: 'zoom' }, line, { label: t('bar.front'), role: 'front' }] } as MenuItemConstructorOptions] : []),
+    ...(mac ? [{ label: t('bar.window'), role: 'windowMenu', submenu: [{ label: t('bar.minimize'), role: 'minimize' }, { label: t('bar.zoom'), role: 'zoom' }, line, item(t('bar.nextTab'), 'next-tab', 'Ctrl+Tab'), item(t('bar.previousTab'), 'previous-tab', 'Ctrl+Shift+Tab'), line, { label: t('bar.front'), role: 'front' }] } as MenuItemConstructorOptions] : []),
     {
       label: t('bar.help'), role: 'help',
       submenu: [item(t('start.fox'), 'fox', 'F1'), { label: t('bar.website'), click: () => void shell.openExternal('https://github.com/bergsans/foxy-word') }],

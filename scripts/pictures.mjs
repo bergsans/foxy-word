@@ -26,6 +26,12 @@ const LETTER = [
   'He read it twice. Then he looked at the color of the sky, lit his pipe, and wrote back that he was definately comming.',
 ];
 
+const HAT = [
+  '# What became of the hat',
+  'The fox wore it to the harbour every evening, and nobody have asked him about it since. The ticket in the lining were for a train that had stopped running.',
+  'It was the squirrel who wanted it back. "A hat like that belong to somebody," he wrote, and enclosed three nuts.',
+];
+
 /** Most of them are of the page in a browser, where a pretended computer has the right files on it. */
 const scenes = {
   start: { address: { rc: 'theme=acme' } },
@@ -46,6 +52,25 @@ const scenes = {
         await page.keyboard.type(line, { delay: 2 });
       }
       await keys(page, 'Escape', 'g', 'g', '[', 's', 'z', '=', 300);
+    },
+  },
+  grammar: {
+    size: [1180, 620, 1180],
+    address: { empty: '', fox: 'awake', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, 'd', 200, 'i');
+      for (const [i, line] of HAT.entries()) {
+        if (i) await page.keyboard.press('Enter');
+        await page.keyboard.type(line, { delay: 2 });
+      }
+      await keys(page, 'Escape', 'g', 'g', 'Space', 'g', 500, 'y', 400);
+    },
+  },
+  tabs: {
+    size: [1180, 460, 1180],
+    address: { open: CHAPTER, rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, ':', ...'e 02-the-rain.md', 'Enter', 200, 'G', 'O', ...'And then it stopped.', 'Escape', ':', ...'e 03-the-hat.docx', 'Enter', 200, 'j', 'j', 'j', 200);
     },
   },
   fox: {

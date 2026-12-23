@@ -63,6 +63,25 @@ ol { list-style: none; }
 .corner { position: absolute; z-index: 3; left: 24px; top: 14px; display: flex; gap: 18px; }
 /* Where the text comes near them, it stops below. */
 @container middle (max-width: 1270px) { .page { margin-top: 43px; } .corner { top: 8px; } }
+
+/* The files that are open, when there are more than one. The one on the page is a piece of the same paper. */
+.has-tabs { position: relative; z-index: 3; flex: none; display: flex; height: 43px; background: var(--tag); border-bottom: 1px solid var(--edge); padding-left: 18px; }
+.has-tabs .corner { position: static; align-items: center; margin-right: 22px; }
+.has-tabs ~ .page { margin-top: 0; }
+.has-tabs ~ .start { top: 43px; }
+.tabs { display: flex; min-width: 0; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; }
+.tab { position: relative; display: flex; flex: 0 1 auto; min-width: 112px; border: solid transparent; border-width: 0 1px; }
+.tab.is-current { flex-shrink: 0; max-width: min(420px, 100%); background: var(--paper); border-color: var(--edge); }
+.tab-name { display: flex; align-items: center; flex: 1; gap: 8px; min-width: 0; padding: 0 19px 2px 13px; color: var(--soft); white-space: nowrap; }
+.tab-words { overflow: hidden; text-overflow: ellipsis; }
+.tab-folder { margin-left: 9px; font-size: 13.5px; color: var(--faint); }
+.tab-dirty { color: var(--accent); margin-left: 3px; }
+/* It lies over the end of the name, so that it takes no room until somebody comes near. */
+.tab-close { position: absolute; top: 0; bottom: 1px; right: 0; width: 19px; padding: 0 0 3px 3px; background: var(--tag); font-size: 17px; color: var(--soft); visibility: hidden; }
+.tab.is-current .tab-close { background: var(--paper); }
+.tab.is-current .tab-name, .tab-name:hover { color: var(--ink); }
+.tab:hover .tab-close { visibility: visible; }
+.tab-close:hover { color: var(--accent); }
 .corner-key { display: inline-flex; gap: 5px; align-items: center; color: var(--soft); padding: 4px 6px; }
 .corner-key span { display: flex; margin-right: 3px; }
 .corner-key kbd { color: var(--soft); font-size: 13px; opacity: .8; }
@@ -97,8 +116,8 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 
 /* When you write, there is only the text. */
 .gone { opacity: 0; }
-.corner, .bar, .scroll, .cm-gutters { transition: opacity .45s ease; }
-.is-quiet .corner, .is-quiet .bar, .is-quiet .scroll, .is-quiet .cm-gutters { opacity: 0 !important; }
+.top, .bar, .scroll, .cm-gutters { transition: opacity .45s ease; }
+.is-quiet .top, .is-quiet .bar, .is-quiet .scroll, .is-quiet .cm-gutters { opacity: 0 !important; }
 .is-quiet .editor { cursor: none; }
 .is-quiet .cm-content { cursor: none; }
 
@@ -125,6 +144,8 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 /* Transparent, so that it lies over any theme. */
 .fw-band-row { background: color-mix(in srgb, var(--edge) 17%, transparent); }
 .fw-dim { opacity: .28; }
+/* What somebody is asked about. */
+.fw-asked { background: var(--match); }
 /* A misspelt word. The line is only a hint while somebody is writing. */
 .fw-wrong { text-decoration: underline wavy 1px var(--accent); text-underline-offset: .2em; text-decoration-skip-ink: none; transition: text-decoration-color .45s ease; }
 .is-quiet .fw-wrong { text-decoration-color: color-mix(in srgb, var(--accent) 38%, transparent); }
@@ -202,7 +223,10 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .suggest kbd { width: 1ch; font: 13px/1 var(--mono); }
 .suggest-word { font-family: var(--font); font-size: calc(var(--text-size) * .95); line-height: 1.35; }
 .suggest .is-at { background: var(--select); }
-.suggest-add { margin-top: 5px; border-top: 1px solid var(--hair); padding-top: 8px !important; padding-bottom: 5px !important; color: var(--soft); }
+.suggest-word b { font-weight: 400; color: var(--accent); }
+.suggest-word s { color: var(--soft); }
+.suggest-other { color: var(--soft); }
+:is(.suggest-word, .suggest-none) + .suggest-other { margin-top: 5px; border-top: 1px solid var(--hair); padding-top: 8px !important; padding-bottom: 5px !important; }
 .suggest-none { padding: 4px 12px 5px 8px; font-style: italic; color: var(--soft); }
 
 /* ------------------------------------------------------------ the fox */
@@ -239,7 +263,7 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 @media (max-width: 860px) { .companion { display: none; } }
 
 /* ------------------------------------------------------------ the first page */
-.start { position: absolute; inset: 0; z-index: 2; background: var(--paper); outline: 0; overflow: auto; display: grid; place-items: center; }
+.start { position: absolute; inset: 0; z-index: 2; background: var(--paper); outline: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; display: grid; place-items: center; }
 .start-page { width: min(1240px, 100% - 96px); padding: 48px 0 clamp(56px, 20vh, 200px); }
 .start-title { font: italic 34px/1.2 var(--book); margin-bottom: 26px; }
 .start-problem { margin: -8px 0 24px; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); font-size: 16px; line-height: 1.45; }

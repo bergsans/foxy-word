@@ -10,7 +10,7 @@ const home = process.argv.find((arg) => arg.startsWith('--foxy-home='))?.slice(1
 
 const ASKED = [
   'start', 'openDialog', 'saveDialog', 'read', 'find', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc', 'writeWords',
-  'writeDraft', 'readDraft', 'removeDraft', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget',
+  'writeDraft', 'readDraft', 'removeDraft', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread',
 ] as const;
 const TOLD = [
   'openWindow', 'note', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk',

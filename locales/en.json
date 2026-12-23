@@ -16,7 +16,8 @@
     "open": "Open file",
     "folder": "Folder",
     "settings": "Settings",
-    "fox": "Ask the fox"
+    "fox": "Ask the fox",
+    "back": "Back to the text"
   },
   "menu": {
     "title": "Menu",
@@ -25,6 +26,7 @@
     "items": {
       "new": "New",
       "files": "Files",
+      "other": "Previous file",
       "save": "Save",
       "clips": "Clipboard",
       "pdf": "PDF",
@@ -51,6 +53,7 @@
       "theme": "Theme",
       "focus": "Focus",
       "spell": "Spelling",
+      "grammar": "Grammar",
       "fullscreen": "Full screen",
       "scripts": "Scripts",
       "settings": "Settings",
@@ -102,6 +105,17 @@
       "no": "Keep"
     }
   },
+  "tabs": {
+    "title": "Open files",
+    "close": "Close {{name}}",
+    "only": "Only one file is open.",
+    "fewer": "Only {{count}} files are open.",
+    "none": "No open file is called {{name}}.",
+    "taken": "{{name}} is open already. Close it first, or choose another name.",
+    "saved_one": "{{count}} file saved.",
+    "saved_other": "{{count}} files saved.",
+    "unchanged": "Everything is saved already."
+  },
   "clips": {
     "title": "Clipboard",
     "choose": "chooses",
@@ -127,6 +141,26 @@
       "sv": "Swedish",
       "en": "British English"
     }
+  },
+  "grammar": {
+    "reading": "Reading … {{done}} of {{all}} sentences. Esc stops.",
+    "waking": "Waking the language model …",
+    "leave": "leave it as it is",
+    "all": "change the rest without asking",
+    "stop": "stop",
+    "waiting_one": "{{count}} suggestion is waiting. Space g shows it.",
+    "waiting_other": "{{count}} suggestions are waiting. Space g shows them.",
+    "changed_one": "{{count}} change. u takes it back.",
+    "changed_other": "{{count}} changes. u takes them back.",
+    "nothing_one": "Nothing to say about {{count}} sentence.",
+    "nothing_other": "Nothing to say about {{count}} sentences.",
+    "none": "There are no sentences here to read.",
+    "other": "The text does not seem to be in Swedish or English.",
+    "broken": "The grammar could not be read: {{reason}}",
+    "fetch": "The grammar is read by a language model, and it is not on this computer yet.",
+    "fetchWhat": "It is {{size}}, and is fetched once. After that it needs no network, and what you write never leaves the computer.",
+    "fetching": "Fetching the language model. You can write in the meantime, and the fox knows how far it has come.",
+    "fetched": "The language model is here. Space g reads the text."
   },
   "output": {
     "title": "Output",
@@ -207,8 +241,10 @@
     "readOnly": "The file is read-only. Save it under another name if you change anything.",
     "unreadable": "{{name}}: {{reason}}",
     "recovered": "The draft is back. Save it with :w.",
-    "unsavedQuit": "You have not saved. :wq saves and quits, :q! quits anyway.",
-    "unsavedOpen": "You have not saved. Add ! to open anyway.",
+    "unsavedQuit": "You have not saved. :wq saves and closes, :q! closes anyway.",
+    "unsavedClose": "{{name}} is not saved. Add ! to close it anyway.",
+    "unsavedAll": "{{name}} is not saved. :wqa saves everything and quits, :qa! quits anyway.",
+    "unsavedOpen": "You have not saved. Add ! to read the file again anyway.",
     "theme": "Theme: {{name}}",
     "focus": "Focus: {{name}}",
     "plainText": "This is a plain text file. It has no formatting.",
@@ -341,8 +377,9 @@
     "showFiles": "Show Files",
     "save": "Save",
     "saveAs": "Save As …",
+    "closeTab": "Close Tab",
     "pdf": "Export as PDF …",
-    "close": "Close",
+    "close": "Close Window",
     "edit": "Edit",
     "undo": "Undo",
     "redo": "Redo",
@@ -352,6 +389,7 @@
     "selectAll": "Select All",
     "find": "Find",
     "count": "Count Words",
+    "grammar": "Check Grammar",
     "format": "Format",
     "bulletList": "Bulleted List",
     "numberedList": "Numbered List",
@@ -366,6 +404,8 @@
     "beside": "PDF Beside the Text",
     "nextTheme": "Next Theme",
     "window": "Window",
+    "nextTab": "Next Tab",
+    "previousTab": "Previous Tab",
     "minimize": "Minimize",
     "zoom": "Zoom",
     "front": "Bring All to Front",
@@ -661,7 +701,11 @@
     },
     "model": {
       "label": "Language model",
-      "help": "gemma-4-e2b, gemma-4-e4b, the path of a GGUF file, ollama:name, or the address of a server of your own."
+      "help": "gemma-4-e2b is enough for the fox and for English grammar. gemma-4-e4b is larger, and better at Swedish. It can also be the path of a GGUF file, ollama:name, or the address of a server of your own."
+    },
+    "preload": {
+      "label": "Load the language model at the start",
+      "help": "The fox and the grammar answer at once. Takes about 4 GB of memory for as long as the program is running."
     },
     "formatprg": {
       "label": "Command for gq",
@@ -688,7 +732,7 @@
       "format": "Formatting",
       "paragraphs": "Paragraphs",
       "search": "Search and replace",
-      "spell": "Spelling",
+      "spell": "Spelling and grammar",
       "files": "Files",
       "look": "Appearance",
       "scripts": "Scripts",
@@ -1118,7 +1162,7 @@
       },
       "quit": {
         "title": "Quit",
-        "more": ":wq and ZZ save first. :q! closes without saving.",
+        "more": ":wq and ZZ save first. :q! closes without saving. When several files are open, :q closes the one you are in, and :qa all of them.",
         "words": "close leave exit get out of vim shut"
       },
       "files": {
@@ -1134,6 +1178,26 @@
       "open": {
         "title": "Open a file",
         "words": "open file load document"
+      },
+      "tabs": {
+        "title": "Several files at once",
+        "more": "Every file that you open gets a tab at the top. Click a tab to go there, and the cross to close it. With only one file open there are no tabs. A file that is open already is not opened twice.",
+        "words": "tabs tab buffer buffers several files multiple open at once"
+      },
+      "tabs-next": {
+        "title": "Go from one tab to another",
+        "more": "gt goes to the next tab, gT to the one before, and 3gt to the third. While you write there is Ctrl+Tab, and Cmd+1 to Cmd+9 (Alt on computers other than a Mac).",
+        "words": "next previous tab buffer switch jump between files bnext tabnext"
+      },
+      "tabs-other": {
+        "title": "Back to the last file",
+        "more": "Once more and you are back again, so it goes back and forth between two files. Ctrl+6 is Vim’s own way. Ctrl-O goes back through all the places where you have been, in all of the files.",
+        "words": "previous last file back and forth alternate toggle two files"
+      },
+      "tabs-list": {
+        "title": "See which files are open",
+        "more": "Choose one from the list, or write :b with a number or a part of the name.",
+        "words": "list open files buffers ls show"
       },
       "new": {
         "title": "New document",
@@ -1266,6 +1330,11 @@
         "more": "Normally the text decides, which is spelllang=auto. The others are sv and en.",
         "words": "swedish english british spelling dictionary change language"
       },
+      "proofread": {
+        "title": "Look over the grammar",
+        "more": "The language model reads one sentence at a time and asks about every change: y changes, n leaves it, a changes the rest, and q stops. Nothing changes without a yes, and u takes it back. Mark something first to have only that read. It can change the form of a word, move it, and put in or take out the smallest ones, but not write anything new.",
+        "words": "grammar check correct the grammar proofread mistakes language errors"
+      },
       "conceal": {
         "title": "Show or hide the Markdown marks",
         "more": "Asterisks and number signs normally show only on the line you are on.",
@@ -1310,13 +1379,18 @@
       },
       "fox-private": {
         "title": "Where do my questions go?",
-        "more": "Nowhere. The language model runs on your computer, and neither questions nor texts are sent away. The network is only used when you fetch the model. The spelling has its word lists with it.",
+        "more": "Nowhere. The language model runs on your computer, and neither questions nor texts are sent away. It sees your text only when you ask for the grammar. The network is only used when you fetch the model. The spelling has its word lists with it.",
         "words": "privacy private internet cloud upload data security ai language model"
       },
       "fox-model": {
         "title": "Change language model",
-        "more": "gemma-4-e2b is the default. gemma-4-e4b is larger and more accurate. You can also give a GGUF file of your own, or ollama:name.",
+        "more": "gemma-4-e2b is the default, and enough for questions and for English grammar. gemma-4-e4b is larger, and better at Swedish. You can also give a GGUF file of your own, or ollama:name.",
         "words": "model ai gemma ollama llama gguf open larger"
+      },
+      "preload": {
+        "title": "Save memory",
+        "more": "The language model is loaded when the program starts, so that nobody has to wait for it, and takes about 4 GB. With nopreload it is loaded when it is needed, and let go of after ten minutes.",
+        "words": "memory ram load the language model at start slow computer heavy"
       },
       "fox-hide": {
         "title": "Hide the fox",

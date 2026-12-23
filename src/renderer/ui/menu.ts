@@ -16,10 +16,12 @@ export interface MenuItem {
   only?: Format;
   /** b, i, u… wait for something to work on, as `d` does. */
   operator?: boolean;
+  /** Only when more than one file is open. */
+  several?: boolean;
 }
 
 export const MENU: MenuItem[][] = [
-  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e' }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'clips', key: 'y' }],
+  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e' }, { id: 'other', key: '<Space>', several: true }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'clips', key: 'y' }],
   [
     { id: 'bold', key: 'b', operator: true }, { id: 'italic', key: 'i', operator: true },
     { id: 'underline', key: 'u', operator: true }, { id: 'strike', key: 's', operator: true, extra: true },
@@ -35,7 +37,7 @@ export const MENU: MenuItem[][] = [
   ],
   [
     { id: 'font', key: 'f' }, { id: 'theme', key: 't', extra: true }, { id: 'focus', key: 'z', extra: true },
-    { id: 'spell', key: 'S', extra: true }, { id: 'fullscreen', key: 'F', extra: true }, { id: 'scripts', key: 'x' },
+    { id: 'spell', key: 'S', extra: true }, { id: 'grammar', key: 'g' }, { id: 'fullscreen', key: 'F', extra: true }, { id: 'scripts', key: 'x' },
   ],
   [{ id: 'settings', key: ',' }, { id: 'fox', key: '?' }],
 ];
@@ -53,7 +55,7 @@ export class TagLine {
 
   constructor(
     private readonly act: (id: string) => void,
-    private readonly state: () => { format?: Format; active: Set<string> },
+    private readonly state: () => { format?: Format; active: Set<string>; several: boolean },
     private readonly closed: () => void,
   ) {
     this.dom = h('div.tag', { role: 'toolbar', 'aria-label': t('menu.title'), hidden: true, onkeydown: (event: KeyboardEvent) => this.key(event) });
@@ -95,7 +97,7 @@ export class TagLine {
   }
 
   private draw(): void {
-    const { format, active } = this.state();
+    const { format, active, several } = this.state();
     this.dom.hidden = false;
     if (this.pending) {
       const item = ITEMS.find((it) => it.id === this.pending)!;
@@ -105,10 +107,10 @@ export class TagLine {
       return;
     }
     const focused = this.dom.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
-    const groups = MENU.map((group) => group.filter((item) => (this.unfolded || !item.extra) && (!item.only || !format || item.only === format))).filter((group) => group.length);
+    const groups = MENU.map((group) => group.filter((item) => (this.unfolded || !item.extra) && (!item.only || !format || item.only === format) && (!item.several || several))).filter((group) => group.length);
     this.dom.replaceChildren(
       ...groups.map((group) => h('div.tag-group', null, group.map((item) =>
-        h('button.word', { 'data-id': item.id, class: active.has(item.id) && 'is-on', tabIndex: -1, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.run(item.id) }, h('kbd', null, item.key), t(`menu.items.${item.id}`))))),
+        h('button.word', { 'data-id': item.id, class: active.has(item.id) && 'is-on', tabIndex: -1, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.run(item.id) }, h('kbd', null, item.key === '<Space>' ? t('keys.Space') : item.key), t(`menu.items.${item.id}`))))),
       h('button.word.tag-more', { tabIndex: -1, onclick: () => { this.unfolded = !this.unfolded; this.draw(); } }, t(this.unfolded ? 'menu.fewer' : 'menu.more')),
     );
     if (focused) this.dom.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus();
@@ -126,8 +128,8 @@ export class TagLine {
     const move = { ArrowRight: 1, ArrowLeft: -1, Tab: event.shiftKey ? -1 : 1, ArrowDown: 6, ArrowUp: -6 }[event.key];
     if (move !== undefined) words[(at + move + words.length) % words.length]?.focus();
     else if (event.key === 'Escape') this.hide();
-    else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey) {
-      this.typed += event.key;
+    else if (event.key.length === 1 && (event.key !== ' ' || this.state().several) && !event.metaKey && !event.ctrlKey) {
+      this.typed += event.key === ' ' ? '<Space>' : event.key;
       const hit = ITEMS.find((item) => item.key === this.typed);
       if (hit) this.run(hit.id);
       if (hit || !ITEMS.some((item) => item.key.startsWith(this.typed))) this.typed = '';

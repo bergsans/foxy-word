@@ -1,7 +1,8 @@
 // The language model: fetching it once, waking it when it is needed, and letting it sleep.
 //
-// Whatever model is used, only a question goes in, and what comes out has to pass
-// readAnswer in fox-brain.ts, in the window. Nothing the model says is ever shown.
+// Whatever model is used, only a question to the fox goes in, or a sentence that somebody has
+// asked to have the grammar of. What comes out has to pass readAnswer in fox-brain.ts or the
+// sieve in grammar/sieve.ts, in the window. Nothing the model says is shown as it is.
 import { app, net, utilityProcess } from 'electron';
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,9 +10,11 @@ import { createReadStream } from 'node:fs';
 import { access, mkdir, open, rename, rm, stat, statfs } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FoxAnswer, FoxState } from '../shared/api';
+import type { FoxAnswer, FoxState, ProofAnswer } from '../shared/api';
 import { ANSWER_SCHEMA, askAs, system } from '../shared/fox-brain';
+import { PROOF } from '../shared/grammar/proof';
 import { t } from '../shared/i18n';
+import type { Tongue } from '../shared/spelling/speller';
 
 interface Model {
   file: string;
@@ -92,7 +95,8 @@ export class Fox {
   private readonly waiting = new Map<number, (answer: FoxAnswer) => void>();
   private next = 0;
 
-  constructor(private readonly tell: (state: FoxState) => void) {}
+  /** `staysUp`: whether he may go to sleep when nobody has asked for a while. */
+  constructor(private readonly tell: (state: FoxState) => void, private readonly staysUp: () => boolean) {}
 
   private set(state: FoxState): FoxState {
     this.current = state;
@@ -126,6 +130,7 @@ export class Fox {
       if (message.type === 'awake') this.set({ state: 'awake', model });
       else if (message.type === 'broken') {
         this.set({ state: 'broken', model, message: t('fox.model.cannotStart') });
+        this.giveUp();
         console.error('fox:', message.message);
       } else {
         this.waiting.get(message.id)?.(message.raw === undefined ? { id: message.id, error: message.error ?? '' } : { id: message.id, raw: message.raw });
@@ -137,18 +142,23 @@ export class Fox {
       if (worker !== this.worker) return;
       if (code) console.error('fox: the model’s process ended with code', code);
       this.worker = this.loaded = undefined;
-      for (const [id, answer] of this.waiting) answer({ id, error: 'He fell asleep' });
-      this.waiting.clear();
+      this.giveUp();
       if (this.current?.state === 'waking') this.set({ state: 'broken', model, message: t('fox.model.cannotStart') });
       else this.current = undefined;
     });
-    worker.tell({ type: 'wake', path, system: system(), schema: ANSWER_SCHEMA });
+    worker.tell({ type: 'wake', path, system: system(), schema: ANSWER_SCHEMA, proof: PROOF });
   }
 
-  /** A model takes a few gigabytes of memory, so it is let go when nobody has asked for a while. */
+  /** Nobody will answer what has been asked. */
+  private giveUp(): void {
+    for (const [id, answer] of this.waiting) answer({ id, error: t('fox.model.cannotStart') });
+    this.waiting.clear();
+  }
+
+  /** A model takes a few gigabytes of memory, so it is let go when nobody has asked for a while, unless somebody wants it there. */
   private stayAwake(): void {
     clearTimeout(this.sleep);
-    this.sleep = setTimeout(() => this.letSleep(), IDLE);
+    this.sleep = setTimeout(() => (this.staysUp() ? this.stayAwake() : this.letSleep()), IDLE);
   }
   letSleep(): void {
     clearTimeout(this.sleep);
@@ -162,18 +172,34 @@ export class Fox {
     const kind = kindOf(model);
     const asked = askAs(String(question));
     try {
-      if (kind.kind === 'ollama') return { id, raw: await fromOllama(kind.name, asked) };
-      if (kind.kind === 'server') return { id, raw: await fromServer(kind.url, asked) };
+      if (kind.kind === 'ollama') return { id, raw: await fromOllama(kind.name, conversation(asked), ANSWER_SCHEMA) };
+      if (kind.kind === 'server') return { id, raw: await fromServer(kind.url, conversation(asked), ANSWER_SCHEMA) };
     } catch (error) {
       return { id, error: (error as Error).message };
     }
+    return { ...(await this.put(model, { type: 'ask', question: asked })), id };
+  }
+  /** One sentence, and what he would have made of it. */
+  async proofread(model: string, tongue: Tongue, sentence: string): Promise<ProofAnswer> {
+    const kind = kindOf(model);
+    const { system: told, examples } = PROOF[tongue];
+    const messages = [{ role: 'system', content: told }, ...examples.flatMap(([user, assistant]) => [{ role: 'user', content: user }, { role: 'assistant', content: assistant }]), { role: 'user', content: sentence }];
+    try {
+      if (kind.kind === 'ollama') return { raw: await fromOllama(kind.name, messages) };
+      if (kind.kind === 'server') return { raw: await fromServer(kind.url, messages) };
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+    return this.put(model, { type: 'proof', tongue, sentence });
+  }
+  /** Puts something to the model in its own process. Several windows may do that at the same time. */
+  private async put(model: string, message: object): Promise<FoxAnswer> {
+    const id = ++this.next;
     const state = await this.state(model);
-    if (state.state !== 'awake' && state.state !== 'waking') return { id, error: 'He is asleep' };
-    // Several windows may ask at the same time, each with its own numbers.
-    const own = ++this.next;
+    if (state.state !== 'awake' && state.state !== 'waking') return { id, error: 'message' in state ? state.message : t('fox.model.cannotStart') };
     return new Promise((resolve) => {
-      this.waiting.set(own, (answer) => resolve({ ...answer, id }));
-      this.worker!.tell({ type: 'ask', id: own, question: asked });
+      this.waiting.set(id, resolve);
+      this.worker!.tell({ ...message, id });
       this.stayAwake();
     });
   }
@@ -252,18 +278,22 @@ function sha256(path: string): Promise<string> {
   });
 }
 
-const MESSAGES = (question: string) => [{ role: 'system', content: system() }, { role: 'user', content: question }];
+interface Said {
+  role: string;
+  content: string;
+}
+const conversation = (question: string): Said[] => [{ role: 'system', content: system() }, { role: 'user', content: question }];
 async function post(url: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await net.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  if (!response.ok) throw new Error(t('fox.model.server', { status: response.status }));
   return (await response.json()) as Record<string, unknown>;
 }
-async function fromOllama(model: string, question: string): Promise<string> {
-  const said = await post('http://127.0.0.1:11434/api/chat', { model, stream: false, think: false, format: ANSWER_SCHEMA, options: { temperature: 0, num_ctx: 8192 }, messages: MESSAGES(question) });
+async function fromOllama(model: string, messages: Said[], schema?: object): Promise<string> {
+  const said = await post('http://127.0.0.1:11434/api/chat', { model, stream: false, think: false, ...(schema && { format: schema }), options: { temperature: 0, num_ctx: 8192 }, messages });
   return (said.message as { content: string }).content;
 }
-async function fromServer(address: string, question: string): Promise<string> {
+async function fromServer(address: string, messages: Said[], schema?: object): Promise<string> {
   const url = /\/chat\/completions$/.test(address) ? address : `${address.replace(/\/v1$/, '')}/v1/chat/completions`;
-  const said = await post(url, { temperature: 0, max_tokens: 120, response_format: { type: 'json_schema', json_schema: { name: 'entries', strict: true, schema: ANSWER_SCHEMA } }, messages: MESSAGES(question) });
+  const said = await post(url, { temperature: 0, max_tokens: schema ? 120 : 600, ...(schema && { response_format: { type: 'json_schema', json_schema: { name: 'entries', strict: true, schema } } }), messages });
   return (said.choices as { message: { content: string } }[])[0].message.content;
 }

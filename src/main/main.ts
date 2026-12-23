@@ -60,8 +60,8 @@ function serve(): void {
 
 interface Open {
   window: BrowserWindow;
-  /** The file it starts with. */
-  file?: string;
+  /** What it starts with. */
+  files: string[];
   watch: FolderWatch;
   dirty: boolean;
   /** It is still making a file. */
@@ -69,8 +69,6 @@ interface Open {
   mayClose: boolean;
   /** The page is there to listen. */
   ready: boolean;
-  /** When it was last given a file. */
-  given: number;
 }
 const windows = new Map<number, Open>();
 let quitting = false;
@@ -87,7 +85,7 @@ function lastBounds(): Partial<Electron.Rectangle> {
   }
 }
 
-function createWindow(file?: string): BrowserWindow {
+function createWindow(files: string[] = []): BrowserWindow {
   const wanted = settings();
   const others = windows.size;
   const dark = wanted.theme === 'ember' || wanted.theme === 'slate' || (wanted.theme === 'auto' && nativeTheme.shouldUseDarkColors);
@@ -103,7 +101,7 @@ function createWindow(file?: string): BrowserWindow {
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
   });
   const { id } = window.webContents;
-  const open: Open = { window, file, dirty: false, busy: false, mayClose: false, ready: false, given: file ? Date.now() : 0, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
+  const open: Open = { window, files, dirty: false, busy: false, mayClose: false, ready: false, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
   windows.set(id, open);
 
   window.once('ready-to-show', () => {
@@ -194,7 +192,11 @@ function speak(): void {
   Menu.setApplicationMenu(mac ? buildMenu((id) => front() && send(front()!, 'command', id), () => {}) : null);
 }
 
-const fox = new Fox((state) => toAll('fox-state', state));
+const fox = new Fox((state) => toAll('fox-state', state), () => settings().preload);
+/** So that nobody has to wait for him. If the model has not been fetched, nothing happens. */
+const wakeFox = (): void => {
+  if (settings().preload) void fox.state(settings().model);
+};
 const emptyWord = (name: string) => {
   const { docfont, paragraphs } = settings();
   const empty = { text: '', lines: [BODY], spans: [], meta: newMeta(docfont, paragraphs) };
@@ -203,13 +205,13 @@ const emptyWord = (name: string) => {
 
 function listen(): void {
   answer('start', async (open): Promise<StartInfo> => {
-    const { file, window } = open;
-    open.file = undefined; // Only the first time. After that the window decides for itself.
+    const { window } = open;
+    const [file, ...others] = open.files.splice(0); // Only the first time. After that the window decides for itself.
     open.ready = true;
     const opened = file ? await readDocument(file).catch((error: Error) => error) : undefined;
     const problem = opened instanceof Error ? opened.message : undefined;
     if (opened && !(opened instanceof Error)) void remember(opened.path);
-    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), words: readWords(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, problem, recent: await recent(), drafts: await drafts() };
+    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), words: readWords(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, others, problem, recent: await recent(), drafts: await drafts() };
   });
 
   // Files
@@ -246,6 +248,7 @@ function listen(): void {
       const text = new TextDecoder().decode(request.bytes);
       rcSaved(text);
       speak();
+      wakeFox();
       windows.forEach((other) => other !== open && send(other.window, 'rc', text));
     }
     // A PDF that has been made here is finished. It is the text that somebody comes back to.
@@ -265,7 +268,7 @@ function listen(): void {
   answer('typeset', ({ window }, request: TypesetRequest) => typeset(window.webContents.id, { ...request, source: String(request.source), path: request.path && path(request.path) }));
   answer('recent', () => recent());
   obey('note', (_open, file: string, about: Pick<Recent, 'ending' | 'words'>) => void noteRecent(path(file), about));
-  obey('openWindow', (_open, file?: string) => createWindow(file && path(file)));
+  obey('openWindow', () => createWindow());
 
   // The file panel
   answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: t('dialog.chooseFolder'), buttonLabel: t('dialog.choose'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
@@ -306,6 +309,7 @@ function listen(): void {
   answer('writeRc', async (open, text: string) => {
     await writeRc(String(text));
     speak();
+    wakeFox();
     windows.forEach((other) => other !== open && send(other.window, 'rc', text));
   });
   answer('writeWords', async (open, text: string) => {
@@ -338,23 +342,22 @@ function listen(): void {
   obey('foxFetch', (_open, model: string) => void fox.fetch(String(model)));
   obey('foxCancel', () => fox.cancel());
   answer('foxForget', (_open, model: string) => fox.forget(String(model)));
+  answer('proofread', (_open, model: string, tongue: string, sentence: string) => fox.proofread(String(model), tongue === 'sv' ? 'sv' : 'en', String(sentence)));
   obey('foxAsk', ({ window }, model: string, id: number, question: string) => void fox.ask(String(model), Number(id), question).then((reply) => send(window, 'fox-answer', reply)));
 }
 
 // ---------------------------------------------------------------- start and stop
 
-const fileIn = (args: string[], from: string): string | undefined => {
-  const name = args.slice(app.isPackaged ? 1 : 2).find((arg) => !arg.startsWith('-') && /\.\w+$/.test(arg));
-  return name && resolve(from, name);
-};
-const show = (file: string): void => {
-  // Several files can come at once, and then each of them should be seen.
-  const free = [...windows.values()].find(({ window, dirty, given }) => !dirty && !window.isDestroyed() && Date.now() - given > 2000);
-  if (!free) return void createWindow(file);
-  free.given = Date.now();
-  if (free.ready) send(free.window, 'open', file);
-  else free.file = file;
-  free.window.show();
+const filesIn = (args: string[], from: string): string[] =>
+  args.slice(app.isPackaged ? 1 : 2).filter((arg) => !arg.startsWith('-') && /\.\w+$/.test(arg)).map((name) => resolve(from, name));
+/** They go to the window in front, beside what is open there. */
+const show = (files: string[]): void => {
+  const open = windows.get(front()?.webContents.id ?? -1);
+  if (!open) return void createWindow(files);
+  if (open.ready) for (const file of files) send(open.window, 'open', file);
+  else open.files.push(...files);
+  if (open.window.isMinimized()) open.window.restore();
+  open.window.show();
 };
 
 /** Finder may send the first files long before there is a window to show them in. */
@@ -362,14 +365,14 @@ let waiting: string[] | undefined = [];
 app.on('open-file', (event, file) => {
   event.preventDefault();
   if (waiting) waiting.push(file);
-  else show(file);
+  else show([file]);
 });
 
 if (!process.env.FOXY_DATA && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event, args, from) => {
-    const file = fileIn(args, from);
-    if (file) show(file);
+    const files = filesIn(args, from);
+    if (files.length) show(files);
     else createWindow();
   });
   void app.whenReady().then(async () => {
@@ -385,13 +388,13 @@ else {
     watchConfig({
       rc: (text) => {
         speak();
+        wakeFox();
         toAll('rc', text);
       },
       words: (text) => toAll('words', text),
     });
-    const files = waiting?.length ? waiting : [fileIn(process.argv, process.cwd())];
+    createWindow(waiting?.length ? waiting : filesIn(process.argv, process.cwd())).once('ready-to-show', () => setTimeout(wakeFox, 1000)); // The window first.
     waiting = undefined;
-    for (const file of files) createWindow(file);
     void searchPath(); // Takes a moment, and is wanted the first time a command runs.
     app.on('activate', () => windows.size || createWindow());
   });

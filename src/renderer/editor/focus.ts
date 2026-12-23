@@ -22,20 +22,26 @@ export function paragraphLines(state: EditorState, pos: number): { first: number
   return { first, last };
 }
 
-const ABBREVIATIONS = /(?:^|\s)(?:t\.ex|bl\.a|d\.v\.s|dvs|m\.m|o\.s\.v|osv|f\.d|kl|nr|ca|resp|jfr|prof|dr|s\.k|e\.g|i\.e|mr|mrs|st)\.$/i;
+const ABBREVIATIONS = /(?:^|[\s(])(?:t\.ex|bl\.a|d\.v\.s|dvs|m\.m|m\.fl|o\.s\.v|osv|f\.d|f\.ö|t\.o\.m|fr\.o\.m|kl|nr|ca|resp|jfr|prof|dr|s\.k|e\.g|i\.e|cf|vs|viz|mr|mrs|ms|st|s|p|pp|vol|kap|fig|no|ed|eds|red|övers)\.$/i;
+/** Theodor W. Adorno. */
+const INITIAL = /(?:^|[\s(.])\p{Lu}\.$/u;
 
-/** The sentence around a position, within its line. */
-export function sentenceAt(text: string, at: number): { from: number; to: number } {
+/** The sentences of a paragraph, one after the other, with the space after each of them. */
+export function sentencesOf(text: string): { from: number; to: number }[] {
+  const found: { from: number; to: number }[] = [];
   let from = 0;
   for (const match of text.matchAll(/[.!?…]+["”’»)]*\s+/g)) {
     const end = match.index + match[0].length;
-    const upTo = text.slice(0, match.index + 1);
-    if (ABBREVIATIONS.test(upTo) || !/[\p{Lu}\d"”“’»(–—-]/u.test(text[end] ?? 'A')) continue;
-    if (end <= at) from = end;
-    else return { from, to: end };
+    const upTo = text.slice(from, match.index + 1);
+    if (ABBREVIATIONS.test(upTo) || INITIAL.test(upTo) || !/[\p{Lu}\d"”“’‘»(–—-]/u.test(text[end] ?? 'A')) continue;
+    found.push({ from, to: end });
+    from = end;
   }
-  return { from, to: text.length };
+  if (from < text.length || !found.length) found.push({ from, to: text.length });
+  return found;
 }
+/** The sentence around a position, within its line. */
+export const sentenceAt = (text: string, at: number): { from: number; to: number } => sentencesOf(text).findLast(({ from }) => from <= at)!;
 
 function dim(view: EditorView, unit: 'paragraph' | 'sentence'): DecorationSet {
   const { state } = view;

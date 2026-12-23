@@ -1,6 +1,7 @@
 // What the window can ask of the computer. The preload script puts this on
 // `window.foxy`; everything else in the window is an ordinary web page.
 import type { FileKind, Format } from './document';
+import type { Tongue } from './spelling/speller';
 
 export interface OpenedFile {
   path: string;
@@ -53,6 +54,8 @@ export interface StartInfo {
   words: string;
   version: string;
   file?: OpenedFile;
+  /** Where the other files are, when it was started with several. */
+  others: string[];
   /** Why the file it was started with could not be read. */
   problem?: string;
   recent: Recent[];
@@ -111,6 +114,8 @@ export type FoxState =
   | { state: 'broken'; model: string; message: string };
 
 export type FoxAnswer = { id: number; raw: string } | { id: number; error: string };
+/** What the language model has made of a sentence. */
+export type ProofAnswer = { raw: string } | { error: string };
 
 /** One line in the file panel. */
 export interface TreeEntry {
@@ -141,7 +146,7 @@ export interface FoxyApi {
   printPdf(): Promise<Uint8Array>;
   /** The same with LaTeX, which does it better. */
   typeset(request: TypesetRequest): Promise<TypesetResult>;
-  openWindow(path?: string): void;
+  openWindow(): void;
   recent(): Promise<Recent[]>;
   /** What the first page shows about a file. */
   note(path: string, about: Pick<Recent, 'ending' | 'words'>): void;
@@ -189,6 +194,8 @@ export interface FoxyApi {
   foxForget(model: string): Promise<void>;
   /** Only the question goes in, and only what fox-brain.ts allows comes out. */
   foxAsk(model: string, id: number, question: string): void;
+  /** One sentence goes in, when somebody has asked for its grammar. What comes out has to pass grammar/sieve.ts. */
+  proofread(model: string, tongue: Tongue, sentence: string): Promise<ProofAnswer>;
 
   /** Turns off Caps Lock when the window is left, if it was used as Esc. */
   capsOff(): void;

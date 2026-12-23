@@ -52,8 +52,8 @@ describe('the program', () => {
   });
   it('has its phrases in the language files and not in the code', () => {
     // What is left in Swedish is there to understand questions, names keys on a Swedish keyboard,
-    // or is something to look for in the texts of others.
-    const mayHave = /shared[\\/](help|fox-brain|options|tongue|spelling[\\/]speller)\.ts$|editor[\\/](vim|typing|focus)\.ts$|formats[\\/](layout|latex|latex-read)\.ts$|pretend\.ts$/;
+    // or is something to look for in the texts of others, such as how the words of a language are inflected.
+    const mayHave = /shared[\\/](help|fox-brain|options|tongue|spelling[\\/]speller|grammar[\\/]\w+)\.ts$|editor[\\/](vim|typing|focus)\.ts$|formats[\\/](layout|latex|latex-read)\.ts$|pretend\.ts$/;
     const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts') && !mayHave.test(file));
     for (const file of files) {
       const code = readFileSync(join('src', file), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/^const SAMPLE = .*$/m, '');

@@ -32,7 +32,7 @@ const LATEX = new RegExp([
 ].map(({ source }) => source).join('|'), 'g');
 
 const latex = new WeakMap<Text, Part[]>();
-function outsideLatex(doc: Text): Part[] {
+export function outsideLatex(doc: Text): Part[] {
   const known = latex.get(doc);
   if (known) return known;
   const text = doc.toString();

@@ -124,8 +124,8 @@ export class Beside {
   private readonly sheet = document.getElementById('paper')!;
   /** Where LaTeX stopped. */
   private stopped: number | undefined;
-  /** The last text that was set, and what became of it. */
-  private last: { id: string; text: Text; made: Promise<Made | undefined> } | undefined;
+  /** The last text of each document that was set, and what became of it. */
+  private readonly last = new Map<string, { text: Text; made: Promise<Made | undefined> }>();
   private followed = { line: 0, at: 0 };
 
   constructor(private readonly host: BesideHost) {
@@ -161,11 +161,15 @@ export class Beside {
     this.host.moved();
     this.host.leave();
   }
-  /** Another text has come, and what lay beside the old one goes away with it. */
-  forget(): void {
+  /** Another text comes, and what lies beside this one goes away with it. */
+  putAway(): void {
     clearTimeout(this.waiting);
-    this.last = undefined;
+    this.stopped = undefined;
     this.pane.hide();
+  }
+  /** A document has been closed. */
+  drop(id: string): void {
+    this.last.delete(id);
   }
 
   /** `known` is what has been made from the text already. */
@@ -175,13 +179,15 @@ export class Beside {
     if (subject.code) return void this.host.say(t('say.plainText'));
     const { original } = subject;
     const was = this.isOpen;
-    if (known) this.last = { id: subject.id, text: subject.view.state.doc, made: Promise.resolve({ pdf: known }) };
+    if (known) this.last.set(subject.id, { text: subject.view.state.doc, made: Promise.resolve({ pdf: known }) });
     this.pane.open(view === 'original' && original ? original.name : `${stemOf(subject.name)}.pdf`, view, !!original);
     if (!was) this.host.moved();
     if (view === 'set') {
-      const { last } = this;
-      if (last?.id !== subject.id || !last.text.eq(subject.view.state.doc)) return this.set();
-      return this.set('view', last.made).catch(() => this.set()); // A file may be broken.
+      const last = this.last.get(subject.id);
+      if (!last?.text.eq(subject.view.state.doc)) return this.set();
+      const made = await this.set('view', last.made).catch(() => void this.last.delete(subject.id)); // A file may be broken.
+      // It may also have had to stop for another text.
+      return made ?? (this.host.current() === subject && !this.last.has(subject.id) ? this.set() : undefined);
     }
     try {
       original!.bytes ??= (await this.host.api.read(original!.path, true)).bytes;
@@ -199,18 +205,21 @@ export class Beside {
   }
 
   /** Sets the text, and shows it if there is somewhere to show it. */
-  async set(purpose: 'view' | 'save' = 'view', known?: Promise<Made | undefined>): Promise<Made | undefined> {
-    const subject = this.host.current();
+  async set(purpose: 'view' | 'save' = 'view', known?: Promise<Made | undefined>, subject = this.host.current()): Promise<Made | undefined> {
     if (!subject) return undefined;
     const here = () => this.isOpen && this.host.current() === subject;
     if (here()) this.pane.tell(t('pdf.setting'));
     const slow = setTimeout(() => here() && this.pane.say(t('pdf.slow')), 12_000);
     const making = known ?? this.make(subject, purpose);
-    this.last = { id: subject.id, text: subject.view.state.doc, made: making };
-    const made = await making;
-    clearTimeout(slow);
-    // Meanwhile somebody may have opened something else, or asked for a newer one.
-    if (made && here() && this.last?.made === making && (purpose === 'save' || this.pane.showing === 'set')) await this.display(subject, made);
+    this.last.set(subject.id, { text: subject.view.state.doc, made: making });
+    const newest = () => this.last.get(subject.id)?.made === making;
+    const made = await making.finally(() => clearTimeout(slow)).catch((error: unknown) => {
+      if (newest()) this.last.delete(subject.id);
+      throw error;
+    });
+    if (!made && newest()) this.last.delete(subject.id);
+    // Meanwhile somebody may have turned to something else, or asked for a newer one.
+    if (made && here() && newest() && (purpose === 'save' || this.pane.showing === 'set')) await this.display(subject, made);
     return made;
   }
   private async display(subject: Subject, made: Made): Promise<void> {
@@ -228,7 +237,7 @@ export class Beside {
   }
   /** `:make` does what it does in Vim: sets the text, and goes to the first error. */
   async remake(): Promise<Made | undefined> {
-    this.last = undefined;
+    this.last.delete(this.host.current()?.id ?? '');
     const made = await (this.isOpen && this.pane.showing === 'set' ? this.set() : this.show('set'));
     if (this.stopped) this.goToLine(this.stopped);
     return made;

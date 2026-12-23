@@ -58,7 +58,9 @@ export const rcSaved = (next: string): void => void (text = next);
 /** Also when the files are changed in another editor. */
 export function watchConfig(changed: { rc: (text: string) => void; words: (text: string) => void }): void {
   const timers: Record<string, NodeJS.Timeout> = {};
-  const look = (name: string) => {
+  const look = async (name: string) => {
+    // What is on its way to the file from here is newer than what the file says.
+    for (let last; last !== writing; ) await (last = writing).catch(() => {});
     try {
       if (name === 'foxyrc') {
         const now = readFileSync(rcPath(), 'utf8');
@@ -75,7 +77,7 @@ export function watchConfig(changed: { rc: (text: string) => void; words: (text:
     watch(configFolder(), (_event, name) => {
       if (name !== 'foxyrc' && name !== 'words.txt') return;
       clearTimeout(timers[name]);
-      timers[name] = setTimeout(() => look(name), 120);
+      timers[name] = setTimeout(() => void look(name), 120);
     });
   } catch {
     // The folder is not there yet. The settings are read again the next time.
