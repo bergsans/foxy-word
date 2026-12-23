@@ -106,7 +106,7 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .cm-editor { height: 100%; outline: none !important; font-size: var(--text-size); }
 .cm-scroller { font-family: var(--font) !important; line-height: var(--leading) !important; overflow-y: auto; scrollbar-width: none; justify-content: center; }
 .cm-scroller::-webkit-scrollbar { display: none; }
-.cm-content { flex: 0 1 var(--column) !important; width: var(--column); max-width: calc(100% - 9.5em); padding: 13vh 0 34vh !important; caret-color: var(--accent); }
+.cm-content { flex: 0 1 var(--column) !important; width: var(--column); max-width: calc(100% - 9.5em); padding: 18vh 0 40vh !important; caret-color: var(--accent); }
 .cm-line { padding: 0 !important; }
 .cm-gutters { background: none !important; border: 0 !important; color: var(--faint); width: 4.5em; justify-content: flex-end; font: 13px/1 var(--mono); }
 .cm-scroller::after { content: ''; flex: 0 0 4.5em; }
@@ -191,6 +191,7 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .is-docx .fw-numbers .n-h2 { padding-top: calc(var(--text-size) * 1.38) !important; }
 .is-docx .fw-numbers .n-h3 { padding-top: calc(var(--text-size) * .95) !important; }
 .fw-numbers .n-title { padding-top: calc(var(--text-size) * 1.5) !important; }
+.is-docx .fw-numbers .n-quote { padding-top: calc(var(--text-size) * .25) !important; }
 .is-md .fw-numbers .n-h1 { padding-top: calc(var(--text-size) * .55) !important; }
 .is-md .fw-numbers .n-h2 { padding-top: calc(var(--text-size) * .4) !important; }
 .is-md .fw-numbers .n-h3 { padding-top: calc(var(--text-size) * .22) !important; }

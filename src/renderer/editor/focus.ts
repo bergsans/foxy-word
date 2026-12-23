@@ -79,9 +79,12 @@ export function focusOn(unit: Settings['focus']): Extension {
   );
 }
 
+/** How close to the edges of the window the row may come that you are on. It is never right at them, so there is always something around it to see, and the first row has all of the space above it. */
+export const margins = (view: EditorView): { top: number; bottom: number } => ({ top: view.documentPadding.top + 24, bottom: view.scrollDOM.clientHeight * 0.18 });
+
 /** Keeps the current line in the middle, as the carriage of a typewriter does. */
 export function typewriterScroll(on: boolean): Extension {
-  if (!on) return [];
+  if (!on) return EditorView.scrollMargins.of(margins);
   return [
     EditorState.transactionExtender.of((tr) =>
       (tr.docChanged || tr.selection) && !tr.isUserEvent('select.pointer')

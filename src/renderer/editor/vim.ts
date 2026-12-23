@@ -1,13 +1,13 @@
 // Vim. The engine is @replit/codemirror-vim; this file teaches it about writing:
 // formatting operators, paragraphs, Swedish keys, scripts, and our own commands.
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
-import { Prec, type Extension } from '@codemirror/state';
+import { EditorSelection, findClusterBreak, Prec, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
 import { t } from '../../shared/i18n';
 import type { Settings } from '../../shared/options';
 import { cut, isPlain, type Slice } from '../../shared/rich';
-import { paragraphLines } from './focus';
+import { margins, paragraphLines } from './focus';
 import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
 import { insertNewlineContinueMarkup } from './markdown';
@@ -214,17 +214,69 @@ function operators(): void {
 // ---------------------------------------------------------------- motions
 
 function motions(): void {
-  /** Without a count j and k go one line on the screen, with a count they go whole lines. */
+  /**
+   * Up and down among the rows on the screen, for j and k, gj and gk, and half pages. Where a
+   * long line is divided, the end of one row and the beginning of the next are the same place in
+   * the text. The engine takes that for the next row, and then it never gets any further up.
+   */
+  Vim.defineMotion('moveByDisplayLines', function (this: Engine, cm, head, args, vimState) {
+    const view = viewOf(cm);
+    const { doc } = view.state;
+    const from = offset(view, head);
+    let at = from;
+    const goesOn = [this.moveByDisplayLines, this.moveByScroll, this.moveByLines, this.moveToColumn, this.moveToEol].includes(vimState.lastMotion as never);
+    if (!goesOn) vimState.lastHSPos = (view.coordsAtPos(at, 1)?.left ?? 0) - view.contentDOM.getBoundingClientRect().left;
+    for (let i = Math.round(args.repeat || 1); i > 0; i--) {
+      const next = view.moveVertically(EditorSelection.cursor(at, 1, undefined, vimState.lastHSPos), !!args.forward);
+      const line = doc.lineAt(next.head);
+      // The last letter of the row, and not the first one of the row below.
+      const to = next.assoc < 0 && next.head > line.from && next.head < line.to ? line.from + findClusterBreak(line.text, next.head - line.from, false) : next.head;
+      if (to === at || (args.forward ? to < at : to > at)) break;
+      at = to;
+    }
+    const line = doc.lineAt(at);
+    if (at !== from) vimState.lastHPos = at - line.from;
+    return at === from ? head : ({ line: line.number - 1, ch: at - line.from } as Pos);
+  });
+  /** Without a count j and k go one row on the screen, with a count they go whole lines. */
+  let counted = false;
   Vim.defineMotion('fox-lines', function (this: Engine, cm, head, args, vimState, input) {
-    const visible = host.settings().displaylines && !args.repeat && !input.operator && !vimState.visualLine && !vimState.visualBlock;
+    const rows = host.settings().displaylines && !input.operator && !vimState.visualLine && !vimState.visualBlock;
+    const visible = rows && !args.repeat;
+    const again = (vimState.lastMotion as unknown) === this['fox-lines'];
     // The engine remembers the column only between its own motions.
-    if ((vimState.lastMotion as unknown) === this['fox-lines']) vimState.lastMotion = this.moveByLines as never;
+    if (again) vimState.lastMotion = this.moveByLines as never;
+    if (rows && !visible && !(again && counted) && (vimState.lastMotion as unknown) !== this.moveToEol) {
+      // A number stands beside the first row of a line, so that is where one should end up, however far down in a long paragraph one comes from.
+      const view = viewOf(cm);
+      const at = offset(view, head);
+      head = { line: head.line, ch: at - view.moveToLineBoundary(EditorSelection.cursor(at), false).head } as Pos;
+      vimState.lastMotion = undefined as never;
+    }
+    counted = rows && !visible;
     args.repeat ||= 1;
     args.linewise = !visible;
     return this[visible ? 'moveByDisplayLines' : 'moveByLines'](cm, head, args, vimState) as Pos;
   });
   Vim.mapCommand('j', 'motion', 'fox-lines', { forward: true, explicitRepeat: true }, {});
   Vim.mapCommand('k', 'motion', 'fox-lines', { forward: false, explicitRepeat: true }, {});
+
+  /** To the first row on the screen, the middle one and the last, as far as one can go without anything moving. */
+  for (const [key, part] of [['H', 0], ['M', 0.5], ['L', 1]] as const) {
+    Vim.defineMotion(`fox-row-${key}`, (cm, _head, args) => {
+      const view = viewOf(cm);
+      const { top, bottom, left } = view.scrollDOM.getBoundingClientRect();
+      const away = margins(view);
+      const row = view.defaultLineHeight;
+      const [first, last] = [top + away.top + row / 2, bottom - away.bottom - row / 2];
+      const count = ((args.repeat || 1) - 1) * row * (part ? -1 : 1);
+      const y = Math.max(first, Math.min(last, first + (last - first) * part + (part === 0.5 ? 0 : count)));
+      const at = view.posAtCoords({ x: view.contentDOM.getBoundingClientRect().left + 1 || left, y }, false);
+      const line = view.state.doc.lineAt(at);
+      return { line: line.number - 1, ch: at - line.from };
+    });
+    Vim.mapCommand(key, 'motion', `fox-row-${key}`, { linewise: true, toJumplist: true }, {});
+  }
 
   /** { and } go between paragraphs. In DOC every line is one. */
   Vim.defineMotion('fox-paragraph', function (this: Engine, cm, head, args, vimState) {
@@ -365,6 +417,11 @@ function menu(keys: MenuKey[]): void {
   Vim.mapCommand('-', 'action', 'fox-smaller', {}, {});
   Vim.defineAction('fox-count', () => host.act('count'));
   Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
+  // The row that one is on, and not the beginning of its paragraph.
+  for (const [key, y] of [['z', 'center'], ['t', 'start'], ['b', 'end']] as const) {
+    Vim.defineAction(`fox-scroll-${y}`, (cm) => viewOf(cm).dispatch({ effects: EditorView.scrollIntoView(viewOf(cm).state.selection.main.head, { y }) }));
+    Vim.mapCommand(`z${key}`, 'action', `fox-scroll-${y}`, {}, {});
+  }
   Vim.defineAction('fox-correct', (_cm, args) => host.command.correct(args.repeatIsExplicit ? args.repeat : undefined));
   Vim.mapCommand('z=', 'action', 'fox-correct', {}, {});
   for (const [keys, as, back] of [['zg', 'right', false], ['zug', 'right', true], ['zw', 'wrong', false], ['zuw', 'wrong', true]] as const) {

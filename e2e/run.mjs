@@ -246,6 +246,88 @@ const tests = {
     await it.end();
   },
 
+  async 'counts the lines right, and keeps away from the edges'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const long = (n) => 'Somebody had written this in pencil, and then forgotten all about it until the rain came back. '.repeat(n).trim();
+    const text = ['# The hat', ...Array.from({ length: 12 }, (_, i) => [...(i % 3 ? [] : [`## Part ${i}`]), long(3 + (i % 5)), ...(i % 4 ? [] : ['A short one.'])]).flat()].join('\n\n');
+    await writeFile(join(home, 'hat.md'), `${text}\n`);
+    const it = await begin(join(home, 'hat.md'), undefined, home);
+    await it.command(`w ${join(home, 'hat.docx')}`);
+    await it.command(`e ${join(home, 'hat.docx')}`);
+    await it.page.waitForSelector('.is-docx');
+    /** Where one is, and every number in the margin that is not what it should be, or not where it should be. */
+    const look = () => it.page.evaluate(() => {
+      const content = document.querySelector('.cm-content');
+      const view = content.cmTile.view ?? content.cmTile.root.view;
+      const { doc, selection: { main: { head } } } = view.state;
+      const { top, height } = view.scrollDOM.getBoundingClientRect();
+      const now = doc.lineAt(head);
+      const wrong = [];
+      for (const element of document.querySelectorAll('.fw-numbers .cm-gutterElement')) {
+        const box = element.getBoundingClientRect();
+        if (!box.height || element.style.visibility === 'hidden') continue;
+        const line = doc.lineAt(view.elementAtHeight(box.top - view.documentTop + 1).from);
+        const right = line.number === now.number ? line.number : Math.abs(line.number - now.number);
+        if (element.textContent !== String(right)) wrong.push(`${element.textContent} beside line ${line.number}, and not ${right}`);
+        const row = view.coordsAtPos(line.from);
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const number = range.getBoundingClientRect();
+        if (row && Math.abs((number.top + number.bottom - row.top - row.bottom) / 2) > 6) wrong.push(`the number of line ${line.number} is not beside it`);
+      }
+      if (Math.abs(view.contentHeight - content.getBoundingClientRect().height) > 3) wrong.push('the editor is wrong about how long the text is');
+      const at = view.coordsAtPos(head);
+      return { line: now.number, y: (at.top - top) / height, row: Math.round((at.top - view.coordsAtPos(now.from).top) / view.defaultLineHeight), scroll: view.scrollDOM.scrollTop, wrong };
+    });
+    await it.keys('G');
+    assert.ok((await look()).y < 0.85, 'there is room below the last line');
+    await it.keys('gg');
+    const first = await look();
+    assert.equal(first.scroll, 0);
+    assert.ok(first.y > 0.15, `there is room above the first line, ${first.y}`);
+    // A count leads to the row that has the number, also from far down in a paragraph.
+    await it.keys('jjjj5j');
+    const { line, row } = await look();
+    assert.deepEqual([line, row], [8, 0]);
+    // One row at a time, also from the end of one. Where the text is divided, the end of a row and the beginning of the next are the same place.
+    for (const [start, key, step] of [['Gkg$', 'k', -1], ['ggjjg$', 'j', 1], ['Gkg$', 'gk', -1], ['Gk0', 'k', -1]]) {
+      await it.keys(start);
+      const rows = () => it.page.evaluate(() => {
+        const content = document.querySelector('.cm-content');
+        const view = content.cmTile.view ?? content.cmTile.root.view;
+        return [view.state.selection.main.head, view.coordsAtPos(view.state.selection.main.head, 1).top - view.documentTop];
+      });
+      for (let i = 0, last = await rows(); i < 40; i++) {
+        await it.keys(key);
+        const now = await rows();
+        assert.ok((now[0] - last[0]) * step > 0, `${key} number ${i} after ${start} goes from ${last} to ${now}`);
+        last = now;
+      }
+    }
+    await it.keys('ggjjjj5j');
+    // Larger letters grow around the row that one is on.
+    const before = await look();
+    await it.keys('+++');
+    await it.page.waitForTimeout(100);
+    assert.ok(Math.abs((await look()).y - before.y) < 0.02);
+    await it.keys('---');
+    // And wherever one goes, whatever one does there, the numbers are right.
+    let seed = 7;
+    const ways = ['j', '3j', '2k', 'gg', 'G', '<Control+d>', '<Control+d>', '<Control+u>', '+', '-', 'zt', 'zb', 'L', 'H', 'yyP', 'dd', 'u', '<Space>2', '<Space>0', '<Space>q', 'onew<Esc>', '}', '{', 'wheel'];
+    for (let i = 0; i < 90; i++) {
+      seed = (seed * 48271) % 2147483647;
+      const way = ways[seed % ways.length];
+      if (way === 'wheel') {
+        await it.page.mouse.move(640, 400);
+        await it.page.mouse.wheel(0, (seed % 1200) - 600);
+      } else await it.keys(way);
+      await it.page.waitForTimeout(50);
+      assert.deepEqual((await look()).wrong, [], `after ${way}, number ${i}`);
+    }
+    await it.command('w');
+    await it.end();
+  },
+
   async 'uses Caps Lock as Esc'() {
     const it = await begin();
     await it.keys('m');

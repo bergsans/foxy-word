@@ -78,9 +78,22 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     }),
   ];
   const view = new EditorView({ parent, state: EditorState.create({ doc: content.text, extensions }) });
+  measureByOrdinaryLines(view);
   // The engine starts in normal mode with the cursor on the first character.
   view.focus();
   return view;
+}
+
+/**
+ * The editor guesses how tall the lines are that it has not drawn, and goes by the first short
+ * line that it finds on the screen. If that is a heading, every guess is far off. Then the page
+ * jumps, and the numbers in the margin end up beside the wrong lines. So it gets to measure an
+ * ordinary line, which it does by itself when there is no short one.
+ */
+function measureByOrdinaryLines(view: EditorView): void {
+  const { docView } = view as unknown as { docView: { tile: object; measureTextSize: () => object } };
+  const { measureTextSize } = docView;
+  docView.measureTextSize = () => measureTextSize.call(Object.create(docView, { tile: { value: Object.create(docView.tile, { blockTiles: { value: () => undefined } }) } }));
 }
 
 export function applySettings(view: EditorView, settings: Settings, checker: Checker): void {

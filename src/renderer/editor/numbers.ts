@@ -31,7 +31,7 @@ const styleMarker = (name: string): StyleMarker => {
 };
 
 /** Numbers beside headings have to sit on the heading's baseline, so they get its class. */
-const alignWithText = gutterLineClass.compute(['doc', 'selection'], (state) => {
+const alignWithText = gutterLineClass.compute(['doc', richField], (state) => {
   const builder = new RangeSetBuilder<GutterMarker>();
   if (isRich(state)) {
     state.field(richField).lines.forEach((para, i) => {
@@ -42,6 +42,8 @@ const alignWithText = gutterLineClass.compute(['doc', 'selection'], (state) => {
     const tex = isTex(state);
     let fence = false;
     let pos = 0;
+    /** Where the line before begins, if it can be a heading that is underlined. */
+    let above = -1;
     for (const line of state.doc.iterLines()) {
       if (tex) {
         const head = headOn(line);
@@ -50,8 +52,11 @@ const alignWithText = gutterLineClass.compute(['doc', 'selection'], (state) => {
         continue;
       }
       if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-      const hashes = fence ? null : /^(#{1,6})\s/.exec(line);
+      const hashes = fence ? null : /^ {0,3}(?:(?:[-*+>]|\d{1,9}[.)]) {0,4}){0,3}(#{1,6})\s/.exec(line);
+      const under = above < 0 || fence ? null : /^ {0,3}(=+|-+)\s*$/.exec(line);
       if (hashes) builder.add(pos, pos, styleMarker(`n-h${hashes[1].length}`));
+      else if (under) for (const at of [above, pos]) builder.add(at, at, styleMarker(under[1][0] === '=' ? 'n-h1' : 'n-h2'));
+      above = !hashes && !under && /^ {0,3}[^\s>#]/.test(line) && !/^ {0,3}(?:[-*+]|\d{1,9}[.)])\s/.test(line) ? pos : -1;
       pos += line.length + 1;
     }
   }

@@ -1223,7 +1223,7 @@
       },
       "line-numbers": {
         "title": "Line numbers",
-        "more": "The numbers count from the line you are on, so that you can see that 5j goes five lines down. They are hidden while you write.",
+        "more": "Every paragraph has a number, counted from the one you are in, and 5j goes to the one with a 5. Without a number, j goes one row at a time on the screen. The numbers are hidden while you write.",
         "words": "relative line numbers hide show digits in the margin"
       },
       "cursorline": {

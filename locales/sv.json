@@ -1223,7 +1223,7 @@
       },
       "line-numbers": {
         "title": "Radnummer",
-        "more": "Numren räknas från raden du står på, så att du ser att 5j går fem rader ned. De göms medan du skriver.",
+        "more": "Varje stycke har ett nummer, räknat från det du är i, och 5j går till det där det står 5. Utan siffra går j en rad i taget på skärmen. Numren göms medan du skriver.",
         "words": "relativa radnummer dölja visa siffror i marginalen"
       },
       "cursorline": {

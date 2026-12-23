@@ -14,6 +14,7 @@ import { Beside, laterFrom, originIn, originOf, simpleName, takeText, type Made,
 import { aboutText, countWords, fileName, isCode, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
 import { insertSlice, selectedSlice } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
+import { margins } from './editor/focus';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
 import { isTex, latexFormatter } from './editor/latex';
 import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, setParas, withSlice } from './editor/richtext';
@@ -338,7 +339,7 @@ export class App {
     if (!place) return;
     view.dispatch({ selection: { anchor: place.at } });
     requestAnimationFrame(() => {
-      if (view.state.selection.main.head === place.at) view.dispatch({ effects: EditorView.scrollIntoView(place.above, { y: 'start', yMargin: 70 }) });
+      if (view.state.selection.main.head === place.at) view.dispatch({ effects: EditorView.scrollIntoView(place.above, { y: 'start' }) });
     });
   }
 
@@ -903,7 +904,12 @@ export class App {
 
   private zoom(by: number): void {
     const option = findOption('fontsize') as { min: number; max: number };
+    const view = this.doc?.view;
+    const row = view?.coordsAtPos(view.state.selection.main.head)?.top;
+    const { top, bottom } = view?.scrollDOM.getBoundingClientRect() ?? { top: 0, bottom: 0 };
     this.change('fontsize', Math.max(option.min, Math.min(option.max, this.settings.fontsize + by)));
+    // The text grows around the row that one is on, which stays where it is.
+    if (view && row !== undefined && row >= top && row < bottom) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, this.settings.typewriter ? { y: 'center' } : { y: 'start', yMargin: row - top - margins(view).top }) });
   }
   /** `+` and `-`: marked text in DOC gets another size, and otherwise it is only what you see. */
   private resize(by: 1 | -1): void {
