@@ -143,11 +143,17 @@ await page.waitForSelector('.is-docx');
 await hold(300);
 
 say('When you write, there is only the text.');
-await type('# The fox and the key\nSomeone had stolen the Esc key. Again. There was a small dark hole in the top left corner.\n"It was not me," said the fox, before anybody had asked.');
+await type('# The fox and the key\nSomeone had stolen the Esc key. Again. There was a small dark hole in the top left corner.\n"It was not me," said the fox, befroe anybody had asked.');
 await hold(900);
 
 await press('Then the keys become commands.', 'esc');
 await hold(1000);
+await press('To the next misspelt word,', ']', 's');
+await hold(700);
+await press('and what it may have been.', 'z', '=');
+await hold(1300);
+await press('Spelling, in British English and Swedish.', '1');
+await hold(1500);
 await page.keyboard.type('k0ww');
 await shoot(300);
 say('Hesitate, and a menu tells you which ones.', 'space');

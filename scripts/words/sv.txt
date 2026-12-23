@@ -1,0 +1,96 @@
+# Swedish words that SALDO does not have, written by hand. A hyphen after a word means that
+# it can come first in a compound, and a hyphen before it that it can come last, in all its
+# forms. An exclamation mark takes a word away: these are misspellings that look like words.
+# A tilde is for words that are right, but that nobody wants to have suggested. With a star, it
+# is for everything that begins like that.
+
+# First in compounds
+själv- före- mellan- inter- hyres- olycks- psyko- mans- medlems- historie- kontra- långtids- corona- covid- poly- lill- lilla-
+stora- andra- första- tredje- fjärde- förhands- hjärte- världscup- bokstavs- mardröms- äldre- tonårs- termo- utom- inom-
+undervattens- låtsas- människorätts- sjömans- skilje- skörde- okynnes- himmels- hydro- neuro- krono- korttids- semi- blanko-
+guda- auto- virkes- dryckes- cyber- doktors- förtids- jubileums- enmans- ingenjörs- officers- synda- höghastighets- äventyrs-
+afro- astro- aero- läse- supra- examens- cross- ordens- europa- indo- hypo- salu- telekom- fullmäktige- turbo- etno- femårs-
+tioårs- treårs- sexårs- vikinga- visstids- silke- silkes- inre- nitro- infra- paleo- anarko- pyro- rehab- antikorruptions- alko-
+geo- sub- para- ifrån- magma- exo- foto- fysio- flerbarns- kosmo- maxi- mini- omni- hundraårs- förmiddags- eftermiddags-
+hänsyns- lågbudget- låglöne- låginkomst- höginkomst- pastors- rektors- professors- kommentators- kapuciner- dominikaner-
+franciskaner- benediktiner- topo- jeans- tentamens- islands- imperial- kanarie- saudi- tredagars- tvådagars- endags- veckolångs-
+ämbetsmanna- tjänstemanna- gentlemanna- vetenskaps- audio- barnboks- ungdomsboks- baro- giftas- härads- kryo- melo- pånytt-
+servo- sinne- studer- suicid- vites- wiener- antidopnings- dopnings- brexit- akva- amfi- bya- dagboks- dejting- flervals-
+helio- oväders- ståupp- pride- pellets- padel- djurrätts- arbetsgivar- arbetstagar- indie- kafka- makro- mikro- mega- giga- nano-
+orto- panto- sado- seismo- törne- akro- endo- kardio- logo- onto- proto- tekno- överste- faktura- klubblags- allhelgona-
+barnrätts- kvinnorätts- fånges- jorde- kortvågs- långvågs- myto- opto- polaroid- rundabords- saltvattens- sötvattens- seminarie-
+sjukpennings- underljuds- överljuds- veranda- fantasy- mittbacks- pseudo- kvasi- neo- hyper- ultra- multi- meta- post- anti- ex-
+trans- post- pre- pro- peri- kvant- bogser- djävuls- köpe- kämpa- nåde- själa- smitto- tröste- dyng- fjärils- fjäll- läke-
+bekymmers- transit- schweizer- göteborgs- stockholms- malmö- uppsala- natt- morse- räv- gips- bärsärka- vara- varande- idé-
+tillsvidare- webb- app- mejl- blogg- podd- text- typsnitts- teckensnitts- ordbehandlings- stavnings- radnummer- skärmbilds-
+algoritm- data- språkmodells- chatt- strömnings- spel- robot- ai- it- tv- dator- internet- nät- nätverks- program- tecken-
+
+# Last in compounds
+-mässig -formig -haltig -aktig -artad -ögd -bent -hövdad -sidig -kantig -siffrig -stavig -språkig -procentig -gradig -spårig
+-kärnig -hjulig -tonig -radig -talig -filig -sitsig -mastad -armad -benad -hårig -fingrad -klövad -vingad -bladig
+-makare -vetare -vändare -värmare -hållare -görare -läggare -bärare -förädlare -havare -givare -tagare -skrivare -läsare
+-hoppning -föring -hållning -läggning -givning -tagning -skrivning -görning -förädling -läsning -sättning -dragning
+-åring -årig -år -ö -taggare -orienterad -inriktad -baserad -relaterad -centrerad -driven -styrd -liknande -vänlig -fientlig
+-kritisk -vetenskaplig -politisk -filosofisk -teoretisk -kultur -häxa -frågor -tecken -börd
+
+# Words
+gläder fastställas uppfylls coacha kvävas provta uigur uigurer uigurerna österrikiskan influencer utbildare utbildaren tipsare
+tipsaren behandlare behandlaren spurtare uppväxta varvningen varvning ärvda provtar provtog provtagit koraner rekryterare rekryteraren okontaktbar skiljde
+skiljdes skiljt skiljts brottade sprängda nattvandra nattvandrar skydden trendar trenda spektrat pixlar pixel pixeln lyssnad kastare kastaren
+pirr umeborna racen solel felparkerare vispning återbruka återbrukas stuk avväpning bevakare bevakaren intrången plinga plingar plingade helsicke hinta hintar
+hintade hintat glidare koreografier omgörning vänsterut högerut sägnen sandning pejl dealen deal dealar inflyttare replikor fasiken metallare
+metallarna orutin svettis kvävda pistade nischa nischad nischade narkotikaklassa narkotikaklassas narkotikaklassat scouta scoutar ärvs ärvas vänskaper tajmning
+tajmningen tajma latino tippning najs shoppare shoppa stakning stakningen polarn blottning klumpas kulning supporta ofräsch ofräscht
+ofräscha rötning karting grappa dekonstruktion dekonstruktioner dekonstruktiv dekonstruktiva dekonstruera dekonstruerar bossa gymnasieår lekis testare
+ospännande ostabil ostabilt tjöta tjötar oskygg oskygga skotare bibblan gambla trålning osmickrande oinsatt oinsatta slimma slimmad dobbar
+speedad brejk babords styrbords osmart drivern nybakta byaskola byaskolor byaskolorna sopning bokare otaktiskt gråhet hägnen niotusen paddlare
+paddlaren styckare plupp mineralen puttern crossen kickstarta kickstartade lakvatten lakvattnet stänkare våldsbejakande simmerska simmerskan sömning spejsad
+spejsade poff ballad logistiker preppa preppar preppade svärmning svärmningen oattraktiv oattraktivt oattraktiva urvattna urvattnas urvattnad regning solning coachad coachade
+pumpning pumpningen stekos salsan sanerare okörbar smittospridning smittospridningen spabad svårläkt svårläkta skördare plogare sömlös sömlöst sömlösa
+dötid uppklaring flugfiska visstidsanställa fastanställa fastanställas tillsvidareanställa pyttelite gymma gymmar gymmade bluffare hukad hukade klubbig vintersporta
+mansdominerande osexig fejs rastning skybar ploppa ploppar ploppade plopp obrydd obrytt obrydda tittning pushen delägt saggiga lyftarna hemestra hubb hubben hubbar kanonår
+ospelade vattenfylls handikappanpassa handikappanpassas förslummad förslummade ihåg fjol dugg morse onödan enlighet tilltrots allehanda allahanda
+osv dvs pga mfl etc ca kl nr tfn tel ev resp jfr obs vd vm em sm os cv dj pc tv cd dvd it id wc mc sms mms gps usb wifi pdf
+kcal kwh krm msk tsk dl cl ml kg hg mg km cm mm dm kvm ggr st inkl exkl ang anm uppl utg övers red ref ex mån tis ons tors fre lör sön
+hen hens mejl mejla mejlar mejlade mejlet mejlen maila mailar mailade blogg bloggen bloggar podd podden poddar poddarna app appen appar apparna
+chatbot chattbot chattbotar chattboten språkmodell språkmodeller hashtagg hashtaggar emoji emojier emojis googla googlar googlade swisha swishar swishade
+deepfake influerare covid corona pandemin markdown ordbehandlare ordbehandlaren ordbehandlare textredigerare typsnitt teckensnitt kortkommando
+kortkommandon tabb tabben pekplatta pekplattan filändelse filändelsen filändelser filnamn filnamnet filnamnen fetstilt fetstilta sidhuvud sidhuvudet sidfot sidfoten filhanterare filhanteraren
+piltangent piltangenten piltangenter piltangenterna
+skript skripts skriptets skriptens skriptmapp skriptmappen skalskript skalskriptet textfil textfilen textfiler textfilerna sidbrytning sidbrytningen sidbrytningar sidbrytningarna radbrytning radbrytningen radbrytningar
+radbryta radbryter radbryt radbruten mappa mappar mappad mappade mappat gemen gemener gemenerna versalerna radlängd radlängden radnummer radnumret radnumren radnumrering hopplista hopplistan
+marginaljustera marginaljusterar marginaljusterad marginaljusterat marginaljusterade filpanel filpanelen filpaneler filträd filträdet mappstruktur mappstrukturen förhandsgranska förhandsgranskar
+förhandsgranskad förhandsgranskning förhandsgranskningen sparning sparningen autospara autosparar autosparning konfigurationsfil konfigurationsfilen konfigurationsfiler fullskärm fullskärmen fullskärmsläge
+skriptet skripten makro makrot makrona tangentbordsgenväg skrivläge fokusläge helskärm helskärmsläge urklipp pratbubbla räv rävar räven rävens rävarna
+messianism messiansk egalitarism egalitär transcendera transcenderar transcenderade totaliserande hypostasera hypostaserad hypostasering instrumentalitet
+manikeisk manikeiskt manikeiska apollinisk dionysisk faustisk faustiska utopist utopistisk utopistiska essentialism fenomenologi fenomenologisk hermeneutik hermeneutisk
+ontologisk ontologi epistemologi epistemologisk posthumanism transhumanism transhumanist postmodernism postmodern postmoderna poststrukturalism existentialism
+idéhistoria idéhistorisk idéhistoriker essäist essäistik krönikör samtidskritik kulturkritik civilisationskritik teknikfilosofi självbild självförståelse självreflektion
+individuation individuationen individuationens uppfattbar uppfattbart uppfattbara beskådare beskådaren beskådarens hypostaserar hypostaserade
+hypostaserat dionysiskt dionysiska förtingligar förtingligat ontolog ontologen ontologer epistemologiskt epistemologiska dasein liminal liminalt
+liminala affektivitet affektiviteten affektivitetens reifiera reifierar reifierad reifierat reifierade reifikation reifikationen aporetisk aporetiskt
+aporetiska meningsskapande meningsskapandet varafråga varafrågan varafrågor kantsk kantskt kantska kantiansk kantianskt kantianska kierkegaardsk
+kierkegaardskt kierkegaardska heideggersk heideggerskt heideggerska heideggeriansk heideggerianskt heideggerianska hegelsk hegelskt hegelska
+hegeliansk hegelianskt hegelianska wittgensteinsk wittgensteinskt wittgensteinska aristotelisk aristoteliskt aristoteliska husserlsk husserlskt
+husserlska nietzscheansk nietzscheanskt nietzscheanska spinozistisk spinozistiskt spinozistiska marxsk marxskt marxska freudiansk freudianskt
+freudianska platonsk platonskt platonska kafkask kafkaskt kafkaska strindbergsk strindbergskt strindbergska apollonisk apolloniskt apolloniska
+bergtagen bergtagna uppmåla uppmålad inordning alltuppslukande egentlighet systemisk systemiskt systemiska likgiltiggöra förtinga förtingligad förtingligande avförtrolling avförtrollning
+instagram facebook youtube twitter tiktok spotify netflix wikipedia linkedin snapchat google iphone ipad android linux windows mac ubuntu python javascript typescript react
+javisst hejdå hallå okej ok aha nja tja hihi haha hehe hmm hm usch blä fy oj ojdå jippi hurra
+
+# Not words
+!color !colors !allmäna !brevid !stoor !utryckt !utryckte !utryckts !utrycktes !utrycka !utrycker !utryck !utrycket !trotts !medlemsskap
+!medlemsskapet !medlemsskapets !medlemsskaps !chokad !chokade !chokat !terass !terassen !terassens !terasser !terasserna
+!terassernas !terassers !tillochmed !isåfall !påväg !allafall !såfall !såkallad !såkallade !såkallat !detär !igårkväll
+!imorgonbitti !totaltstopp !vadsomhelst !vemsomhelst !någonannanstans !såsmåningom !tillsist !alltsom !föredetta !tillslut
+!iövrigt !presstaleperson !presstalesperon !polisensledningscentral !ledningcentral !grafitti !bequerel !abbonenter !metereolog !meterolog !meterologen
+!etttiden !priviligerad !priviligerade !priviligierad !priviligierade !rättpsyk !säkerhetställa !säkerhetsställa !kriminalkommisarie !poliskommisarie !kommisarie
+!bärsärkargång !verksamhetchef !enhetchef !meningskiljaktigheter !dopningtester !succesivt !hurvida !hittils !muséer !muséet !muséum !stipendie !stadie
+!intresant !tillsammas !orginal !orginell !resturang !entrepenör !diciplin !diciplinär !kommité !bibilotek !troligvist !troligtsvis
+!behållt !hållt !drömda !inhängnad !inhängnade !intervjuv !nånstanns !närvande !överrens !ytterliggare !tvugna !någonsinn
+
+# Never suggested
+~fitt* ~kuk* ~knull* ~hora ~horan ~horor ~hororna ~horar ~horas ~horans ~slamp* ~luder* ~neger* ~negr* ~blatt* ~svartskall* ~bögj* ~runk* ~piss* ~skit* ~sket ~arsle*
+~röv ~röven ~rövar ~rövarna ~rövs ~rövens ~rövhål* ~porr* ~hårdporr* ~barnporr* ~mongo ~mongot ~mongon ~mongos ~idiot* ~hynd* ~subb* ~kärring* ~våldt* ~pedofil* ~prutt* ~fis
+~fisen ~fisar ~fisa ~fiser ~fisit ~bajs* ~kiss* ~patte ~pattar ~pattarna ~tutte ~tuttar ~tuttarna ~snopp* ~snipp* ~penis* ~vagin* ~anal ~analt ~anala ~anus* ~sperm* ~ejakul*
+~orgasm* ~onan* ~kåt* ~incest* ~sodom* ~mulatt* ~efterbliv*

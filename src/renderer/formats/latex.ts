@@ -1,6 +1,7 @@
 // Writes LaTeX: the text of a PDF, as layout.ts has understood it, and what else is to be set.
 // Whatever goes in, what comes out can be run through LaTeX.
 import { t } from '../../shared/i18n';
+import { tongueIn } from '../../shared/tongue';
 import type { Layout, Span } from './layout';
 
 const PLAIN: Record<string, string> = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', $: '\\$', '&': '\\&', '#': '\\#', '%': '\\%', _: '\\_', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}', '\u00a0': '~', '\u00ad': '\\-', '\u2011': '-', '\u202f': '\\,', '\u2009': '\\,', '\u2003': ' ', '\u2002': ' ' };
@@ -162,18 +163,8 @@ const decodeSafely = (url: string): string => {
 
 // ---------------------------------------------------------------- the head of a document
 
-const TONGUES: [babel: string, words: RegExp][] = [
-  ['swedish', /\b(och|att|det|som|inte|är|för|på|med|till|av|den|jag|har|ett)\b/gi], ['english', /\b(the|and|of|to|in|is|that|for|with|as|was|are|this|it)\b/gi],
-  ['danish', /\b(og|at|det|som|ikke|er|til|på|med|af|den|jeg|har|et|blev)\b/gi], ['norsk', /\b(og|å|det|som|ikke|er|til|på|med|av|den|jeg|har|et|ble)\b/gi],
-  ['ngerman', /\b(und|der|die|das|nicht|ist|zu|mit|von|den|ein|eine|auf|für|sich)\b/gi], ['french', /\b(et|le|la|les|des|est|dans|pour|que|une|un|sur|pas|avec|du)\b/gi],
-  ['spanish', /\b(y|el|la|los|las|que|en|es|para|una|un|con|del|por|no)\b/gi], ['finnish', /\b(ja|on|ei|se|että|oli|hän|mutta|kun|ovat|joka|tai|myös)\b/gi],
-];
 /** The language decides where words may be divided. */
-export function tongueOf(text: string): string {
-  const some = text.slice(0, 30000);
-  const [best] = TONGUES.map(([name, words]) => [name, some.match(words)?.length ?? 0] as const).sort((a, b) => b[1] - a[1]);
-  return best[1] > 3 ? best[0] : 'english';
-}
+export const tongueOf = (text: string): string => tongueIn(text)?.babel ?? 'english';
 
 /** A small LaTeX does not have everything, and most of it can be done without. */
 const ifThere = (file: string, then: string): string => `\\IfFileExists{${file}}{${then}}{}`;

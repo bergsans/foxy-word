@@ -35,7 +35,7 @@ export const MENU: MenuItem[][] = [
   ],
   [
     { id: 'font', key: 'f' }, { id: 'theme', key: 't', extra: true }, { id: 'focus', key: 'z', extra: true },
-    { id: 'fullscreen', key: 'F', extra: true }, { id: 'scripts', key: 'x' },
+    { id: 'spell', key: 'S', extra: true }, { id: 'fullscreen', key: 'F', extra: true }, { id: 'scripts', key: 'x' },
   ],
   [{ id: 'settings', key: ',' }, { id: 'fox', key: '?' }],
 ];

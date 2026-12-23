@@ -16,8 +16,8 @@ export interface HelpEntry {
   group: HelpGroup;
   only?: 'md' | 'docx';
 }
-export type HelpGroup = 'start' | 'modes' | 'move' | 'change' | 'select' | 'format' | 'paragraphs' | 'search' | 'files' | 'look' | 'scripts' | 'fox';
-export const GROUPS: HelpGroup[] = ['start', 'modes', 'move', 'change', 'select', 'format', 'paragraphs', 'search', 'files', 'look', 'scripts', 'fox'];
+export type HelpGroup = 'start' | 'modes' | 'move' | 'change' | 'select' | 'format' | 'paragraphs' | 'search' | 'spell' | 'files' | 'look' | 'scripts' | 'fox';
+export const GROUPS: HelpGroup[] = ['start', 'modes', 'move', 'change', 'select', 'format', 'paragraphs', 'search', 'spell', 'files', 'look', 'scripts', 'fox'];
 
 type Id<K> = K extends `help.entries.${infer Name}.title` ? Name : never;
 /** The {{holes}} in the keys are words that differ between languages. */
@@ -40,7 +40,7 @@ export const HELP: HelpEntry[] = [
   entry('redo', 'start', ['<C-r>', '<Mod-S-z>']),
   entry('commandline', 'start', [':']),
   entry('cancel', 'start', ['<Esc>']),
-  entry('swedish', 'start', ['ö', 'ä', 'Ö', 'Ä']),
+  entry('swedish', 'start', ['ö', 'ä', 'Ö', 'Ä', 'å', 'Å']),
   entry('language', 'start', [':set language={{language}}<CR>']),
 
   // modes
@@ -130,6 +130,13 @@ export const HELP: HelpEntry[] = [
   entry('substitute', 'search', [':%s/{{old}}/{{new}}/g<CR>']),
   entry('substitute-selection', 'search', [':s/{{old}}/{{new}}/g<CR>']),
 
+  // spelling
+  entry('spell', 'spell', ['<Space>S', ':set nospell<CR>']),
+  entry('spell-next', 'spell', [']s', '[s']),
+  entry('spell-fix', 'spell', ['z=', '1z=']),
+  entry('spell-add', 'spell', ['zg', 'zug', 'zw']),
+  entry('spell-language', 'spell', [':set spelllang=en<CR>']),
+
   // files
   entry('save', 'files', [':w<CR>', '<Space>w', '<Mod-s>']),
   entry('save-as', 'files', [':w {{chapter}}.docx<CR>', '<Mod-S-s>']),
@@ -161,7 +168,6 @@ export const HELP: HelpEntry[] = [
   entry('cursorline', 'look', [':set nocursorline<CR>']),
   entry('quiet', 'look', [':set noquiet<CR>']),
   entry('line-width', 'look', [':set linewidth=80<CR>', ':set lineheight=1.8<CR>']),
-  entry('spell', 'look', [':set spell<CR>']),
   entry('conceal', 'look', [':set noconceal<CR>'], 'md'),
 
   // scripts

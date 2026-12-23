@@ -49,6 +49,8 @@ export interface StartInfo {
   fullscreen: boolean;
   rc: string;
   rcPath: string;
+  /** What somebody has added to the word lists. */
+  words: string;
   version: string;
   file?: OpenedFile;
   /** Why the file it was started with could not be read. */
@@ -167,6 +169,7 @@ export interface FoxyApi {
   confirm(message: string, detail: string, yes: string, no: string): Promise<boolean>;
 
   writeRc(text: string): Promise<void>;
+  writeWords(text: string): Promise<void>;
   writeDraft(draft: Draft): Promise<void>;
   readDraft(id: string): Promise<Draft | undefined>;
   removeDraft(id: string): Promise<void>;
@@ -189,13 +192,14 @@ export interface FoxyApi {
 
   /** Turns off Caps Lock when the window is left, if it was used as Esc. */
   capsOff(): void;
-  spelling(on: boolean): void;
+  /** The system's own menu, where the pointer is. `wrong`: a misspelt word, and what it may have been. */
+  contextMenu(about: { selected: boolean; wrong?: { word: string; suggestions: string[] } }): void;
 
   on(event: 'fullscreen', listener: (on: boolean) => void): () => void;
   on(event: 'command', listener: (id: string) => void): () => void;
   on(event: 'close', listener: () => void): () => void;
   on(event: 'open', listener: (path: string) => void): () => void;
-  on(event: 'rc', listener: (text: string) => void): () => void;
+  on(event: 'rc' | 'words', listener: (text: string) => void): () => void;
   on(event: 'tree', listener: (folder: string) => void): () => void;
   on(event: 'fox-state', listener: (state: FoxState) => void): () => void;
   on(event: 'fox-answer', listener: (answer: FoxAnswer) => void): () => void;

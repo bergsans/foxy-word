@@ -1,0 +1,72 @@
+# English words that SCOWL does not have, or only among the rare ones, written by hand. The
+# signs are the same as in sv.txt.
+
+# About writing and computers
+wifi Wi-Fi email emails emailed emailing blog blogs blogged blogging blogger bloggers blogpost blogposts podcast podcasts podcasting podcaster podcasters
+app apps website websites webpage webpages homepage homepages username usernames login logins logout signup signups popup popups dropdown dropdowns
+backend backends frontend frontends codebase codebases whitespace filename filenames filesystem filesystems keybinding keybindings keymap keymaps keystroke
+keystrokes hotkey hotkeys shortcut shortcuts plugin plugins addon addons autocomplete autocompletion autocorrect autosave autosaves autosaved toolbar toolbars sidebar
+sidebars tooltip tooltips scrollbar scrollbars viewport viewports screenshot screenshots timestamp timestamps metadata dataset datasets changelog changelogs readme
+config configs configurable customizable customisable customise customises customised customising toolchain toolchains tarball tarballs runtime runtimes
+compiler compilers interpreter interpreters debugger debuggers linter linters parser parsers lexer lexers lexeme lexemes tokenizer tokenizers tokenize tokenized tokenizing
+tokenise tokenised tokenising refactor refactors refactored refactoring refactorings microservice microservices serverless multithreaded asynchronous asynchronously
+declarative declaratively imperative imperatively composable composability modularity modularization modularisation subexpression subexpressions arity
+boolean booleans enum enums struct structs regex regexes regexp hashtag hashtags emoji emojis meme memes selfie selfies vlog vlogs vlogger vloggers chatbot chatbots
+smartphone smartphones smartwatch smartwatches touchscreen touchscreens livestream livestreams livestreamed livestreaming crowdfunding crowdfunded crowdsource crowdsourced
+crowdsourcing cryptocurrency cryptocurrencies crypto bitcoin bitcoins blockchain blockchains cyberspace cyberpunk cypherpunk cypherpunks hackathon hackathons hackable
+geolocation internationalization internationalisation localization localisation natively interoperability interoperable deduplicate deduplicated deduplication unreadability
+retweet retweets retweeted unfollow unfriend photoshop photoshopped photobomb clickbait doomscroll doomscrolling deepfake deepfakes misinformation disinformation
+paywall paywalls spellcheck spellchecker spellcheckers spellchecking typeface typefaces typesetting typeset serif serifs sans monospace monospaced markup markdown
+wordprocessor hyperlink hyperlinks hyperlinked hypertext permalink permalinks prefetch preload preloaded unsubscribe unsubscribed uncheck unchecked untick unticked
+bugfix bugfixes hotfix hotfixes workaround workarounds roadmap roadmaps stakeholder stakeholders onboarding offboarding walkthrough walkthroughs
+textfile textfiles todo todos wiki wikis webapp webapps webcam webcams webinar webinars minimalistic parametrize parametrise parametrized parametrised
+
+# Our time
+Covid covid coronavirus coronaviruses vaping vaped vape vapes gaslight gaslighting gaslit mansplain mansplaining cisgender transgender nonbinary genderqueer pansexual
+bingeable binge-watch staycation staycations glamping glamp foodie foodies vegan vegans veganism flexitarian gluten-free oat-milk flat-white barista baristas
+hygge upcycle upcycled upcycling greenwashing decarbonize decarbonise decarbonization decarbonisation decarbonized decarbonised rewild rewilded rewilding biofuel biofuels microplastic
+microplastics geoengineering Brexit Brexiteer Brexiteers Eurozone eurozone populism populist populists posthuman posthumanism posthumanist transhumanism transhumanist transhumanists
+technoscientific technocapitalism neoliberal neoliberals neoliberalism alt-right woke wokeness algorithmic algorithmically antifragile antifragility
+postapocalyptic post-apocalyptic dystopian dystopians utopian utopians unfreedom unfree uncanniness openness spatiality megacity megacities microlevel
+personalization personalisation personalized personalised substitutable minimalist minimalists expressiveness expressivity professionalism apophenia kairos
+webcomic webcomics infographic infographics bucket-list life-hack mindfulness mindful wellbeing well-being self-care side-hustle freelancer freelancers coworking co-working
+reboot reboots rebooted rebooting remaster remastered mashup mashups podcasted slideshow slideshows storyboard storyboards showrunner showrunners screenplay screenplays
+outsource outsourced outsourcing offshoring onshoring reskill reskilling upskill upskilling timeboxed
+
+terroir terroirs olds affordance affordances psychogeography psychogeographic psychogeographical flaneur flaneurs bildung dasein telos browsable
+niched uncategorised uncategorized performant backtrace backtraces lifeform lifeforms unmodern underpopulation fluently bash zsh vim neovim emacs tmux
+awk xargs grep ripgrep fzf Kernighan Golang
+
+esc ctrl cmd fn numpad pgup pgdn spacebar spacebars wasd wysiwyg ascii utf unicode outro outros repo repos dev devs devops stdin stdout stderr async bool ints src libs tmp usr env param params
+args func funcs init localhost href px rgb svg svgs png pngs gif gifs jpeg jpegs jpg pdfs xml yaml toml csv sql api apis sdk cli gui guis ui ux cpu cpus gpu gpus ssd hdd hdmi vpn dns https svn mp3 mp3s
+
+whiskey whiskeys donut donuts dialogs leant annexe annexes loch lochs metred metring carcase carcases hotchpotch hullo neurone neurones squaddie squaddies cashpoint cashpoints technicolour homoeopath homoeopaths ciggy ciggies moggies luv
+overtype overtypes overtyping strikethrough strikethroughs right-click double-click wordcount fullscreen capslock dotfile dotfiles vimrc
+
+# Names of things
+Dvorak Colemak Knuth Lamport Moolenaar Stallman Torvalds Dijkstra Stroustrup GitHub GitLab YouTube Youtube Facebook Instagram Twitter TikTok WhatsApp Spotify Netflix Wikipedia Wikipedian LinkedIn Snapchat Reddit Google Googled Googling google googled googling
+Vim Neovim Emacs LaTeX TeX Markdown Unix Linux Ubuntu Debian macOS iOS Android Chromium Firefox Mozilla JavaScript TypeScript Python Haskell Lisp Rustacean Kubernetes Docker
+Anthropic OpenAI Claude Smalltalk Redux Acme Tufte Paypal PayPal txt js css html pdf docx url urls
+
+# Not words
+!betted !broadcasted !rebroadcasted !telecasted !ridded !tieing !offsprings !stript !clipt !wrapt !forbad !commandoes !glamourous !intrust !intrusted !intrusting !intrusts !millepede !millepedes !monicker !monickers
+!parrakeet !parrakeets !restauranteur !restauranteurs !tormenter !tormenters !torpedos !vermillion !brusk !brusker !bruskest !bruskly !bruskness !highjack !highjacked !highjacker !highjackers !highjacking !highjacks
+!mantlepiece !mantlepieces !merchandize !merchandized !merchandizes !merchandizing !homogenous !miniscules !smoothes !eery !choosey !gossipped !gossipping !lept !respelt !whimsey !whimseys !revokable !preventible
+!sherbert !sherberts !detectible !locater !locaters !debonaire !dreadnaught !dreadnaughts !ascendence !pellmell !hogtieing !trueing !deers !reindeers !calfs !handsful
+!alot !infact !incase !aswell !atleast !eachother !everytime !inspite !ofcourse !noone !nevermind !eventhough !aslong !upto !abit !thankyou !thru !tho !nite !lite !impressario !irregardless !unmistakeably !definit !adress !approachs !diaster !curch !sherif !stroy !calender !calenders !rememberable
+!momento !payed !dieing !persue !principial !quizes !recuring !succesful !supercede !threshhold !wether !writen !acheive !belive !ecstacy !excentric
+!heros !hinderance !inventer !mistery !publically !truely !untill !usefull !existance !occurence !concious !definate !definately
+!noticable !occured !recieve !recieved !refered !seperate !seperated !tommorow !tommorrow !truley !wierd !withdrawl !writting !accomodate !aquire !arguement
+!begining !beleive !buisness !cemetary !changable !collegue !comming !commited !concensus !embarass !enviroment !excede !facinating !goverment !gaurd
+!harrass !hygene !imediate !independant !innoculate !knowlege !libary !lisence !maintainance !manuever !millenium !miniscule !mischievious !mispell
+!neccessary !neice !nieghbour !ocasion !occassion !paralel !parliment !pasttime !perseverence !playwrite !posession !preceed !privelege !probaly !pronounciation
+!questionaire !resturant !rythm !secratary !sieze !similiar !speach !strenght !suprise !temperture !therefor !tounge !twelth !vaccuum !vegatable !visable !wellcome
+
+# Never suggested
+~fuck* ~motherf* ~shit* ~bullshit* ~cunt* ~cum ~cums ~cumming ~cummed ~piss* ~prick ~pricks ~dick ~dicks ~dickhead* ~cock ~cocks ~cocksuck* ~pussy ~pussies ~tit ~tits ~titty ~titties
+~boob ~boobs ~arse ~arses ~arsed ~arsing ~arsehole* ~asshole* ~bastard* ~bitch* ~whore* ~whoring ~whorish ~slut* ~slag ~slags ~slapper* ~wank* ~tosser* ~bugger* ~bollock* ~fag ~fags
+~faggot* ~dyke ~dykes ~nigger* ~nigga* ~negro* ~gook* ~chink ~chinks ~spic ~spics ~kike* ~paki* ~wog ~wogs ~japs ~retard ~retards ~retarded ~spastic* ~spaz* ~rape ~rapes ~raped ~raper ~rapers
+~raping ~rapist* ~molest* ~porn* ~semen ~sperm* ~ejaculat* ~boner* ~dildo* ~vibrator* ~orgasm* ~orgy ~orgies ~anal ~anally ~anus* ~blowjob* ~handjob* ~fellat* ~cunnil* ~masturb* ~crap ~craps
+~crapp* ~turd* ~poop* ~poo ~poos ~pooed ~pooing ~pee ~pees ~peed ~peeing ~douche* ~twat* ~clit ~clits ~clitor* ~vulva* ~vagin* ~penis* ~testicle* ~scrot* ~horny ~randy ~kinky ~hooker* ~prostitut*
+~pimp* ~incest* ~paedo* ~pedo* ~goddam* ~shag ~shags ~shagged ~shagging ~dipshit* ~jackass* ~smartass* ~badass* ~lesbo* ~homo ~homos ~sodom* ~bestial* ~necrophil* ~smut* ~spunk* ~git ~gits ~sod ~sods
+~sodd*

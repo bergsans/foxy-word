@@ -1,6 +1,6 @@
 # Foxy Word
 
-![A recording: somebody writes, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, and turns a PDF into LaTeX and back](docs/demo.gif)
+![A recording: somebody writes, puts a misspelt word right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, and turns a PDF into LaTeX and back](docs/demo.gif)
 
 A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
@@ -14,6 +14,7 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 - **PDFs in both directions.** Write in LaTeX on the left and see the PDF on the right, made anew each time you save. Or open a PDF, and get its text as LaTeX.
 - **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share. Modes, motions, text objects, registers, macros, `.`, `:%s`, `:%!`. Click in the text to write there, drag to mark something, and Caps Lock is Esc.
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
+- **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
 - **One clipboard**, shared with the computer, and a box that shows what you have copied.
 - **Files and folders** in a panel that folds away.
@@ -73,6 +74,7 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `B`, `I` in marked text | bold, italic |
 | `+`, `-` | larger and smaller. In marked text in a DOC, the size of the text itself |
 | `space 1`, `space l`, `space q` | heading, list, quote |
+| `]s`, `z=` | the next misspelt word, and what it may have been |
 | `ö`, `ä` | the paragraph above and below, on a Swedish keyboard |
 | `:w chapter.docx` | save, in the format that the name says |
 | `space ?`, `F1`, or click the fox | ask |
@@ -108,6 +110,28 @@ brew install tectonic
 ```
 
 [MacTeX](https://www.tug.org/mactex/), [MiKTeX](https://miktex.org) and [TeX Live](https://www.tug.org/texlive/) will do as well. `:set nolatex` makes PDFs from Markdown and Word without it.
+
+### Spelling
+
+![Misspelt words with a thin line under them, and suggestions in a box below one of them](docs/spelling.png)
+
+A misspelt word gets a thin line under it, once you have finished writing it. Right-click it for suggestions, or do as in Vim:
+
+| | |
+| --- | --- |
+| `]s`, `[s` | the next misspelt word, and the one before. On a Swedish keyboard, `å` and `Å` |
+| `z=` | suggestions, in a box where a digit chooses. `1z=` takes the first one at once |
+| `zg` | the word is right, and goes into your own list. `zug` takes it back |
+| `zw` | the word is wrong, whatever the lists say. `zuw` takes it back |
+| `space S` | turn it off, and on again |
+
+**The text decides the language**, not the program. In a Swedish text every word is checked as Swedish, and one that is not Swedish is checked as English, so *deadline* and *mindfulness* are left alone. In an English text it is the other way around, and *lagom* and *smörgåsbord* are fine. English is British: *colour* and *centre* are right, *color* and *center* are not, and both *realise* and *realize* will do. `:set spelllang=sv` or `en` decides for the text.
+
+Code, addresses, formulas and commands in LaTeX are left alone. So are names in the middle of a sentence, whole sentences in some other language, and texts that are neither in Swedish nor in English.
+
+Swedish makes words as it goes along. *Kaffebönsaft* is not in any dictionary, but it is put together from words that can be put together like that, and so it is right. *Intresant* could be taken apart as well, but it is one slip away from a word that everybody uses, and so it is wrong.
+
+The lists have a million Swedish words and 230,000 English ones, and come with the program. Your own are in `~/.config/foxy-word/words.txt`, one to a line, and you can edit the file as you like. A new `.docx` says which language it is in, so that Word does not underline all of it. `npm run words` makes the lists again from their sources, after changes in [`scripts/words`](scripts/words).
 
 ## Make it yours
 
@@ -201,7 +225,7 @@ I made this for myself. You are welcome to all of it, but it is not a product, a
 
 Free software under [0BSD](LICENSE), the most open licence there is: do whatever you want with the code, for any purpose, without conditions. You do not even have to say where it came from. There is no warranty, and the author takes no responsibility for what happens when it is used.
 
-What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License). The licences of all of it, down to the smallest piece, are in `licences.txt` inside the program.
+What it is built from has licences of its own, all of them free: [CodeMirror](https://codemirror.net), [codemirror-vim](https://github.com/replit/codemirror-vim), [Electron](https://www.electronjs.org) and [node-llama-cpp](https://node-llama-cpp.withcat.ai) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [ET Book](https://github.com/edwardtufte/et-book) (MIT), the [Go fonts](https://go.dev/blog/go-fonts) (BSD), and Literata, EB Garamond, IM Fell English, iA Writer Quattro, Courier Prime and Atkinson Hyperlegible (SIL Open Font License). The Swedish word list is made from [SALDO](https://spraakbanken.gu.se/en/resources/saldo) and the word statistics of [Språkbanken Text](https://spraakbanken.gu.se/en) at the University of Gothenburg (CC BY 4.0, changed), and the English one from [SCOWL](http://wordlist.aspell.net) by Kevin Atkinson. The licences of all of it, down to the smallest piece, are in `licences.txt` inside the program.
 
 ## Working on it
 
@@ -211,6 +235,7 @@ npm run dev        # run, and reload when something changes
 npm test           # the parts
 npm run e2e        # the whole program, as a person would use it
 npm run dist       # installers for this computer, in release/
+npm run words      # the word lists for the spelling, from their sources
 npm run icons      # after redrawing the fox
 npm run pictures   # the pictures in this file, after changing something that can be seen
 npm run demo       # the recording at the top

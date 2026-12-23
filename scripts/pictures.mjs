@@ -20,6 +20,12 @@ that Caps Lock never made anybody happy
 
 The clock struck four -- and the rain had started again...`;
 
+const LETTER = [
+  '# A letter from Gothenburg',
+  'The fox recieved it on a Tuesday. It was about fika, smörgåsbord and other things that ought to be lagom, and somebody had put a drop of coffee on the stamp.',
+  'He read it twice. Then he looked at the color of the sky, lit his pipe, and wrote back that he was definately comming.',
+];
+
 /** Most of them are of the page in a browser, where a pretended computer has the right files on it. */
 const scenes = {
   start: { address: { rc: 'theme=acme' } },
@@ -28,6 +34,18 @@ const scenes = {
     address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
     async act(page) {
       await keys(page, 'Space', 'e', 500, 'Escape', 200, '/', ...'So he', 'Enter', 200, ':', ...'noh', 'Enter', ...'vis');
+    },
+  },
+  spelling: {
+    size: [1180, 620, 1180],
+    address: { empty: '', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, 'd', 200, 'i');
+      for (const [i, line] of LETTER.entries()) {
+        if (i) await page.keyboard.press('Enter');
+        await page.keyboard.type(line, { delay: 2 });
+      }
+      await keys(page, 'Escape', 'g', 'g', '[', 's', 'z', '=', 300);
     },
   },
   fox: {

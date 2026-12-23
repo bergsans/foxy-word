@@ -1,5 +1,5 @@
-// Starts a finished, packaged program and sees that it is alive: it writes, saves a Word file,
-// opens a PDF and wakes the fox. `node e2e/smoke.mjs <the program> [a small GGUF model]`
+// Starts a finished, packaged program and sees that it is alive: it writes, puts a misspelt word
+// right, saves a Word file, opens a PDF and wakes the fox. `node e2e/smoke.mjs <the program> [a small GGUF model]`
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +22,7 @@ assert.equal(await page.locator('.start-title').textContent(), 'What will you wr
 // Everything in it is free, on the condition that this comes along.
 const resources = await app.evaluate(() => process.resourcesPath);
 const licences = await readFile(join(resources, 'licences.txt'), 'utf8');
-for (const name of ['@codemirror/view', '@replit/codemirror-vim', 'pdfjs-dist', 'llama.cpp', 'ET Book', '@fontsource/literata', 'node-llama-cpp']) assert.ok(licences.includes(name), name);
+for (const name of ['@codemirror/view', '@replit/codemirror-vim', 'pdfjs-dist', 'llama.cpp', 'ET Book', '@fontsource/literata', 'node-llama-cpp', 'SALDO', 'SCOWL']) assert.ok(licences.includes(name), name);
 const chromium = process.platform === 'darwin' ? resources : join(resources, '..');
 assert.ok((await readFile(join(chromium, 'LICENSES.chromium.html'))).length > 1e6);
 console.log('licences ', licences.match(/^={88}$/gm).length / 2, 'different ones');
@@ -31,8 +31,13 @@ await page.keyboard.press('d');
 await page.keyboard.press('i');
 await page.keyboard.type('# The key');
 await page.keyboard.press('Enter');
-await page.keyboard.type('Someone had stolen it.');
+await page.keyboard.type('Someone had stolenn it.');
 await page.keyboard.press('Escape');
+await page.waitForSelector('.fw-wrong');
+assert.deepEqual(await page.locator('.fw-wrong').allTextContents(), ['stolenn']);
+await page.keyboard.type(']s1z=');
+await page.waitForFunction(() => /Someone had stolen it\./.test(document.querySelector('.cm-content').textContent) && !document.querySelector('.fw-wrong'));
+console.log('spells   ', 'stolenn, stolen');
 const file = join(home, 'chapter.docx');
 await page.keyboard.type(`:w ${file}`);
 await page.keyboard.press('Enter');

@@ -5,6 +5,7 @@ import { syntaxTree } from '@codemirror/language';
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap, type Command, type KeyBinding } from '@codemirror/view';
 import { language, type Language } from '../../shared/i18n';
+import { tongueIn } from '../../shared/tongue';
 import { BODY, SOFT_BREAK, type Para } from '../../shared/rich';
 import type { Settings } from '../../shared/options';
 import { isTex, nextItem } from './latex';
@@ -14,6 +15,7 @@ import { isRich, paraAt, patchRich, setParas } from './richtext';
 /** True while the engine is in insert mode. Set from vim.ts. */
 let inserting: (view: EditorView) => boolean = () => true;
 export const useInsertCheck = (check: typeof inserting): void => void (inserting = check);
+export const isInserting = (view: EditorView): boolean => inserting(view);
 
 // ---------------------------------------------------------------- typographic signs
 
@@ -52,6 +54,9 @@ export function improve(before: string, typed: string, quotes: Language, markdow
   return undefined;
 }
 
+/** The language of the text, or that of the program while there is hardly any text. */
+const tongueOf = (state: EditorState): Language => ({ 'sv-SE': 'sv', 'en-GB': 'en' } as Record<string, Language>)[tongueIn(state.sliceDoc(0, 5000), 2)?.locale ?? ''] ?? language();
+
 export function typography(settings: () => Settings): Extension {
   return [
     lastImproved,
@@ -60,7 +65,7 @@ export function typography(settings: () => Settings): Extension {
       if (!on || text.length !== 1 || !inserting(view) || view.composing || view.state.selection.ranges.length > 1) return false;
       if (inCode(view.state, from)) return false;
       const line = view.state.doc.lineAt(from);
-      const better = improve(line.text.slice(0, from - line.from), text, quotes === 'auto' ? language() : quotes, !isRich(view.state));
+      const better = improve(line.text.slice(0, from - line.from), text, quotes === 'auto' ? tongueOf(view.state) : quotes, !isRich(view.state));
       if (!better) return false;
       const start = from - better.remove;
       const at = start + better.insert.length;

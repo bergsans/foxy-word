@@ -4,6 +4,7 @@ import { zipSync, type Zippable } from 'fflate';
 import { locale } from '../../shared/i18n';
 import type { DocMeta, RichDocument } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, type Mark, type Para, type Span } from '../../shared/rich';
+import { tongueIn } from '../../shared/tongue';
 import { bytes, FIRST_INDENT, FIRST_LINE, INLINE_CODE, INLINE_CODE_NAMES, ordered, PARA_ORDER, RUN_ORDER, STEP, text, WORD_NAME } from './docx-common';
 import { mainPart, readStyles, relationships, resolvePath } from './docx-read';
 import { all, child, encode, parseXml } from './xml';
@@ -38,6 +39,8 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
   const folder = main.slice(0, main.lastIndexOf('/') + 1);
   /** Files that Word has never touched can be made anew, so that they follow our settings. */
   const ours = !existing || new RegExp(`<Application>${APP}</Application>`).test(text(parts['docProps/app.xml']));
+  /** So that Word knows how it is spelt. */
+  const tongue = tongueIn(document.text)?.locale ?? locale();
 
   const rels = existing ? relationships(parts, main) : [];
   const partOf = (type: string, name: string) => {
@@ -55,7 +58,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
 
   // ---- styles
   const stylesPart = partOf('styles', 'styles.xml');
-  if (ours) parts[stylesPart] = bytes(ourStyles(meta));
+  if (ours) parts[stylesPart] = bytes(ourStyles(meta, tongue));
   else parts[stylesPart] = bytes(adjustNormal(text(parts[stylesPart]) || BARE_STYLES, meta));
   addRel('styles', stylesPart.slice(folder.length));
   let stylesXml = text(parts[stylesPart]);
@@ -275,7 +278,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     const embedded = embedFonts(parts, folder, used, fonts);
     addRel('fontTable', 'fontTable.xml');
     addRel('settings', 'settings.xml');
-    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${locale()}"/></w:settings>`);
+    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${tongue}"/></w:settings>`);
     parts['docProps/app.xml'] = bytes(`${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${APP}</Application></Properties>`);
     const now = new Date().toISOString().replace(/\.\d+/, '');
     const created = /<dcterms:created[^>]*>([^<]+)</.exec(text(parts['docProps/core.xml']))?.[1] ?? now;
@@ -424,11 +427,11 @@ function ourStyle(name: string, meta: DocMeta): string {
 
 const normalSpacing = (meta: DocMeta): string => `<w:spacing w:after="${meta.paragraphs === 'space' ? Math.round((meta.gap || 8) * 20) : 0}" w:line="300" w:lineRule="auto"/>`;
 
-function ourStyles(meta: DocMeta): string {
+function ourStyles(meta: DocMeta, tongue: string): string {
   const font = encode(meta.font);
   const size = Math.round(meta.size * 2);
   const names = ['Title', 'Subtitle', 'heading 1', 'heading 2', 'heading 3', 'heading 4', 'heading 5', 'heading 6', 'Quote', 'HTML Preformatted', 'List Paragraph', 'Body Text First Indent', 'Hyperlink', INLINE_CODE];
-  return `${HEAD}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:lang w:val="${locale()}" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing(meta)}</w:pPr></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/></w:style>${names.map((name) => ourStyle(name, meta)).join('')}</w:styles>`;
+  return `${HEAD}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:lang w:val="${tongue}" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing(meta)}</w:pPr></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/></w:style>${names.map((name) => ourStyle(name, meta)).join('')}</w:styles>`;
 }
 
 /** In somebody else's document, a new typeface or size is a change to its ordinary style. */

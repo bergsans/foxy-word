@@ -13,6 +13,8 @@ const OTHERS = [
   { name: 'Tables for East Asian writing', about: 'BSD-3-Clause, https://github.com/adobe-type-tools/cmap-resources', folder: 'src/renderer/public/pdf/cmaps' },
   { name: 'A colour profile', about: 'CC0-1.0', folder: 'src/renderer/public/pdf/iccs' },
   { name: 'Readers for pictures in PDF files', about: 'BSD-2-Clause, BSD-3-Clause, Apache-2.0 and MIT', folder: 'src/renderer/public/pdf/wasm' },
+  { name: 'The Swedish word list', about: 'CC-BY-4.0, from SALDO and Språkbanken Text, https://spraakbanken.gu.se, changed', files: ['src/renderer/public/words/LICENSE-sv.txt'] },
+  { name: 'The English word list', about: 'from SCOWL, http://wordlist.aspell.net, changed', files: ['src/renderer/public/words/LICENSE-en.txt'] },
   { name: 'llama.cpp', about: 'MIT, https://github.com/ggml-org/llama.cpp', like: 'node_modules/node-llama-cpp/LICENSE', copyright: 'Copyright (c) 2023-2026 The ggml authors' },
   // A plain Node goes along on Linux. See pack.mjs.
   ...(process.platform === 'linux' ? [{ name: 'Node.js', about: 'MIT, https://nodejs.org', files: [join(dirname(dirname(process.execPath)), 'LICENSE')] }] : []),

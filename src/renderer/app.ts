@@ -17,6 +17,7 @@ import { applySettings, createEditor, type Content } from './editor/editor';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
 import { isTex, latexFormatter } from './editor/latex';
 import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, setParas, withSlice } from './editor/richtext';
+import { allWrong, around, mainTongue, putRight, respell, wordAt } from './editor/spelling';
 import {
   applyMappings, applyVimSettings, attachVim, commandLine, enterInsert, fillRegister, leaveInsert, modeOf, pendingKeys, pendingOperator, press, registerText,
   setEngineOption, setUpVim, type VimHost,
@@ -27,6 +28,7 @@ import { beginningOf, isWhole, newLatex } from './formats/latex';
 import { latexToMarkdown } from './formats/latex-read';
 import { installCapsLock } from './keys';
 import { openPdf, type Pdf } from './pdfjs';
+import { Checker } from './spelling';
 import { Clips, type Clip } from './ui/clips';
 import { h, ICONS } from './ui/dom';
 import { Companion, FoxWindow } from './ui/fox';
@@ -37,6 +39,7 @@ import { scrollBar } from './ui/scroll';
 import { settingsWindow } from './ui/settings';
 import { StartPage, type Choice } from './ui/start';
 import { Rhythm, StatusBar } from './ui/status';
+import { Suggestions, type Place } from './ui/suggest';
 import { Tree } from './ui/tree';
 
 interface OpenDocument {
@@ -113,6 +116,8 @@ export class App {
   private readonly clips = new Clips({ choose: (clip) => this.useClip(clip), current: () => registerText(), leave: () => this.focus(), paste: () => this.doc && press(this.doc.view, 'p') });
   private readonly fox: FoxWindow;
   private readonly beside: Beside;
+  private readonly checker = new Checker(() => this.doc?.view.dispatch({ effects: respell.of(null) }));
+  private readonly suggestions = new Suggestions({ choose: (word) => this.putRight(word), learn: () => this.learn('right'), leave: () => this.focus() });
 
   constructor(private readonly api: FoxyApi) {
     this.mac = api.platform === 'mac';
@@ -145,6 +150,7 @@ export class App {
   async begin(info: StartInfo): Promise<void> {
     this.rcPath = info.rcPath;
     this.system = info.system;
+    this.checker.words = info.words;
     this.framed(!info.fullscreen);
     this.useRc(info.rc);
     void this.takeClipboard();
@@ -203,9 +209,9 @@ export class App {
     this.companion.visible = settings.fox && !!this.doc;
     this.status.showClock(settings.clock);
     applyVimSettings(settings);
-    this.api.spelling(settings.spell);
+    if (settings.spell) void this.checker.wake();
     this.measure();
-    if (this.doc) applySettings(this.doc.view, settings);
+    if (this.doc) applySettings(this.doc.view, settings, this.checker);
     const style = getComputedStyle(document.documentElement);
     this.api.frame(true, { paper: style.getPropertyValue('--tag').trim(), ink: style.getPropertyValue('--ink').trim() });
     this.refresh();
@@ -262,9 +268,10 @@ export class App {
     this.close();
     this.start.hide();
     const frame = h('div.editor', { class: content.format === 'docx' ? 'is-docx' : content.code ? 'is-code' : content.tex ? 'is-md is-tex' : 'is-md' });
-    this.page.replaceChildren(this.scroll.dom, frame);
+    this.page.replaceChildren(this.scroll.dom, frame, this.suggestions.dom);
     const view = createEditor(frame, { ...content, hint: content.hint ?? (content.text ? undefined : t('say.write')) }, {
       settings: () => this.settings,
+      checker: this.checker,
       key: (event) => this.shortcut(event),
       changed: (changed) => this.changed(changed),
     });
@@ -276,6 +283,9 @@ export class App {
     attachVim(view, this.status.command, (message, lasting) => this.status.say(message, lasting));
     this.scroll.attach(view.scrollDOM);
     view.scrollDOM.addEventListener('mousemove', () => this.stir(), { passive: true });
+    view.scrollDOM.addEventListener('scroll', () => this.follow(), { passive: true });
+    new ResizeObserver(() => this.follow()).observe(view.scrollDOM);
+    view.dom.addEventListener('contextmenu', (event) => this.contextMenu(event));
     // Cmd+C and Cmd+X go through the browser. Vim should know about them too.
     for (const event of ['copy', 'cut'] as const) view.contentDOM.addEventListener(event, () => {
       const slice = selectedSlice(view);
@@ -301,6 +311,7 @@ export class App {
     doc.view.destroy();
     doc.urls.forEach((url) => URL.revokeObjectURL(url));
     this.output.hide();
+    this.suggestions.hide();
     this.doc = undefined;
   }
 
@@ -723,6 +734,7 @@ export class App {
         this.change('focus', next);
         return this.status.say(t('say.focus', { name: choiceLabel('focus', next).toLowerCase() }));
       }
+      case 'spell': return this.toggleSpelling();
       case 'fullscreen': return this.api.fullScreen();
       case 'larger': case 'smaller': return this.resize(id === 'larger' ? 1 : -1);
       case 'clips': return this.clips.toggle();
@@ -751,6 +763,8 @@ export class App {
       else formatter.block(view, view.state.selection.ranges.map(({ from, to }) => ({ from, to })), id as BlockStyle);
       return this.focus();
     }
+    const correction = /^correct-(\d)$/.exec(id);
+    if (correction) return this.putRight(this.offered?.words[Number(correction[1]) - 1]);
     const onlyDoc = () => {
       if (!isRich(view.state)) this.status.say(t('say.onlyDoc'));
       return isRich(view.state);
@@ -781,6 +795,7 @@ export class App {
         if (onlyDoc()) view.dispatch(view.state.replaceSelection(PAGE_BREAK), { scrollIntoView: true, userEvent: 'input' });
         return;
       case 'scripts': return void this.chooseScript();
+      case 'learn': return this.learn('right');
       case 'export-pdf': return void this.exportPdf('');
       case 'count': {
         const text = readable(view.state);
@@ -797,6 +812,93 @@ export class App {
         return view.dispatch(view.state.replaceSelection(''), { userEvent: 'delete.cut' });
       case 'paste': return void this.paste(view);
     }
+  }
+
+  // -------------------------------------------------------------- spelling
+
+  private toggleSpelling(): void {
+    this.change('spell', !this.settings.spell);
+    if (!this.settings.spell) return this.status.say(t('spell.off'));
+    void this.checker.wake().then(() => {
+      const { doc } = this;
+      if (!doc || doc.code) return;
+      const count = allWrong(doc.view).length;
+      const main = mainTongue(doc.view);
+      this.status.say(main ? t('spell.on', { language: t(`spell.languages.${main}`), found: t(count ? 'spell.found' : 'spell.nothing', { count }) }) : t('spell.other'));
+    });
+  }
+  /** Why nothing is marked, if that is not because everything is right. */
+  private notSpelt(): string | undefined {
+    if (!this.settings.spell) return t('spell.off');
+    return mainTongue(this.doc!.view) ? undefined : t('spell.other');
+  }
+
+  /** The word that there are suggestions for. */
+  private offered: { word: NonNullable<ReturnType<typeof wordAt>>; words: string[] } | undefined;
+  private offer(at: number): typeof this.offered {
+    const { view } = this.doc!;
+    const word = wordAt(view, at);
+    const main = mainTongue(view);
+    if (!word || !main) return (this.offered = undefined);
+    const words = word.wrong ? this.checker.suggest(word.word, main, this.checker.leaning(around(view, word)) ?? main) : [];
+    // An apostrophe should look like those that are there already.
+    return (this.offered = { word, words: this.settings.typography && !isTex(view.state) ? words.map((each) => each.replaceAll("'", '’')) : words });
+  }
+  private correct(which?: number): void {
+    const { view } = this.doc!;
+    const offered = this.offer(view.state.selection.main.from);
+    if (!offered) return this.status.say(this.notSpelt() ?? t('vim.noWord'));
+    const { word, words } = offered;
+    if (!word.wrong) return this.status.say(t('spell.right', { word: word.word }));
+    if (which !== undefined) return words[which - 1] ? this.putRight(words[which - 1]) : this.status.say(t('spell.none'));
+    view.dispatch({ effects: EditorView.scrollIntoView(word.from) });
+    const place = this.placeOf(word.from);
+    if (place) this.suggestions.show(words, place);
+  }
+  /** The box stays with its word, wherever that goes. */
+  private follow(): void {
+    const place = this.suggestions.isOpen && this.placeOf(this.offered?.word.from);
+    if (place) this.suggestions.move(place);
+  }
+  /** Where something in the text is on the page. */
+  private placeOf(at = -1): Place | undefined {
+    const coords = at < 0 ? null : this.doc?.view.coordsAtPos(at);
+    const { left, top } = this.page.getBoundingClientRect();
+    return coords ? { left: coords.left - left, top: coords.top - top, bottom: coords.bottom - top } : undefined;
+  }
+  private putRight(right?: string): void {
+    const { doc, offered } = this;
+    if (!doc || !offered || !right) return;
+    this.offered = undefined;
+    if (modeOf(doc.view).startsWith('visual')) press(doc.view, '<Esc>');
+    if (doc.view.state.sliceDoc(offered.word.from, offered.word.to) === offered.word.word) putRight(doc.view, offered.word, right);
+    this.focus();
+  }
+
+  /** `zg` and `zw`. `back` takes it back. */
+  private learn(as: 'right' | 'wrong', back = false): void {
+    const { view } = this.doc!;
+    const found = this.offered?.word ?? wordAt(view, view.state.selection.main.from);
+    this.offered = undefined;
+    this.focus();
+    if (!found) return this.status.say(t('vim.noWord'));
+    // At the beginning of a sentence, the capital letter says nothing about the word.
+    const small = found.word[0].toLowerCase() + found.word.slice(1);
+    const word = found.name || this.checker.has(found.word) || /\p{Lu}/u.test(small) ? found.word : small;
+    const known = this.checker.has(word) ?? (back ? this.checker.has(found.word) : undefined);
+    if (back && known !== as) return this.status.say(t('spell.unknown', { word }));
+    this.checker.learn(word, back ? undefined : as);
+    void this.api.writeWords(this.checker.words);
+    this.status.say(t(back ? 'spell.forgotten' : as === 'right' ? 'spell.added' : 'spell.marked', { word }));
+  }
+
+  /** A click with the other button: what the word may have been, and what can be done with what is marked. */
+  private contextMenu(event: MouseEvent): void {
+    const { view } = this.doc!;
+    event.preventDefault();
+    const wrong = (event.target as Element).closest('.fw-wrong');
+    const offered = wrong ? this.offer(view.posAtDOM(wrong)) : (this.offered = undefined);
+    this.api.contextMenu({ selected: !view.state.selection.main.empty, ...(offered && { wrong: { word: offered.word.word, suggestions: offered.words } }) });
   }
 
   private zoom(by: number): void {
@@ -1083,7 +1185,7 @@ export class App {
           if (this.doc?.dirty && !force) return this.status.say(t('say.unsavedOpen'), true);
           void this.open(path, force);
         },
-        fresh: () => this.fresh(this.choice()),
+        fresh: () => queueMicrotask(() => this.fresh(this.choice())), // Vim has not quite finished with the line of the command.
         read: (name) => void this.api.read(this.api.resolve(name, this.doc?.path)).then(async (file) => {
           const view = this.doc!.view;
           if (kindOf(file.bytes, file.name) === 'pdf') {
@@ -1111,6 +1213,12 @@ export class App {
         export: (name, force) => void this.exportPdf(name, force ? 'any' : 'last'),
         make: () => this.act('make'),
         ask: (question) => this.fox.open(question),
+        nothingWrong: () => this.status.say(this.notSpelt() ?? t('spell.nothing')),
+        correct: (which) => this.correct(which),
+        learn: (as, back) => {
+          this.offered = undefined; // The word at the cursor, whatever there have been suggestions for.
+          this.learn(as, back);
+        },
         say: (message) => this.status.say(message),
       },
     };
@@ -1121,6 +1229,7 @@ export class App {
     api.on('command', (id) => this.act(id, 'system'));
     api.on('open', (path) => void this.open(path));
     api.on('rc', (text) => text !== this.rc && this.useRc(text));
+    api.on('words', (text) => (this.checker.words = text));
     api.on('fullscreen', (on) => this.framed(!on));
     api.on('close', () => void (async () => ((await this.mayLeave()) && (await this.finished()) ? api.closeWindow() : api.stay()))());
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.settle());

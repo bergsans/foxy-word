@@ -523,6 +523,169 @@ const tests = {
     await it.end();
   },
 
+  async 'marks what is misspelt, and puts it right'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const swedish = join(home, 'om-stavning.md');
+    // The text is in Swedish, so an English word is right, too, if it is spelt right in English.
+    await writeFile(swedish, [
+      '# Om stavning', '', 'Det här är en text om hur man skrivver när det finns en deadline. Den är definately på svenska, men color är amerikanska.', '',
+      'Vi är påväg till Birgitta Trotzig med `kodd som ar fel` och [en länk](https://exempel.se/felstavatt).', '', 'Das ist nicht unsere Sprache, und darum lassen wir sie in Frieden.', '', 'Foxig blorf.', '',
+    ].join('\n'));
+    const it = await begin(swedish, undefined, home);
+    const marked = () => it.page.evaluate(() => [...document.querySelectorAll('.fw-wrong')].map((mark) => mark.textContent));
+    const own = () => readFile(join(home, 'config', 'words.txt'), 'utf8');
+    await it.page.waitForSelector('.fw-wrong');
+    assert.deepEqual(await marked(), ['skrivver', 'definately', 'color', 'påväg', 'Foxig', 'blorf']);
+    // From one to the next, with suggestions in a box.
+    await it.keys('gg]sz=');
+    await it.page.waitForSelector('.suggest:not([hidden])');
+    assert.equal(await it.page.locator('.suggest-word').first().innerText(), '1\nskriver');
+    await it.page.screenshot({ path: `${shots}/spelling.png` });
+    // Down to the last one and back, with keys and with the mouse, and only one of them is marked.
+    const at = () => it.page.locator('.suggest .is-at').allInnerTexts();
+    await it.keys('jjjjj');
+    assert.deepEqual(await at(), ['g\nlägg till i mina ord']);
+    await it.page.locator('.suggest-word').first().hover();
+    await it.page.mouse.move(...await it.page.locator('.suggest-word').first().boundingBox().then(({ x, y }) => [x + 30, y + 9]));
+    assert.deepEqual(await at(), ['1\nskriver']);
+    await it.keys('1');
+    assert.equal(await it.page.locator('.suggest').isVisible(), false);
+    assert.match(await it.text(), /hur man skriver när/);
+    // The first one at once, and once more with the full stop.
+    await it.keys(']s1z=]s1z=');
+    assert.match(await it.text(), /Den är definitely på svenska, men colour är/);
+    await it.keys(']sz=');
+    await it.page.locator('.suggest-word', { hasText: 'på väg' }).click();
+    assert.match(await it.text(), /Vi är på väg till/);
+    await it.keys('u');
+    assert.match(await it.text(), /Vi är påväg till/);
+    await it.keys('<Control+r>');
+    // Words of one's own. A capital letter at the beginning of a sentence says nothing.
+    await it.keys(']szg');
+    assert.equal(await it.message(), '”foxig” finns nu bland dina ord. zug tar bort det.');
+    assert.equal(await own(), 'foxig\n');
+    await it.keys(']sz=');
+    await it.keys('g');
+    assert.deepEqual(await marked(), []);
+    assert.equal(await own(), 'foxig\nblorf\n');
+    await it.keys(']s');
+    assert.equal(await it.message(), 'Inga stavfel.');
+    await it.keys('zug');
+    assert.deepEqual(await marked(), ['blorf']);
+    await it.keys('gg0wwzw');
+    assert.equal(await own(), 'foxig\nstavning/!\n');
+    assert.deepEqual(await marked(), ['stavning', 'blorf']);
+    // Somebody changes the file in another program.
+    await writeFile(join(home, 'config', 'words.txt'), '# mina\nblorf\n');
+    await it.page.waitForFunction(() => document.querySelectorAll('.fw-wrong').length === 1);
+    assert.deepEqual(await marked(), ['Foxig']);
+    // Nothing is wrong with a word until it has been written.
+    await it.keys('Go');
+    await it.page.keyboard.type('Ett ord till är fell');
+    await it.page.keyboard.type('stavatt');
+    assert.deepEqual(await marked(), ['Foxig']);
+    await it.page.keyboard.type(' ');
+    assert.deepEqual(await marked(), ['Foxig', 'fellstavatt']);
+    // The other button of the mouse, in the menu of the system.
+    await it.app.evaluate(({ Menu }) => {
+      Menu.buildFromTemplate = (items) => ({ popup: () => void (globalThis.shown = items) });
+    });
+    await it.page.locator('.fw-wrong', { hasText: 'fellstavatt' }).click({ button: 'right' });
+    await it.page.waitForTimeout(200);
+    const labels = await it.app.evaluate(() => globalThis.shown.map(({ label }) => label).filter(Boolean));
+    assert.equal(labels[0], 'felstavat');
+    assert.ok(labels.includes('Lägg till ”fellstavatt” i ordlistan'), labels.join(', '));
+    await it.app.evaluate(() => globalThis.shown[0].click());
+    await it.page.waitForTimeout(200);
+    assert.match(await it.text(), /Ett ord till är felstavat $/m);
+    assert.equal(await it.mode(), 'INSERT');
+    await it.page.keyboard.type('nu');
+    assert.match(await it.text(), /Ett ord till är felstavatnu/, 'the cursor is where the word ends');
+    // Where nothing is wrong there is nothing to suggest.
+    await it.page.locator('.cm-line', { hasText: 'Om stavning' }).click({ button: 'right' });
+    await it.page.waitForTimeout(200);
+    assert.deepEqual(await it.app.evaluate(() => globalThis.shown.map(({ label }) => label).filter(Boolean)), ['Klistra in']);
+    // Off and on again.
+    await it.keys('<Esc>');
+    await it.keys('<Space>S');
+    assert.equal(await it.message(), 'Stavning: av');
+    assert.deepEqual(await marked(), []);
+    await it.command('noh');
+    await it.keys(']s');
+    assert.equal(await it.message(), 'Stavning: av');
+    assert.match(await readFile(join(home, 'config', 'foxyrc'), 'utf8'), /^set nospell$/m);
+    await it.keys('<Space>S');
+    await it.page.waitForSelector('.fw-wrong');
+    assert.equal(await it.message(), 'Stavning: svenska. 2 ord att titta på.');
+    await it.command('w');
+
+    // The other way around.
+    const english = join(home, 'on-spelling.md');
+    await writeFile(english, 'This is a text about how one writes, and it is in English. The colour and the color, the centre and the center. I realise that I organize it, and that it isn’t bra or lagom to recieve a skrivver.\n');
+    await it.command(`e ${english}`);
+    await it.page.waitForSelector('.fw-wrong');
+    assert.deepEqual(await marked(), ['color', 'center', 'recieve', 'skrivver']);
+    await it.keys('gg]s1z=]s1z=]s1z=');
+    assert.match(await it.text(), /the colour, the centre and the centre\..* to receive a/);
+    await it.command('set spelllang=sv');
+    assert.ok(!(await marked()).includes('colour'));
+    await it.command('set spelllang=auto');
+    await it.command('w');
+
+    // A word keeps its form when it is put right, also when only half of it has one.
+    const word = join(home, 'form.docx');
+    await it.command('enew');
+    await it.command(`w ${word}`);
+    await it.keys('i');
+    await it.page.keyboard.type('Det här är inte definately sagt, och det är bra.');
+    await it.keys('<Esc>');
+    assert.deepEqual(await marked(), ['definately']);
+    await it.keys('gg]s5lveB');
+    await it.keys('1z=');
+    assert.equal(await it.text(), 'Det här är inte definitely sagt, och det är bra.');
+    assert.equal(await it.page.locator('.cm-line .r-bold').textContent(), 'itely');
+    assert.equal(await it.mode(), 'NORMAL');
+    await it.command('w');
+    await it.end();
+  },
+
+  async 'leaves what is not text alone'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const latex = join(home, 'text.tex');
+    await writeFile(latex, String.raw`\documentclass[a4paper]{article}
+\usepackage[swedish]{babel}
+\title{En titel med ett stavvfel}
+\newcommand{\fxy}{zxcv}
+\begin{document}
+\section{Om att skriva}\label{sec:zxcv}
+Det här är en \emph{textt} på svenska, se \ref{sec:zxcv} och $zxcv + qwrt$.
+% zxcv
+\begin{equation}
+  zxcv = qwrt
+\end{equation}
+Och här är den \textbf{slutt}.
+\end{document}
+`);
+    const it = await begin(latex, undefined, home);
+    const marked = () => it.page.evaluate(() => [...document.querySelectorAll('.fw-wrong')].map((mark) => mark.textContent));
+    await it.page.waitForSelector('.fw-wrong');
+    assert.deepEqual(await marked(), ['stavvfel', 'textt', 'slutt']);
+    // Settings are not in any language at all.
+    await it.command('e! $FOXYRC');
+    await it.page.waitForTimeout(400);
+    assert.deepEqual(await marked(), []);
+    // Nor is there anything to say about a text in one that the program does not know.
+    const german = join(home, 'brief.md');
+    await writeFile(german, 'Das ist ein Brief, und er ist nicht in einer der beiden Sprachen geschrieben. Die Wörter sind alle richtig, aber das kann das Programm nicht wissen.\n');
+    await it.command(`e! ${german}`);
+    await it.page.waitForTimeout(400);
+    assert.deepEqual(await marked(), []);
+    await it.keys('<Space>S<Space>S');
+    await it.page.waitForTimeout(100);
+    assert.equal(await it.message(), 'Stavning: texten ser inte ut att vara på svenska eller engelska.');
+    await it.end();
+  },
+
   async 'has words of its own for what Vim says'() {
     const it = await begin(undefined, 'set nofullscreen\nset language=sv\n');
     await it.keys('m');
@@ -554,6 +717,8 @@ const tests = {
       ['one two', '<Space>biw', '**one** two'], ['one two', '<Space>iiw', '*one* two'], ['One. Two.', '<Space>iis', '*One.* Two.'], ['one two', '<Space>siw', '~~one~~ two'], ['a b', '<Space>bb', '**a b**'],
       ['one two', 'veB<Esc>', '**one** two'], ['one two', 'veI<Esc>', '*one* two'], ['a', '<Space>1', '# a'], ['# a', '<Space>0', 'a'], ['a', '<Space>q', '> a'], ['a', '<Space>l', '- a'], ['a', '<Space>o', '1. a'],
       ['b\na', ':%!sort<CR>', 'a\nb'], ['b\na', '!ipsort<CR>', 'a\nb'], ['One. Two.', ')x', 'One. wo.'], ['a\n\nb', '}x', 'a\n\nb'],
+      // What means nothing changes nothing.
+      ['a b', '<Space><Space>', 'a b'], ['a\nb', 'j<Space><CR>', 'a\nb'], ['a\nb', 'jz<Backspace>', 'a\nb'], ['a b', 'g<Delete>', 'a b'],
     ];
     const it = await begin(undefined, 'set nofullscreen\nset notypography\nset noconceal\nset language=sv\n');
     await it.keys('m');

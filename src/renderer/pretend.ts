@@ -144,7 +144,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', file: open ? await read(`${home}/${open}`) : undefined,
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -196,6 +196,7 @@ export function pretend(): void {
     askToSave: async () => 'discard',
     confirm: async () => true,
     writeRc: async (text) => void put(rcPath, text),
+    writeWords: async () => {},
     writeDraft: async (draft) => void drafts.set(draft.id, draft),
     readDraft: async (id) => drafts.get(id),
     removeDraft: async (id) => void drafts.delete(id),
@@ -227,7 +228,7 @@ export function pretend(): void {
     foxForget: async () => {},
     foxAsk: (_model, id, question) => setTimeout(() => emit('fox-answer', { id, raw: JSON.stringify({ about: 'foxy-word', ids: answerWithoutModel(question).entries.map((entry) => entry.id) }) }), 900),
     capsOff: () => {},
-    spelling: () => {},
+    contextMenu: () => {},
     on(event: string, listener: (value: never) => void) {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
       return () => listeners.set(event, (listeners.get(event) ?? []).filter((other) => other !== listener));

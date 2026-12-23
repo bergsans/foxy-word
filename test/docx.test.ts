@@ -117,6 +117,15 @@ describe('a new file', () => {
     const file = writeDocx({ text: 'a\u0001b\ud800c', lines: [BODY], spans: [], meta: newMeta('Go', 'indent') });
     expect(readDocx(file).text).toBe('abc');
   });
+  it('says which language it is in, so that Word spells it right', () => {
+    const language = (text: string) => {
+      const file = writeDocx({ text, lines: [BODY], spans: [], meta: newMeta('Go', 'indent') });
+      return [/<w:lang w:val="([^"]+)"/.exec(xml(file, 'word/styles.xml'))?.[1], /<w:themeFontLang w:val="([^"]+)"/.exec(xml(file, 'word/settings.xml'))?.[1]];
+    };
+    expect(language('This is not a long text, and it is in English.')).toEqual(['en-GB', 'en-GB']);
+    expect(language('Det här är inte en lång text, och den är på svenska.')).toEqual(['sv-SE', 'sv-SE']);
+    expect(language('Räven')).toEqual(['sv-SE', 'sv-SE']); // As the program speaks, when there is nothing to go by.
+  });
   it('tables and pictures can be moved, and stay whole', () => {
     const doc = readDocx(open('js'));
     const at = doc.text.split('\n').indexOf(OBJECT);

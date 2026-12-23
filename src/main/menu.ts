@@ -46,7 +46,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       label: t('bar.view'),
       submenu: [
         item(t('bar.larger'), 'zoom-in', 'CmdOrCtrl+Plus'), item(t('bar.smaller'), 'zoom-out', 'CmdOrCtrl+-'), item(t('bar.usualSize'), 'zoom-reset', 'CmdOrCtrl+0'), line,
-        item(t('bar.beside'), 'pdf'), item(t('bar.nextTheme'), 'theme'), item(t('menu.items.focus'), 'focus'), { label: t('menu.items.fullscreen'), role: 'togglefullscreen' },
+        item(t('bar.beside'), 'pdf'), item(t('bar.nextTheme'), 'theme'), item(t('menu.items.focus'), 'focus'), item(t('menu.items.spell'), 'spell'), { label: t('menu.items.fullscreen'), role: 'togglefullscreen' },
       ],
     },
     ...(mac ? [{ label: t('bar.window'), role: 'windowMenu', submenu: [{ label: t('bar.minimize'), role: 'minimize' }, { label: t('bar.zoom'), role: 'zoom' }, line, { label: t('bar.front'), role: 'front' }] } as MenuItemConstructorOptions] : []),

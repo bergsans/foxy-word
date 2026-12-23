@@ -7,12 +7,14 @@ import { language } from '../../shared/i18n';
 import type { DocMeta, Format } from '../../shared/document';
 import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
+import type { Checker } from '../spelling';
 import { richClipboard } from './clipboard';
 import { currentLine, focusOn, typewriterScroll } from './focus';
 import { latexMode } from './latex';
 import { markdownMode, setConceal } from './markdown';
 import { lineNumbering } from './numbers';
 import { richText } from './richtext';
+import { spellcheck } from './spelling';
 import { typingKeys, typography } from './typing';
 import { mouseModes, vimMode } from './vim';
 
@@ -34,11 +36,12 @@ const focus = new Compartment();
 const typewriter = new Compartment();
 const band = new Compartment();
 const spelling = new Compartment();
-
-const spellcheck = (on: boolean): Extension => EditorView.contentAttributes.of({ spellcheck: String(on), lang: language(), autocapitalize: 'off' });
+/** Settings and scripts are not spelt like anything. */
+const spelt = (checker: Checker, { spell, spelllang }: Settings): Extension => spellcheck(spell ? { checker, tongue: spelllang === 'auto' ? undefined : spelllang, otherwise: language() } : undefined);
 
 export interface EditorHooks {
   settings: () => Settings;
+  checker: Checker;
   /** Keys that work in every mode, such as saving. Returns true when it was one of them. */
   key: (event: KeyboardEvent) => boolean;
   changed: (docChanged: boolean) => void;
@@ -67,7 +70,9 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     focus.of(focusOn(settings.focus)),
     typewriter.of(typewriterScroll(settings.typewriter)),
     band.of(currentLine(settings.cursorline)),
-    spelling.of(spellcheck(settings.spell)),
+    // The browser has a spelling of its own, which knows neither what is text nor what language it is in.
+    EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+    content.code ? [] : spelling.of(spelt(hooks.checker, settings)),
     EditorView.updateListener.of((update) => {
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.effects.length)) hooks.changed(update.docChanged || update.transactions.some((tr) => tr.isUserEvent('format')));
     }),
@@ -78,14 +83,14 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
   return view;
 }
 
-export function applySettings(view: EditorView, settings: Settings): void {
+export function applySettings(view: EditorView, settings: Settings, checker: Checker): void {
   view.dispatch({
     effects: [
       numbers.reconfigure(lineNumbering(settings.number, settings.relativenumber)),
       focus.reconfigure(focusOn(settings.focus)),
       typewriter.reconfigure(typewriterScroll(settings.typewriter)),
       band.reconfigure(currentLine(settings.cursorline)),
-      spelling.reconfigure(spellcheck(settings.spell)),
+      ...(spelling.get(view.state) ? [spelling.reconfigure(spelt(checker, settings))] : []),
     ],
   });
   setConceal(view, settings.conceal);

@@ -24,7 +24,8 @@
     "e2e": "npm run build && node e2e/run.mjs",
     "icons": "node scripts/icons.mjs",
     "pictures": "node scripts/pictures.mjs",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "words": "node --max-old-space-size=6000 scripts/words.mjs"
   },
   "dependencies": {
     "node-llama-cpp": "^3.22.4"

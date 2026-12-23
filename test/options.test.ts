@@ -8,7 +8,7 @@ describe(':set', () => {
   it('switches booleans on, off and over', () => {
     expect(readSet('spell', s)).toEqual({ kind: 'change', name: 'spell', value: true });
     expect(readSet('nospell', s)).toEqual({ kind: 'change', name: 'spell', value: false });
-    expect(readSet('spell!', s)).toEqual({ kind: 'change', name: 'spell', value: true });
+    expect(readSet('spell!', s)).toEqual({ kind: 'change', name: 'spell', value: false });
     expect(readSet('nornu', s)).toEqual({ kind: 'change', name: 'relativenumber', value: false });
   });
   it('knows Vim’s short names', () => {
@@ -27,6 +27,7 @@ describe(':set', () => {
     expect(readSet('theme=ember', s)).toMatchObject({ value: 'ember' });
     expect(readSet('theme=skiffer', s)).toMatchObject({ value: 'slate' });
     expect(readSet('theme=rosa', s)).toMatchObject({ kind: 'error' });
+    expect(readSet('spl=en_gb', s)).toEqual({ kind: 'change', name: 'spelllang', value: 'en' });
   });
   it('leaves the engine’s own options to the engine', () => {
     expect(readSet('textwidth=72', s)).toEqual({ kind: 'unknown', name: 'textwidth' });
@@ -69,9 +70,9 @@ describe('foxyrc', () => {
     expect(parseRc(after).settings).toMatchObject({ fontsize: 24, mdfont: 'Courier Prime' });
   });
   it('adds a setting at the end, but not when it is the default', () => {
-    expect(updateRc('" x\n\n', 'spell', true)).toBe('" x\nset spell\n');
-    expect(updateRc('" x\n', 'spell', false)).toBe('" x\n');
-    expect(updateRc('set spell\n', 'spell', false)).toBe('set nospell\n');
+    expect(updateRc('" x\n\n', 'autosave', true)).toBe('" x\nset autosave\n');
+    expect(updateRc('" x\n', 'autosave', false)).toBe('" x\n');
+    expect(updateRc('set autosave\n', 'autosave', false)).toBe('set noautosave\n');
   });
   it('does not touch a setting that is commented out', () => {
     expect(updateRc(starterRc(), 'fontsize', 21)).toContain('" set fontsize=21');

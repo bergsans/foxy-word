@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Draft, FileChange, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
+import type { Draft, FileChange, FoxyApi, Recent, SaveRequest, ShellRequest, StartInfo, TypesetRequest } from '../shared/api';
 import { kindFor, newMeta, OPENABLE, type FileKind } from '../shared/document';
 import { language, languageOf, setLanguage, t } from '../shared/i18n';
 import { defaults } from '../shared/options';
@@ -14,7 +14,7 @@ import { BODY } from '../shared/rich';
 import { writeDocx, writeParts } from '../renderer/formats/docx-write';
 import { writeRtf } from '../renderer/formats/rtf-write';
 import { capsOff } from './caps';
-import { configFolder, rcPath, rcSaved, readRc, settings, watchRc, writeRc } from './config';
+import { configFolder, rcPath, rcSaved, readRc, readWords, settings, watchConfig, writeRc, writeWords } from './config';
 import { changeFiles, drafts, FolderWatch, listFolder, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
 import { Fox } from './fox';
 import { cleanUp, typeset } from './latex';
@@ -100,7 +100,7 @@ function createWindow(file?: string): BrowserWindow {
     icon: process.platform === 'linux' ? join(here, 'icon.png') : undefined,
     // On a Mac, `fullscreen: false` would mean that the window may never fill the screen.
     ...(mac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: 8 } } : { fullscreen: wanted.fullscreen }),
-    webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
+    webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, additionalArguments: [`--foxy-home=${app.getPath('home')}`] },
   });
   const { id } = window.webContents;
   const open: Open = { window, file, dirty: false, busy: false, mayClose: false, ready: false, given: file ? Date.now() : 0, watch: new FolderWatch((folder) => send(window, 'tree', folder)) };
@@ -137,7 +137,8 @@ function createWindow(file?: string): BrowserWindow {
   window.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(HOME)) event.preventDefault();
   });
-  window.webContents.on('context-menu', (_event, info) => contextMenu(window, info));
+  // Over the text, the page asks for it instead, since it knows how the words are spelt.
+  window.webContents.on('context-menu', (_event, { selectionText }) => contextMenu(window, { selected: !!selectionText }));
   window.webContents.on('did-start-loading', () => (open.ready = false));
   // If the page falls over, the drafts are still there. Start it again.
   window.webContents.on('render-process-gone', (_event, { reason }) => reason !== 'clean-exit' && !window.isDestroyed() && window.webContents.reload());
@@ -154,17 +155,17 @@ const openLink = (url: string): void => {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
 };
 
-function contextMenu(window: BrowserWindow, info: Electron.ContextMenuParams): void {
+function contextMenu(window: BrowserWindow, { selected, wrong }: Parameters<FoxyApi['contextMenu']>[0]): void {
   const items: MenuItemConstructorOptions[] = [];
-  if (info.misspelledWord) {
-    for (const word of info.dictionarySuggestions) items.push({ label: word, click: () => window.webContents.replaceMisspelling(word) });
-    if (!info.dictionarySuggestions.length) items.push({ label: t('dialog.noSuggestions'), enabled: false });
-    items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: info.misspelledWord }), click: () => window.webContents.session.addWordToSpellCheckerDictionary(info.misspelledWord) }, { type: 'separator' });
-  }
   const act = (id: string) => () => send(window, 'command', id);
-  if (info.selectionText) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
+  if (wrong) {
+    items.push(...wrong.suggestions.map((label, i) => ({ label, click: act(`correct-${i + 1}`) })));
+    if (!wrong.suggestions.length) items.push({ label: t('spell.none'), enabled: false });
+    items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: wrong.word }), click: act('learn') }, { type: 'separator' });
+  }
+  if (selected) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
   items.push({ label: t('bar.paste'), click: act('paste') });
-  if (info.selectionText) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
+  if (selected) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
   Menu.buildFromTemplate(items).popup({ window });
 }
 
@@ -208,7 +209,7 @@ function listen(): void {
     const opened = file ? await readDocument(file).catch((error: Error) => error) : undefined;
     const problem = opened instanceof Error ? opened.message : undefined;
     if (opened && !(opened instanceof Error)) void remember(opened.path);
-    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, problem, recent: await recent(), drafts: await drafts() };
+    return { system: app.getLocale(), fullscreen: window.isFullScreen(), rc: readRc(), rcPath: rcPath(), words: readWords(), version: app.getVersion(), file: opened instanceof Error ? undefined : opened, problem, recent: await recent(), drafts: await drafts() };
   });
 
   // Files
@@ -307,6 +308,10 @@ function listen(): void {
     speak();
     windows.forEach((other) => other !== open && send(other.window, 'rc', text));
   });
+  answer('writeWords', async (open, text: string) => {
+    await writeWords(String(text));
+    windows.forEach((other) => other !== open && send(other.window, 'words', text));
+  });
   answer('writeDraft', (_open, draft: Draft) => writeDraft(draft));
   answer('readDraft', (_open, id: string) => readDraft(id));
   answer('removeDraft', (_open, id: string) => removeDraft(id));
@@ -325,11 +330,8 @@ function listen(): void {
   obey('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => void clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]).catch(() => {}));
   obey('openLink', (_open, url: string) => openLink(url));
   obey('capsOff', () => capsOff());
-  obey('spelling', (_open, on: boolean) => {
-    // On a Mac the system does it. Elsewhere a dictionary is fetched the first time it is switched on.
-    session.defaultSession.setSpellCheckerEnabled(on);
-    if (on && !mac) session.defaultSession.setSpellCheckerLanguages(['sv', 'en-US'].filter((l) => session.defaultSession.availableSpellCheckerLanguages.includes(l)));
-  });
+  obey('contextMenu', ({ window }, { selected, wrong }: Parameters<FoxyApi['contextMenu']>[0]) =>
+    contextMenu(window, { selected: !!selected, wrong: wrong && { word: String(wrong.word), suggestions: wrong.suggestions.slice(0, 9).map(String) } }));
 
   // The fox
   answer('foxState', (_open, model: string) => fox.state(String(model)));
@@ -371,7 +373,7 @@ else {
     else createWindow();
   });
   void app.whenReady().then(async () => {
-    session.defaultSession.setSpellCheckerEnabled(false);
+    session.defaultSession.setSpellCheckerEnabled(false); // The program has word lists of its own, and fetches none.
     // The page needs none of the things that a web page can ask for, except the list of typefaces.
     session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow((permission as string) === 'local-fonts'));
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => (permission as string) === 'local-fonts');
@@ -380,9 +382,12 @@ else {
     await mkdir(configFolder(), { recursive: true }).catch(() => {});
     setLanguage(languageOf(defaults().language, app.getLocale())); // foxyrc is written in it, the first time.
     speak();
-    watchRc((text) => {
-      speak();
-      toAll('rc', text);
+    watchConfig({
+      rc: (text) => {
+        speak();
+        toAll('rc', text);
+      },
+      words: (text) => toAll('words', text),
     });
     const files = waiting?.length ? waiting : [fileIn(process.argv, process.cwd())];
     waiting = undefined;

@@ -50,6 +50,7 @@
       "font": "Typsnitt",
       "theme": "Tema",
       "focus": "Fokus",
+      "spell": "Stavning",
       "fullscreen": "Helskärm",
       "scripts": "Skript",
       "settings": "Inställningar",
@@ -106,6 +107,26 @@
     "choose": "väljer",
     "paste": "klistrar in i texten",
     "empty": "Här hamnar det du kopierar och klipper ut."
+  },
+  "spell": {
+    "title": "Förslag",
+    "none": "Inga förslag",
+    "add": "lägg till i mina ord",
+    "right": "”{{word}}” är rättstavat.",
+    "added": "”{{word}}” finns nu bland dina ord. zug tar bort det.",
+    "marked": "”{{word}}” räknas som fel från och med nu. zuw tar tillbaka det.",
+    "forgotten": "”{{word}}” finns inte längre bland dina ord.",
+    "unknown": "”{{word}}” fanns inte bland dina ord.",
+    "nothing": "Inga stavfel.",
+    "found_one": "{{count}} ord att titta på.",
+    "found_other": "{{count}} ord att titta på.",
+    "on": "Stavning: {{language}}. {{found}}",
+    "off": "Stavning: av",
+    "other": "Stavning: texten ser inte ut att vara på svenska eller engelska.",
+    "languages": {
+      "sv": "svenska",
+      "en": "brittisk engelska"
+    }
   },
   "output": {
     "title": "Utdata",
@@ -301,7 +322,6 @@
     "allFiles": "Alla filer",
     "word": "Word-dokument",
     "oldWord": "Word 97–2003",
-    "noSuggestions": "Inga förslag",
     "addWord": "Lägg till ”{{word}}” i ordlistan"
   },
   "bar": {
@@ -569,7 +589,7 @@
       "label": "Citattecken",
       "help": "Svenska citattecken ser likadana ut på båda sidor, engelska gör det inte.",
       "choices": {
-        "auto": "Följ språket",
+        "auto": "Följ texten",
         "sv": "”svenska”",
         "en": "“engelska”"
       }
@@ -580,7 +600,16 @@
     },
     "spell": {
       "label": "Stavningskontroll",
-      "help": "Stryker under felstavade ord. Högerklicka på ordet för förslag. En Mac använder systemets egen ordlista. På Windows och Linux hämtas en från nätet första gången."
+      "help": "Stryker under felstavade ord, på svenska och brittisk engelska. Högerklicka på ett ord för förslag."
+    },
+    "spelllang": {
+      "label": "Språk för stavningen",
+      "help": "Normalt avgör texten. Ett ord ur det andra språket är också rätt, om det är rättstavat där.",
+      "choices": {
+        "auto": "Följ texten",
+        "sv": "Svenska",
+        "en": "Brittisk engelska"
+      }
     },
     "autosave": {
       "label": "Spara automatiskt",
@@ -659,6 +688,7 @@
       "format": "Formatera",
       "paragraphs": "Stycken",
       "search": "Sök och ersätt",
+      "spell": "Stavning",
       "files": "Filer",
       "look": "Utseende",
       "scripts": "Skript",
@@ -722,7 +752,7 @@
       },
       "swedish": {
         "title": "Svenska tangenter",
-        "more": "I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget. Slå av med :set noswedishkeys.",
+        "more": "I normalläge går ö till stycket ovanför och ä till stycket under. Med Skift går de en mening i taget. å går till nästa stavfel, och Å till det förra. Slå av med :set noswedishkeys.",
         "words": "svenskt tangentbord å ä ö hakparentes klammer mac layout"
       },
       "language": {
@@ -1213,8 +1243,28 @@
       },
       "spell": {
         "title": "Stavningskontroll",
-        "more": "Högerklicka på ett understruket ord för förslag.",
-        "words": "rättstavning stavfel felstavat ordlista"
+        "more": "Ett streck under ett ord betyder att det är felstavat. Texten avgör om det är svenska eller brittisk engelska som gäller, och ord ur det andra språket är också rätt. Högerklicka på ordet för förslag.",
+        "words": "rättstavning stavfel felstavat ordlista stava understruket rött streck slå av på"
+      },
+      "spell-next": {
+        "title": "Gå till nästa stavfel",
+        "more": "[s går till det förra. På ett svenskt tangentbord gör å och Å samma sak.",
+        "words": "hitta felstavat ord hoppa stavning föregående"
+      },
+      "spell-fix": {
+        "title": "Rätta ett felstavat ord",
+        "more": "Visar förslag i en ruta vid ordet. En siffra väljer, och 1z= tar det första direkt.",
+        "words": "stavning förslag rättning ersätta stavfel korrigera"
+      },
+      "spell-add": {
+        "title": "Lägga till ett ord i ordlistan",
+        "more": "zug tar bort det igen, och zw säger att ett ord är fel. Dina ord ligger i words.txt, i samma mapp som foxyrc.",
+        "words": "stavning egna ord lära namn acceptera ignorera"
+      },
+      "spell-language": {
+        "title": "Välja språk för stavningen",
+        "more": "Normalt avgör texten, och det är spelllang=auto. De andra är sv och en.",
+        "words": "svensk engelsk brittisk stavning ordlista byta språk"
       },
       "conceal": {
         "title": "Visa eller gömma Markdown-tecknen",
@@ -1260,7 +1310,7 @@
       },
       "fox-private": {
         "title": "Vart tar mina frågor vägen?",
-        "more": "Ingenstans. Språkmodellen körs på din dator, och varken frågor eller texter skickas iväg. Nätet används bara när du hämtar modellen. Slår du på stavningskontrollen använder en Mac den ordlista som redan finns i systemet. På Windows och Linux hämtas en från nätet första gången.",
+        "more": "Ingenstans. Språkmodellen körs på din dator, och varken frågor eller texter skickas iväg. Nätet används bara när du hämtar modellen. Stavningskontrollen har sina ordlistor med sig.",
         "words": "integritet privat internet molnet skickas data säkerhet ai språkmodell"
       },
       "fox-model": {

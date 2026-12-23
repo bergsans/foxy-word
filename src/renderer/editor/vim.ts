@@ -12,6 +12,7 @@ import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
 import { insertNewlineContinueMarkup } from './markdown';
 import { isRich, registerFlag, remember, richField, takeDeleted } from './richtext';
+import { nextWrong } from './spelling';
 import { useInsertCheck } from './typing';
 
 export type Mode = 'normal' | 'insert' | 'visual' | 'visual line' | 'visual block' | 'replace';
@@ -35,6 +36,12 @@ export interface VimHost {
     make(): void;
     ask(question: string): void;
     say(message: string): void;
+    /** There is no misspelt word to go to. */
+    nothingWrong(): void;
+    /** Suggestions for the word at the cursor, or one of them at once, counted from 1. */
+    correct(which?: number): void;
+    /** The word at the cursor is right, wrong, or up to the lists again. */
+    learn(as: 'right' | 'wrong', back: boolean): void;
   };
   /** Copied or cut. `kept` is false for what was only taken away. */
   copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
@@ -86,6 +93,11 @@ export const leaveInsert = (view: EditorView): void => {
 export const enterInsert = (view: EditorView): void => {
   if (modeOf(view) === 'normal') press(view, 'i');
 };
+
+/** Keys that mean nothing where they are pressed, such as another space after the first one. The engine lets go of them, and they would end up in the text. */
+const nothing = EditorView.domEventHandlers({
+  keydown: ({ key, metaKey, ctrlKey, altKey }, view) => !metaKey && !ctrlKey && !altKey && [' ', 'Enter', 'Backspace', 'Delete'].includes(key) && !/insert|replace/.test(modeOf(view)),
+});
 
 /**
  * A click means that you want to write there, and a selection that you want to do something
@@ -251,6 +263,24 @@ function motions(): void {
     if (vimState.visualMode) vimState.visualLine = true;
     return [{ line: first - 1, ch: 0 }, { line: last - 1, ch: doc.line(last).length }];
   });
+  /** To the next misspelt word, and to the one before. */
+  Vim.defineMotion('fox-misspelt', (cm, head, args) => {
+    const view = viewOf(cm);
+    let at = offset(view, head);
+    for (let i = 0; i < (args.repeat || 1); i++) {
+      const next = nextWrong(view, at, !!args.forward);
+      if (!next) {
+        host.command.nothingWrong();
+        break;
+      }
+      at = next.from;
+    }
+    const line = view.state.doc.lineAt(at);
+    return { line: line.number - 1, ch: at - line.from };
+  });
+  Vim.mapCommand(']s', 'motion', 'fox-misspelt', { forward: true, toJumplist: true }, {});
+  Vim.mapCommand('[s', 'motion', 'fox-misspelt', { forward: false, toJumplist: true }, {});
+
   for (const context of ['visual', 'operatorPending']) {
     Vim.mapCommand('ip', 'motion', 'fox-a-paragraph', { textObjectInner: true }, { context });
     Vim.mapCommand('ap', 'motion', 'fox-a-paragraph', {}, { context });
@@ -335,6 +365,12 @@ function menu(keys: MenuKey[]): void {
   Vim.mapCommand('-', 'action', 'fox-smaller', {}, {});
   Vim.defineAction('fox-count', () => host.act('count'));
   Vim.mapCommand('g<C-g>', 'action', 'fox-count', {}, {});
+  Vim.defineAction('fox-correct', (_cm, args) => host.command.correct(args.repeatIsExplicit ? args.repeat : undefined));
+  Vim.mapCommand('z=', 'action', 'fox-correct', {}, {});
+  for (const [keys, as, back] of [['zg', 'right', false], ['zug', 'right', true], ['zw', 'wrong', false], ['zuw', 'wrong', true]] as const) {
+    Vim.defineAction(`fox-${keys}`, () => host.command.learn(as, back));
+    Vim.mapCommand(keys, 'action', `fox-${keys}`, {}, {});
+  }
   Vim.defineAction('fox-write-quit', () => host.act('write-quit'));
   Vim.mapCommand('ZZ', 'action', 'fox-write-quit', {}, {});
   Vim.defineAction('fox-quit', () => host.command.quit(true));
@@ -410,7 +446,7 @@ function commands(): void {
 }
 
 /** Keys that are hard to reach on a Swedish keyboard. */
-const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['¤', '$'], ['€', '$'], ['§', '`']];
+const SWEDISH: [string, string][] = [['ö', '{'], ['ä', '}'], ['Ö', '('], ['Ä', ')'], ['å', ']s'], ['Å', '[s'], ['¤', '$'], ['€', '$'], ['§', '`']];
 const LOOSE = ['ö', 'ä', 'å', 'Ö', 'Ä', 'Å', '§', '½', '°', '¤', '€'];
 function swedish(on: boolean): void {
   for (const [from] of SWEDISH) Vim.unmap(from, undefined as never);
@@ -478,7 +514,7 @@ export const setEngineOption = (arg: string): string | undefined => {
 };
 
 export function vimMode(): Extension {
-  return [Prec.highest(vim()), registerFlag.of(() => pasting > 0)];
+  return [Prec.highest([vim(), nothing]), registerFlag.of(() => pasting > 0)];
 }
 
 /** Connects a new editor: messages, the command line and changes of mode go to the host. */

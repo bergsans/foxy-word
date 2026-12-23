@@ -125,6 +125,9 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 /* Transparent, so that it lies over any theme. */
 .fw-band-row { background: color-mix(in srgb, var(--edge) 17%, transparent); }
 .fw-dim { opacity: .28; }
+/* A misspelt word. The line is only a hint while somebody is writing. */
+.fw-wrong { text-decoration: underline wavy 1px var(--accent); text-underline-offset: .2em; text-decoration-skip-ink: none; transition: text-decoration-color .45s ease; }
+.is-quiet .fw-wrong { text-decoration-color: color-mix(in srgb, var(--accent) 38%, transparent); }
 
 .r-bold { font-weight: 700; }
 .r-italic { font-style: italic; }
@@ -191,6 +194,15 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .is-md .fw-numbers .n-h1 { padding-top: calc(var(--text-size) * .55) !important; }
 .is-md .fw-numbers .n-h2 { padding-top: calc(var(--text-size) * .4) !important; }
 .is-md .fw-numbers .n-h3 { padding-top: calc(var(--text-size) * .22) !important; }
+
+/* ------------------------------------------------------------ what a misspelt word may have been */
+.suggest { position: absolute; z-index: 3; min-width: 190px; padding: 5px; background: var(--paper); border: 1px solid var(--edge); outline: 0; }
+.suggest button { display: flex; gap: 11px; align-items: baseline; width: 100%; padding: 3px 12px 4px 8px; white-space: nowrap; }
+.suggest kbd { width: 1ch; font: 13px/1 var(--mono); }
+.suggest-word { font-family: var(--font); font-size: calc(var(--text-size) * .95); line-height: 1.35; }
+.suggest .is-at { background: var(--select); }
+.suggest-add { margin-top: 5px; border-top: 1px solid var(--hair); padding-top: 8px !important; padding-bottom: 5px !important; color: var(--soft); }
+.suggest-none { padding: 4px 12px 5px 8px; font-style: italic; color: var(--soft); }
 
 /* ------------------------------------------------------------ the fox */
 .fox { display: block; width: 100%; --fox-paper: var(--paper); --fox-ink: var(--ink); --fox-fur: var(--paper); }

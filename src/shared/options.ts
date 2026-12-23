@@ -21,6 +21,7 @@ export interface Settings {
   typography: boolean;
   quotes: 'auto' | Language;
   spell: boolean;
+  spelllang: 'auto' | Language;
   autosave: boolean;
   latex: boolean;
   displaylines: boolean;
@@ -78,7 +79,8 @@ export const OPTIONS: OptionDef[] = [
   { name: 'typography', aliases: ['typo'], type: 'bool', default: true, group: 'writing' },
   { name: 'quotes', type: 'choice', default: 'auto', group: 'writing', choices: ['auto', ...LANGUAGE_NAMES] },
   { name: 'conceal', type: 'bool', default: true, group: 'writing' },
-  { name: 'spell', type: 'bool', default: false, group: 'writing' },
+  { name: 'spell', type: 'bool', default: true, group: 'writing' },
+  { name: 'spelllang', aliases: ['spl'], type: 'choice', default: 'auto', group: 'writing', choices: ['auto', ...LANGUAGE_NAMES] },
   { name: 'autosave', aliases: ['aw'], type: 'bool', default: false, group: 'writing' },
   { name: 'latex', aliases: ['tex'], type: 'bool', default: true, group: 'writing' },
   { name: 'displaylines', type: 'bool', default: true, group: 'keys' },
@@ -190,7 +192,7 @@ export function readSet(arg: string, settings: Settings): SetResult {
   }
   if (option.type === 'choice') {
     const wanted = raw.toLowerCase();
-    const choice = option.choices.find((value) => value === wanted || choiceLabel(name, value).toLowerCase() === wanted);
+    const choice = option.choices.find((value) => value === wanted || choiceLabel(name, value).toLowerCase() === wanted) ?? option.choices.find((value) => value === /^([a-z]{2})[_-]/.exec(wanted)?.[1]); // en_gb
     return choice
       ? { kind: 'change', name, value: choice }
       : { kind: 'error', message: t('set.oneOf', { name, choices: option.choices.join(', ') }) };

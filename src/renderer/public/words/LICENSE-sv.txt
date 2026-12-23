@@ -1,0 +1,22 @@
+sv.words, the Swedish word list of Foxy Word
+
+It is made from these works, which come from Språkbanken Text at the University of Gothenburg,
+https://spraakbanken.gu.se:
+
+  SALDO's morphology (2017), by Lars Borin, Markus Forsberg and Lennart Lönngren
+  https://doi.org/10.23695/agcm-ny22
+
+  Word statistics from texts in Korp: SVT news 2012, 2016, 2019 and 2021-2023,
+  Göteborgs-Posten 2004 and 2008, Press 98, Norstedtsromaner 1999 and Bonniersromaner I
+  https://doi.org/10.23695/21jd-b036
+
+They are under the Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+They have been changed. Words have been chosen, added and left out, how often they are written
+has been made into eight steps, what can be part of a compound has been worked out from how
+the words are used, and all of it has a format of its own. scripts/words.mjs in the source of
+Foxy Word does it. Språkbanken Text has had no part in this, and gives no warranties.
+
+sv.words may be used under the same licence. If you pass it on, say where it comes from, as
+above.

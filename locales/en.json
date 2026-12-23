@@ -50,6 +50,7 @@
       "font": "Typeface",
       "theme": "Theme",
       "focus": "Focus",
+      "spell": "Spelling",
       "fullscreen": "Full screen",
       "scripts": "Scripts",
       "settings": "Settings",
@@ -106,6 +107,26 @@
     "choose": "chooses",
     "paste": "pastes into the text",
     "empty": "What you copy and cut ends up here."
+  },
+  "spell": {
+    "title": "Suggestions",
+    "none": "No suggestions",
+    "add": "add to my words",
+    "right": "“{{word}}” is spelt right.",
+    "added": "“{{word}}” is one of your words now. zug takes it back.",
+    "marked": "“{{word}}” counts as wrong from now on. zuw takes it back.",
+    "forgotten": "“{{word}}” is no longer one of your words.",
+    "unknown": "“{{word}}” was not one of your words.",
+    "nothing": "Nothing is misspelt.",
+    "found_one": "{{count}} word to look at.",
+    "found_other": "{{count}} words to look at.",
+    "on": "Spelling: {{language}}. {{found}}",
+    "off": "Spelling: off",
+    "other": "Spelling: the text does not seem to be in Swedish or English.",
+    "languages": {
+      "sv": "Swedish",
+      "en": "British English"
+    }
   },
   "output": {
     "title": "Output",
@@ -301,7 +322,6 @@
     "allFiles": "All files",
     "word": "Word document",
     "oldWord": "Word 97–2003",
-    "noSuggestions": "No suggestions",
     "addWord": "Add “{{word}}” to the dictionary"
   },
   "bar": {
@@ -569,7 +589,7 @@
       "label": "Quotation marks",
       "help": "Swedish quotation marks look the same on both sides. English ones do not.",
       "choices": {
-        "auto": "Follow the language",
+        "auto": "Follow the text",
         "sv": "”Swedish”",
         "en": "“English”"
       }
@@ -580,7 +600,16 @@
     },
     "spell": {
       "label": "Spelling",
-      "help": "Underlines misspelt words. Right-click a word for suggestions. A Mac uses the dictionary of the system. On Windows and Linux, one is fetched from the network the first time."
+      "help": "Underlines misspelt words, in Swedish and British English. Right-click a word for suggestions."
+    },
+    "spelllang": {
+      "label": "Language of the spelling",
+      "help": "Normally the text decides. A word from the other language is right as well, if it is spelt right there.",
+      "choices": {
+        "auto": "Follow the text",
+        "sv": "Swedish",
+        "en": "British English"
+      }
     },
     "autosave": {
       "label": "Save automatically",
@@ -659,6 +688,7 @@
       "format": "Formatting",
       "paragraphs": "Paragraphs",
       "search": "Search and replace",
+      "spell": "Spelling",
       "files": "Files",
       "look": "Appearance",
       "scripts": "Scripts",
@@ -722,7 +752,7 @@
       },
       "swedish": {
         "title": "Keys on a Swedish keyboard",
-        "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time. Turn it off with :set noswedishkeys.",
+        "more": "In normal mode ö goes to the paragraph above and ä to the one below. With Shift they go one sentence at a time. å goes to the next misspelling, and Å to the one before. Turn it off with :set noswedishkeys.",
         "words": "swedish keyboard å ä ö brackets braces mac layout"
       },
       "language": {
@@ -1213,8 +1243,28 @@
       },
       "spell": {
         "title": "Spelling",
-        "more": "Right-click an underlined word for suggestions.",
-        "words": "spell check spelling typo misspelt dictionary"
+        "more": "A line under a word means that it is misspelt. The text decides whether it is Swedish or British English, and words from the other language are right as well. Right-click the word for suggestions.",
+        "words": "spell check spellchecker typo misspelt dictionary underlined red line turn off on"
+      },
+      "spell-next": {
+        "title": "Go to the next misspelling",
+        "more": "[s goes to the one before. On a Swedish keyboard, å and Å do the same.",
+        "words": "find misspelt word jump spelling previous error"
+      },
+      "spell-fix": {
+        "title": "Correct a misspelt word",
+        "more": "Shows suggestions in a box at the word. A digit chooses, and 1z= takes the first one at once.",
+        "words": "spelling suggestions fix correction replace typo"
+      },
+      "spell-add": {
+        "title": "Add a word to the dictionary",
+        "more": "zug takes it back, and zw says that a word is wrong. Your words are in words.txt, in the same folder as foxyrc.",
+        "words": "spelling own words learn name accept ignore"
+      },
+      "spell-language": {
+        "title": "Choose the language of the spelling",
+        "more": "Normally the text decides, which is spelllang=auto. The others are sv and en.",
+        "words": "swedish english british spelling dictionary change language"
       },
       "conceal": {
         "title": "Show or hide the Markdown marks",
@@ -1260,7 +1310,7 @@
       },
       "fox-private": {
         "title": "Where do my questions go?",
-        "more": "Nowhere. The language model runs on your computer, and neither questions nor texts are sent away. The network is only used when you fetch the model. If you turn on spelling, a Mac uses the dictionary that the system already has. On Windows and Linux, one is fetched from the network the first time.",
+        "more": "Nowhere. The language model runs on your computer, and neither questions nor texts are sent away. The network is only used when you fetch the model. The spelling has its word lists with it.",
         "words": "privacy private internet cloud upload data security ai language model"
       },
       "fox-model": {
