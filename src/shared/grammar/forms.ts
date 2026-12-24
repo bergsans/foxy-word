@@ -135,6 +135,8 @@ export function isSupine(word: string, other: string): boolean {
 
 export function isSame(a: string, b: string, tongue: Tongue): boolean {
   const [one, other] = [plain(a), plain(b)];
+  // `don't` and `doesn't`.
+  if (tongue === 'en' && /n't$/.test(one) && /n't$/.test(other)) return isSame(one.slice(0, -3), other.slice(0, -3), 'en');
   if (one === other || together(ownWays(tongue), one, other)) return true;
   let common = 0;
   while (common < Math.min(one.length, other.length) && one[common] === other[common]) common++;

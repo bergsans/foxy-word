@@ -215,7 +215,7 @@ Mark something first, and only that is read. `:grammar` does the same, and takes
 
 **It asks only about what it is sure of.** A model that has been told to look for mistakes finds some where there are none. So every change is weighed against the sentence as it was: how much likelier is it now? For a slip, such as *a* that should be *an*, a little is enough. One preposition for another, which people choose in different ways, takes a lot. A small word that is there twice takes no model at all.
 
-**It is good, and it is not always right.** With sentences from novels and newspapers that have had one mistake put into each of them, a word that is missing or has the wrong ending, the model that comes first puts two out of three right in English, and a good half in Swedish. Where nothing is wrong, it still has something to say about one sentence in twenty. `:set model=gemma-4-e4b` is a larger one (5.2 GB) that finds more. Either way it is a second pair of eyes, and the text is yours.
+**It is good, and it is not always right.** With sentences from novels and newspapers that have had one mistake put into each of them, a word that is missing or has the wrong ending, the model that comes first puts seven out of ten right in English, and six out of ten in Swedish. Where nothing is wrong, it still has something to say about one sentence in twenty-five. `:set model=gemma-4-e4b` is a larger one (5.2 GB) that finds one in ten more. Either way it is a second pair of eyes, and the text is yours.
 
 The language model is the same one that Fox uses. It is fetched the first time that you ask for it, after a question, and everything happens on your own computer.
 

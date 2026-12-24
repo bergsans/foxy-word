@@ -41,6 +41,11 @@ const SMALL: Record<Tongue, ReadonlySet<string>> = {
   sv: list('en ett den det de är var vara varit har hade haft ha att som sig'),
 };
 const NOT = /^(?:not|no|never|none|nothing|nobody|nowhere|neither|without|cannot|inte|icke|ej|aldrig|ingen|inget|inga|ingenting|varken|utan)$/;
+/** `Fyrtioett` is not another way of writing `fyrtioåtta`. */
+const NUMBER: Record<Tongue, RegExp> = {
+  en: /^(?:(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)(?:-one)?-?)+$/,
+  sv: /^(?!ett$)(?=...)(?:en|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio|elva|tolv|tretton|fjorton|femton|sexton|sjutton|arton|nitton|tjugo|trettio|fyrtio|femtio|sextio|sjuttio|åttio|nittio|hundra|tusen)+$/,
+};
 /** Where these stand decides what they are about, so they stay there. */
 const POINTERS = list('only even just also too still already always never often almost really actually perhaps bara endast enbart även också just till och med ens nästan redan kanske naturligtvis givetvis självklart förstås egentligen troligen sannolikt möjligen dock emellertid dessutom faktiskt verkligen');
 /** Something in the sentence that it can be before or after. */
@@ -58,6 +63,8 @@ const BEFORE_VERB = /^(?:inte|ej|icke|aldrig|alltid|ofta|sällan|redan|gärna|ä
 /** A word before a noun that decides whether it is `bok` or `boken`. */
 const BARE = /^(?:en|ett|min|mitt|mina|din|ditt|dina|sin|sitt|sina|vår|vårt|våra|er|ert|era|hans|hennes|dess|deras|ens|någon|något|några|ingen|inget|inga|varje|vilken|vilket|vilka|denna|denne|detta|dessa)$/;
 const KNOWN = /^(?:den|det|de)$/;
+/** What may stand between the two: `den stora`, but not `gör det ska`. */
+const ADJECTIVE = /^(?!(?:ska|ha|vara|göra|kunna|vilja|bara|sa)$).*(?:a|[ae]nde|gamle|unge|store|lille)$/;
 const NEITHER = /^(?:flesta|sorts|sortens|slags|typ|antal|mängd|rad)$/;
 /** `Den hatt man ser`: what comes after says which one it is. */
 const TELLS = /^(?:som|där|dit|då|när|vars|vilken|vilket|vilka|jag|du|han|hon|hen|vi|ni|man|de|den|det|någon|ingen|alla)$/;
@@ -158,7 +165,7 @@ function judge(gone: string[], come: string[], { sentence, before, after, led, b
   // `didn’t went` and `did not go`.
   if (tongue === 'en' && was.length !== is.length && [...was, ...is].some((word) => /n['’]t$/.test(word))) [was, is] = [spoken(was).split(' '), spoken(is).split(' ')];
   const count = (words: string[]) => spoken(words).split(' ').filter((word) => NOT.test(word)).length;
-  if (count(was) !== count(is) || was.concat(is).some((word) => /\p{N}/u.test(word) && !(was.includes(word) && is.includes(word)))) return 'more';
+  if (count(was) !== count(is) || was.concat(is).some((word) => (/\p{N}/u.test(word) || NUMBER[tongue].test(plain(word))) && !(was.includes(word) && is.includes(word)))) return 'more';
 
   let verdict: Verdict = 'form';
   const take = (from: string[], word: string) => void from.splice(from.indexOf(word), 1);
@@ -183,7 +190,7 @@ function judge(gone: string[], come: string[], { sentence, before, after, led, b
   if (was.length === 1 && is.length > 1 && letters(was) === letters(is)) return isWrong(was[0]) && !was[0].includes('-') ? verdict : 'taste';
   // Another form of the same word, or another small word of the same kind. Not of a word in a sentence that has been turned around.
   if (moved.length && was.length && is.length && [...was, ...is].some((word) => word.length > 4)) return 'more';
-  if (!moved.length && was.length === 1 && is.length === 1 && isTense(was[0], is[0], tongue) && !TIMES.test(sentence) && !(tongue === 'en' && HELPS.test(led.slice(-4).join(' ')))) return 'taste';
+  if (!moved.length && was.length === 1 && is.length === 1 && isTense(was[0], is[0], tongue) && !TIMES.test(sentence) && !(tongue === 'en' && HELPS.test(led.slice(-4).join(' ')))) return 'choice';
   if (tongue === 'sv' && isUpToYou(was, is, { before, after, led, between })) return 'taste';
   if (was.length === 1 && is.length === 1) {
     const [old, now] = [plain(was[0]), plain(is[0])];
@@ -221,7 +228,7 @@ function judge(gone: string[], come: string[], { sentence, before, after, led, b
   if (tongue === 'sv' && !was.length && is.length === 1 && plain(is[0]) === 'att' && !/as?$|^(?:gå|stå|få|se|be|ge|le|dö|bo|tro|må|bli|ha|ta|dra|slå)$/.test(plain(next(is[0])))) return 'taste';
   if (tongue === 'sv' && !is.length && was.length === 1 && plain(was[0]) === 'att' && WITHOUT_ATT.test(plain(before))) return 'taste';
   if (!is.length && was.length === 1 && twice(was[0])) return 'slip';
-  if (tongue === 'en' && !was.length && is.length === 1 && /^(?:an?|the)$/i.test(is[0])) return 'choice';
+  if (tongue === 'en' && was.length + is.length === 1 && /^(?:an?|the)$/i.test([...was, ...is][0])) return 'choice';
   return verdict;
 }
 
@@ -232,9 +239,12 @@ function isUpToYou(was: string[], is: string[], { before, after, led, between }:
   for (const [two, one] of [[was, is], [is, was]]) if (two.length === 2 && one.length === 1 && KNOWN.test(plain(two[0])) && isDefinite(two[1], one[0])) return true;
   const understood = led.some((word) => UNDERSTOOD.test(word));
   if (was.length === 1 && is.length === 1) {
+    // `Den gamle` and `den gamla`.
+    if (old.length > 3 && /[ea]$/.test(old) && /[ea]$/.test(now) && old.slice(0, -1) === now.slice(0, -1)) return true;
     // `Bok` or `boken` is a question of what somebody means, unless a word before it has decided that.
     const near = led.slice(-2);
-    if (isDefinite(old, now)) return !near.some((word) => KNOWN.test(word)) || [old, ...near].some((word) => NEITHER.test(word)) || TELLS.test(plain(after)) || /^\p{Lu}/u.test(after);
+    const known = KNOWN.test(near[near.length - 1] ?? '') || (KNOWN.test(near[0] ?? '') && ADJECTIVE.test(near[1] ?? ''));
+    if (isDefinite(old, now)) return !known || [old, ...near].some((word) => NEITHER.test(word)) || TELLS.test(plain(after)) || /^\p{Lu}/u.test(after);
     if (isDefinite(now, old)) return !near.some((word) => BARE.test(word));
     return understood && isSupine(old, now);
   }
