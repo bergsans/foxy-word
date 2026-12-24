@@ -46,7 +46,7 @@ annan annat andra|all allt alla|vilken vilket vilka vad|denna denne detta dessa|
 /** What is right both ways. It is up to whoever writes. */
 const TASTE: Record<Tongue, string> = {
   en: 'upon on|until till|while whilst|among amongst|toward towards|got gotten|learnt learned|burnt burned|dreamt dreamed|spelt spelled|leant leaned|leapt leaped|spoilt spoiled|proved proven|further farther|which that|if whether|anybody anyone|somebody someone|nobody no-one|everybody everyone|program programme|programs programmes|math maths|afterward afterwards|forward forwards|backward backwards|upward upwards|downward downwards|onward onwards|inward inwards|outward outwards',
-  sv: 'ska skall|sade sa|lade la|mera mer|flera fler|ner ned|sedan sen|någon nån|något nåt|några nåra|sådan sån|sådant sånt|sådana såna|dom de|dom dem|giva ge|givit gett|taga ta|draga dra|bliva bli|hava ha|spred spridde|inte ej|inte icke|till åt|före innan|endast bara|förrän innan',
+  sv: 'levat levt|bliver blir|haver har|tager tar|drager drar|giver ger|tagas tas|dragas dras|givas ges|ska skall|sade sa|lade la|mera mer|flera fler|ner ned|sedan sen|någon nån|något nåt|några nåra|sådan sån|sådant sånt|sådana såna|dom de|dom dem|giva ge|givit gett|taga ta|draga dra|bliva bli|hava ha|spred spridde|inte ej|inte icke|till åt|före innan|endast bara|förrän innan',
 };
 /** Now and then. A sentence by itself does not say which of them it should be. In English, `say` is there for `says` too. */
 const TENSES: Record<Tongue, string> = {
@@ -58,6 +58,9 @@ const ENDINGS: Record<Tongue, string> = {
   en: "s es 's ' d ed ing er est ly e y ies ied ier iest ily",
   sv: 'a ad ada ade ades an anas ande andet andes ar are aren arna arnas ars as ast aste at ats d da dd dda de dda dde des e en ena ens ende endet er erna ernas ers es et ets it its n na nas nde ndet ne ns or orna ornas ors r re ren rna s st sta t ta tas te tes ts tt tta',
 };
+
+/** The first rows are verbs. */
+const VERBS = OWN_WAYS.sv.split(/[|\n]/).findIndex((row) => row.startsWith('man '));
 
 const LETTERS = /[’‘´`]/g;
 export const plain = (word: string): string => word.normalize('NFC').toLowerCase().replace(/\u00ad/g, '').replace(LETTERS, "'").replace(/\u2011/g, '-');
@@ -79,11 +82,14 @@ const tenses = once((tongue) => groups(TENSES[tongue]));
 const endings = once((tongue) => new Set(['', ...ENDINGS[tongue].split(' ')]));
 
 /** The same word, spelt in two ways that are both right somewhere, or with an apostrophe or a hyphen more. How a word is spelt is for the spelling to say. */
-const variant = (word: string): string => plain(word).replace(/[^\p{L}\p{N}]/gu, '').replace(/(?<=\p{L}{2}[iy])z(?=e|i|a)/gu, 's').replace(/(?<=\p{L}{2})our(?=\p{L}{0,4}$)/u, 'or').replace(/(?<=\p{L}{2})re$/u, 'er').replace(/(?<=\p{L}{2})ll(?=(?:ed|ing|er|ers|ful)?$)/u, 'l');
+const variant = (word: string): string => plain(word).replace(/[^\p{L}\p{N}]/gu, '').replace(/(?<=\p{L}{2}[iy])z(?=e|i|a)/gu, 's').replace(/(?<=\p{L}{2})our(?=\p{L}{0,4}$)/u, 'or').replace(/(?<=\p{L}{2})re(?=s?$)/u, 'er').replace(/(?<=\p{L}{2})enc(?=es?$)/u, 'ens').replace(/(?<!\p{L}{5})[ao]e/gu, 'e').replace(/(?<=\p{L}{2})ll(?=(?:ed|ing|er|ers|ful)?$)/u, 'l');
 
 /** Whether the two are only a matter of taste. */
 export function isTaste(a: string, b: string, tongue: Tongue): boolean {
-  if (together(taste(tongue), plain(a), plain(b))) return true;
+  const [one, other] = [plain(a), plain(b)];
+  if (together(taste(tongue), one, other)) return true;
+  // `deltaga` is `delta` in the same way as `taga` is `ta`.
+  if (tongue === 'sv') for (let i = 2; i < one.length - 1 && one.slice(0, i) === other.slice(0, i); i++) if (other.length - i > 1 && together(taste(tongue), one.slice(i), other.slice(i))) return true;
   // In English, an apostrophe before the s says that something belongs to somebody.
   return variant(a) === variant(b) && !(tongue === 'en' && /'/.test(plain(a)) !== /'/.test(plain(b)));
 }
@@ -94,6 +100,37 @@ export function isTense(a: string, b: string, tongue: Tongue): boolean {
   if (tongue === 'sv' ? /r$/.test(one) && /(?:de|te)$/.test(other) : /s$/.test(one) && /ed$/.test(other)) return true;
   const bare = (word: string) => (tongue === 'en' ? [word, word.replace(/s$/, ''), word.replace(/es$/, '')] : [word]);
   return [[one, other], [other, one]].some(([now, then]) => bare(now).some((each) => each !== then && together(tenses(tongue), each, then)));
+}
+
+/** `hatt` and `hatten`, `böcker` and `böckerna`: whether the other one is the same thing, spoken of as something that is known. */
+export function isDefinite(bare: string, other: string): boolean {
+  let [one, full] = [plain(bare), plain(other)];
+  if (/s$/.test(one) && /s$/.test(full) && !full.startsWith(one)) [one, full] = [one.slice(0, -1), full.slice(0, -1)]; // `världs` and `världens`
+  if (one.length < 3 || !full.startsWith(one)) return false;
+  const rest = full.slice(one.length);
+  // `rum` and `rummet`.
+  if (/[mn]$/.test(one) && rest[0] === one[one.length - 1]) return /^.e[nt]$/.test(rest);
+  if (rest === 'en' || rest === 'et') return true;
+  if (rest === 'n') return /(?:[aeiouyåäöé]|e[lr]|or)$/.test(one);
+  if (rest === 't') return /[aeiouyåäöé]$/.test(one);
+  return (rest === 'na' && /r$/.test(one)) || (rest === 'a' && /en$/.test(one));
+}
+/** `bryta` and `brytas`: whether somebody does it, or it is done. Without knowing which words are verbs, the ones before it have to tell. */
+export function isVoice(a: string, b: string, led: readonly string[]): boolean {
+  const [one, other] = a.length < b.length ? [a, b] : [b, a];
+  if (`${one}s` !== other) return false;
+  return /(?:ade|de|te|tt|at|it)$/.test(one) || (/a$/.test(one) && led.slice(-3).some((word) => /^(?:att|och|kan|kunde|ska|skall|skulle|vill|ville|måste|bör|borde|får|fick|lär|torde|låter|lät)$/.test(word))) || ownWays('sv').get(one)?.some((row) => row < VERBS) === true;
+}
+/** Two forms of one of the verbs that have ways of their own, with or without something in front: `skrivit` and `skrev`, `avbrutit` and `avbröt`. */
+function areVerbs(a: string, b: string): boolean {
+  const rows = ownWays('sv');
+  for (let i = 0; i < Math.min(a.length, b.length) - 1 && a.slice(0, i) === b.slice(0, i); i++) if (i !== 1 && rows.get(a.slice(i))?.some((row) => row < VERBS && rows.get(b.slice(i))?.includes(row))) return true;
+  return false;
+}
+/** `skrivit` that would be `skrev`, and `kallat` that would be `kallade`. */
+export function isSupine(word: string, other: string): boolean {
+  const [one, now] = [plain(word), plain(other)];
+  return /ts?$/.test(one) && (/(?:de|te)s?$/.test(now) ? isSame(one, now, 'sv') : !/(?:it|tt)s?$/.test(now) && areVerbs(one, now));
 }
 
 export function isSame(a: string, b: string, tongue: Tongue): boolean {

@@ -213,6 +213,11 @@ export interface FoxyApi {
   foxAsk(model: string, id: number, question: string): void;
   /** One sentence goes in, when somebody has asked for its grammar. What comes out has to pass grammar/sieve.ts. */
   proofread(model: string, tongue: Tongue, sentence: string): Promise<ProofAnswer>;
+  /** How much likelier the model finds each version than the sentence itself, as a logarithm, if it can tell. */
+  weigh(model: string, tongue: Tongue, sentence: string, versions: string[]): Promise<number[] | undefined>;
+  /** A no is remembered, so that nobody is asked about the same thing the next day. */
+  refuse(change: string): void;
+  isRefused(change: string): Promise<boolean>;
 
   /** Turns off Caps Lock when the window is left, if it was used as Esc. */
   capsOff(): void;

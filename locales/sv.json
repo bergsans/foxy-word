@@ -190,6 +190,8 @@
     "changed_other": "{{count}} ställen ändrade. u tar tillbaka dem.",
     "nothing_one": "Inget att anmärka på i {{count}} mening.",
     "nothing_other": "Inget att anmärka på i {{count}} meningar.",
+    "nothingNew_one": "Inget nytt i {{count}} mening. :grammar! frågar igen om det du har sagt nej till.",
+    "nothingNew_other": "Inget nytt i {{count}} meningar. :grammar! frågar igen om det du har sagt nej till.",
     "none": "Här finns inga meningar att läsa.",
     "other": "Texten ser inte ut att vara på svenska eller engelska.",
     "broken": "Grammatiken gick inte att läsa: {{reason}}",
@@ -1409,7 +1411,7 @@
       },
       "proofread": {
         "title": "Granska grammatiken",
-        "more": "Språkmodellen läser en mening i taget och frågar om varje ändring: y ändrar, n låter det stå, a ändrar resten och q slutar. Inget ändras utan ett ja, och u tar tillbaka det. Markera något först om bara det ska läsas. Den kan böja ord, flytta dem och lägga till eller ta bort de minsta, men inte skriva något nytt.",
+        "more": "Språkmodellen läser en mening i taget och frågar om varje ändring: y ändrar, n låter det stå, a ändrar resten och q slutar. Inget ändras utan ett ja, och u tar tillbaka det. Det du har sagt nej till frågar den inte om igen, utom med :grammar!. Markera något först om bara det ska läsas. Den kan böja ord, flytta dem och lägga till eller ta bort de minsta, men inte skriva något nytt.",
         "words": "grammatik rätta grammatiken grammatikkontroll språkfel korrekturläsa granska språket böjning syftningsfel"
       },
       "conceal": {

@@ -203,17 +203,19 @@ The lists have a million Swedish words and 230,000 English ones, and come with t
 | | |
 | --- | --- |
 | `y` | change it |
-| `n` | leave it, and do not ask about it again |
+| `n` | leave it, and do not ask about it again, the next day either |
 | `a` | change the rest without asking |
 | `q`, `Esc` | stop |
 
-Mark something first, and only that is read. `:grammar` does the same, and takes lines, as in `:.,$grammar`. `u` takes back what you have said yes to.
+Mark something first, and only that is read. `:grammar` does the same, and takes lines, as in `:.,$grammar`. `:grammar!` asks about what you have said no to as well. `u` takes back what you have said yes to.
 
 **It is only there when you ask for it.** Nothing in the text is underlined, and nothing changes without a yes. If you go on writing while it reads, it lets you be, and tells you at the bottom that there are suggestions waiting.
 
 **It cannot write.** The model answers with a whole sentence, but [`sieve.ts`](src/shared/grammar/sieve.ts) takes that apart and lets very little through. It may change the form of a word, move it, and put in or take out the smallest ones, such as *it*, *is* and *to*. Another word than yours, a sentence that has become a different one, commas, dashes, capital letters, and whatever is right both ways: all of that is thrown away before you see it.
 
-**It is good, and it is not always right.** Out of forty English sentences with mistakes in them, the model that comes first puts 39 right, and out of forty Swedish ones 35. Where nothing is wrong, it still has something to say about one sentence in twenty. In published essays, most of what it has to say about the English is worth a yes, and about half of what it says about the Swedish. `:set model=gemma-4-e4b` is a larger one (5.2 GB) that finds more in Swedish. Either way it is a second pair of eyes, and the text is yours.
+**It asks only about what it is sure of.** A model that has been told to look for mistakes finds some where there are none. So every change is weighed against the sentence as it was: how much likelier is it now? For a slip, such as *a* that should be *an*, a little is enough. One preposition for another, which people choose in different ways, takes a lot. A small word that is there twice takes no model at all.
+
+**It is good, and it is not always right.** With sentences from novels and newspapers that have had one mistake put into each of them, a word that is missing or has the wrong ending, the model that comes first puts two out of three right in English, and a good half in Swedish. Where nothing is wrong, it still has something to say about one sentence in twenty. `:set model=gemma-4-e4b` is a larger one (5.2 GB) that finds more. Either way it is a second pair of eyes, and the text is yours.
 
 The language model is the same one that Fox uses. It is fetched the first time that you ask for it, after a question, and everything happens on your own computer.
 

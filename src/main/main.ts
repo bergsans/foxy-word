@@ -21,7 +21,7 @@ import { changeFiles, drafts, FolderWatch, listFolder, look, noteRecent, readDoc
 import { Fox } from './fox';
 import { grep } from './grep';
 import { cleanUp, typeset } from './latex';
-import { closeMemory, forgetWindow, keepOpen, keepPlace, movePlaces, openIn, openLastTime, placeOf } from './memory';
+import { closeMemory, forgetWindow, isRefused, keepOpen, keepPlace, movePlaces, openIn, openLastTime, placeOf, refuse } from './memory';
 import { buildMenu } from './menu';
 import { run, scriptFolder, scripts, searchPath, stop } from './shell';
 
@@ -364,6 +364,9 @@ function listen(): void {
   obey('foxCancel', () => fox.cancel());
   answer('foxForget', (_open, model: string) => fox.forget(String(model)));
   answer('proofread', (_open, model: string, tongue: string, sentence: string) => fox.proofread(String(model), tongue === 'sv' ? 'sv' : 'en', String(sentence)));
+  answer('weigh', (_open, model: string, tongue: string, sentence: string, versions: string[]) => fox.weigh(String(model), tongue === 'sv' ? 'sv' : 'en', String(sentence), versions.map(String)));
+  answer('isRefused', (_open, change: string) => isRefused(String(change)));
+  obey('refuse', (_open, change: string) => refuse(String(change)));
   obey('foxAsk', ({ window }, model: string, id: number, question: string) => void fox.ask(String(model), Number(id), question).then((reply) => send(window, 'fox-answer', reply)));
 }
 

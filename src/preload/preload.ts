@@ -10,10 +10,10 @@ const home = process.argv.find((arg) => arg.startsWith('--foxy-home='))?.slice(1
 
 const ASKED = [
   'start', 'openDialog', 'saveDialog', 'read', 'find', 'look', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc', 'writeWords',
-  'writeDraft', 'readDraft', 'removeDraft', 'grep', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread',
+  'writeDraft', 'readDraft', 'removeDraft', 'grep', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread', 'weigh', 'isRefused',
 ] as const;
 const TOLD = [
-  'openWindow', 'note', 'keepPlace', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk',
+  'openWindow', 'note', 'keepPlace', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk', 'refuse',
 ] as const;
 const EVENTS = new Set(['fullscreen', 'command', 'close', 'open', 'rc', 'words', 'tree', 'fox-state', 'fox-answer']);
 

@@ -3,8 +3,9 @@
 import { isolateHistory } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import type { FoxyApi } from '../shared/api';
-import { readProof } from '../shared/grammar/proof';
-import { compared, sift, type Change } from '../shared/grammar/sieve';
+import { PROOF, readProof } from '../shared/grammar/proof';
+import { compared, doubled, sift, type Change } from '../shared/grammar/sieve';
+import { worthAsking } from '../shared/grammar/worth';
 import { t } from '../shared/i18n';
 import { inDocument, pointAt, sentencesIn, type Sentence } from './editor/grammar';
 import { modeOf, rest } from './editor/vim';
@@ -41,6 +42,8 @@ interface Round {
   changed: number;
   /** Somebody has said yes to all of them. They are put in together, when everything has been read. */
   all: boolean;
+  /** So many that somebody has said no to before. */
+  old: number;
   done: boolean;
   /** Where the cursor was left. Whoever moves it, or writes, is busy with something else. */
   head: number;
@@ -48,9 +51,8 @@ interface Round {
 
 export class Proof {
   private round: Round | undefined;
-  /** What the model has said already, and what somebody has said no to. */
-  private readonly known = new Map<string, string>();
-  private readonly refused = new Set<string>();
+  /** What there is to say about the sentences that the model has read already. */
+  private readonly known = new Map<string, Change[]>();
   /** Somebody is waiting for the model to be fetched. */
   private wanted = false;
 
@@ -68,11 +70,14 @@ export class Proof {
     return this.round?.view === view && !this.round.done && this.isWaited(this.round);
   }
 
-  /** Begins with the sentence that the cursor is in, and goes all the way around. Goes on, if it has begun already. */
-  async start(view: EditorView, range?: { from: number; to: number }): Promise<void> {
+  /**
+   * Begins with the sentence that the cursor is in, and goes all the way around. Goes on, if it
+   * has begun already. `again`: what somebody has said no to as well.
+   */
+  async start(view: EditorView, range?: { from: number; to: number }, again = false): Promise<void> {
     const { host } = this;
     rest(view);
-    if (this.round?.view === view && !range) {
+    if (this.round?.view === view && !range && !again) {
       this.round.head = view.state.selection.main.head;
       return this.next(this.round);
     }
@@ -91,9 +96,9 @@ export class Proof {
     if (!all.length) return host.say(t('grammar.none'));
     if (!host.tongueOf(view)) return host.say(t('grammar.other'));
     if (host.current() !== view) return;
-    const round: Round = { view, sentences: [...all.slice(first), ...all.slice(0, first)], read: 0, waiting: [], changed: 0, all: false, done: false, head };
+    const round: Round = { view, sentences: [...all.slice(first), ...all.slice(0, first)], read: 0, waiting: [], changed: 0, all: false, old: 0, done: false, head };
     this.round = round;
-    await this.read(round, model, host.tongueOf(view)!, state.state === 'waking');
+    await this.read(round, model, host.tongueOf(view)!, state.state === 'waking', again);
   }
   private async offer(model: string, size: number): Promise<void> {
     const { api, say } = this.host;
@@ -103,27 +108,36 @@ export class Proof {
     say(t('grammar.fetching'), true);
   }
 
-  private async read(round: Round, model: string, main: Tongue, waking: boolean): Promise<void> {
+  private async read(round: Round, model: string, main: Tongue, waking: boolean, again: boolean): Promise<void> {
     const { api, checker, say } = this.host;
     const seen = new Set<string>();
+    const broken = (reason: string) => {
+      this.round = undefined;
+      say(t('grammar.broken', { reason }), true);
+    };
     if (!waking) this.next(round);
     for (const { text } of round.sentences) {
       const tongue = checker.tongueOf(text, main);
       if (tongue && !seen.has(text)) {
         const key = [model, tongue, text].join('\n');
-        let said = this.known.get(key);
-        if (said === undefined) {
+        let changes = this.known.get(key);
+        if (!changes) {
           const answer = await api.proofread(model, tongue, text);
           if (this.round !== round) return;
-          if ('error' in answer) {
-            this.round = undefined;
-            return say(t('grammar.broken', { reason: answer.error }), true);
-          }
+          if ('error' in answer) return broken(answer.error);
+          const twice = doubled(text, tongue);
+          const said = sift(text, readProof(text, answer.raw), tongue, (word) => checker.isWrong(word, true, tongue)).filter(({ from, to }) => !twice.some((other) => from < other.to && other.from < to));
+          const worth = await worthAsking(text, said, PROOF[tongue].least, (versions) => api.weigh(model, tongue, text, versions));
+          if (this.round !== round) return;
+          changes = [...twice, ...worth].sort((a, b) => a.from - b.from);
           if (this.known.size > 20_000) this.known.clear();
-          this.known.set(key, (said = readProof(text, answer.raw)));
+          this.known.set(key, changes);
         }
-        const isWrong = (word: string) => checker.isWrong(word, true, tongue);
-        for (const change of sift(text, said, tongue, isWrong)) if (!this.refused.has(name({ text, change }))) round.waiting.push({ text, change });
+        for (const change of changes) {
+          if (!again && (await api.isRefused(name({ text, change })))) round.old++;
+          else round.waiting.push({ text, change });
+        }
+        if (this.round !== round) return;
       }
       seen.add(text);
       round.read++;
@@ -155,7 +169,7 @@ export class Proof {
     }
     if (!round.done) return this.progress(round);
     this.round = undefined;
-    say(round.changed ? t('grammar.changed', { count: round.changed }) : t('grammar.nothing', { count: round.sentences.length }), true);
+    say(outcome(round, round.changed), true);
   }
   private progress(round: Round): void {
     if (this.isWaited(round)) this.host.say(t('grammar.reading', { done: round.read, all: round.sentences.length }), true);
@@ -210,7 +224,7 @@ export class Proof {
     for (const other of round.waiting) if (other.text === text) Object.assign(other, { text: next, change: moved(other.change, by) });
   }
   private refuse(round: Round, suggestion: Suggestion): void {
-    this.refused.add(name(suggestion));
+    this.host.api.refuse(name(suggestion));
     round.waiting.shift();
   }
   /** Everything that is left, in one step, so that `u` takes all of it back. */
@@ -223,8 +237,7 @@ export class Proof {
     }).filter((place) => !!place);
     if (places.length) view.dispatch({ changes: places.flatMap(({ changes }) => changes), userEvent: 'input.grammar', annotations: isolateHistory.of('full') });
     this.round = undefined;
-    const count = round.changed + places.length;
-    this.host.say(count ? t('grammar.changed', { count }) : t('grammar.nothing', { count: round.sentences.length }), true);
+    this.host.say(outcome(round, round.changed + places.length), true);
   }
 
   /** Lets go of what is left. */
@@ -252,8 +265,10 @@ export class Proof {
   }
 }
 
-const name = ({ text, change }: Suggestion): string => `${text}\n${change.from}\n${change.now}`;
-const moved = ({ from, to, now, edits }: Change, by: number): Change => ({ from: from + by, to: to + by, now, edits: edits.map((edit) => ({ ...edit, from: edit.from + by, to: edit.to + by })) });
+/** With the words around it, so that it is the same one when something else in the sentence has changed. */
+const name = ({ text, change: { from, to, now } }: Suggestion): string => [text.slice(Math.max(0, from - 25), from), text.slice(from, to), now, text.slice(to, to + 25)].join('\n');
+const outcome = ({ sentences, old }: Round, changed: number): string => (changed ? t('grammar.changed', { count: changed }) : t(old ? 'grammar.nothingNew' : 'grammar.nothing', { count: sentences.length }));
+const moved = ({ kind, from, to, now, edits }: Change, by: number): Change => ({ kind, from: from + by, to: to + by, now, edits: edits.map((edit) => ({ ...edit, from: edit.from + by, to: edit.to + by })) });
 
 /** What would stand there, with what is new about it, or what is gone if there is nothing new. */
 function shown(old: string, now: string): Node {

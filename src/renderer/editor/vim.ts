@@ -51,8 +51,8 @@ export interface VimHost {
     make(): void;
     ask(question: string): void;
     say(message: string): void;
-    /** Goes through the grammar, of these lines or of everything. */
-    grammar(lines?: { first: number; last: number }): void;
+    /** Goes through the grammar, of these lines or of everything. `again`: also what somebody has said no to. */
+    grammar(lines: { first: number; last: number } | undefined, again: boolean): void;
     /** Searches every text in the folder, and goes between the places that were found. */
     grep(line: string): void;
     hits: { show(): void; step(by: number): void; go(at: number): void };
@@ -691,7 +691,7 @@ function commands(): void {
   define('colorscheme', 'colo', (_cm, params) => command.set(`theme=${(params.argString ?? '').trim()}`));
   define('help', 'h', (_cm, params) => command.ask((params.argString ?? '').trim()));
   define('fox', 'fox', (_cm, params) => command.ask((params.argString ?? '').trim()));
-  define('grammar', 'gra', (cm, params) => afterwards(() => command.grammar(lines(params, cm))));
+  define('grammar', 'gra', (cm, params) => afterwards(() => command.grammar(lines(params, cm), read(params).force)));
   for (const [name, short] of [['grep', 'gr'], ['rg', 'rg'], ['Rg', 'Rg']]) define(name, short, (_cm, params) => afterwards(() => command.grep(read(params).rest)));
   const counted = (params: Params) => Number.parseInt(read(params).rest) || 1;
   for (const [name, short] of [['copen', 'cope'], ['cwindow', 'cw'], ['clist', 'cl']]) define(name, short, () => afterwards(() => command.hits.show()));

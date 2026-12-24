@@ -1247,9 +1247,11 @@ const tests = {
     const text = '# The hat\n\nThe hat keep the rain *out* of his ears. If does not rain, he hangs it on a nail.\n\nNobody know where it were found. It is a a state of affair.\n\nThis one is right already, and so it stays.\n';
     await writeFile(file, text);
     const it = await begin(file, 'set nofullscreen\nset theme=acme\n', home);
-    /** A model that has read only this. `slow` is how long it takes over each sentence. */
-    const pretend = (state, answers, slow = 0) => it.app.evaluate(({ ipcMain }, [state, answers, slow]) => {
-      for (const name of ['foxState', 'proofread']) ipcMain.removeHandler(`foxy:${name}`);
+    /** A model that has read only this, and is not sure that anything `stay`. `slow` is how long it takes over each sentence. */
+    const pretend = (state, answers, slow = 0, { app } = it) => app.evaluate(({ ipcMain }, [state, answers, slow]) => {
+      for (const name of ['foxState', 'proofread', 'weigh']) ipcMain.removeHandler(`foxy:${name}`);
+      const count = (text, word) => text.split(' ').filter((other) => other === word).length;
+      ipcMain.handle('foxy:weigh', (_event, _model, _tongue, sentence, versions) => versions.map((version) => [...new Set(version.split(' '))].reduce((sum, word) => sum + (word === 'stay.' ? 0.5 : 9) * Math.max(0, count(version, word) - count(sentence, word)), 0)));
       globalThis.read = [];
       ipcMain.handle('foxy:foxState', (_event, model) => ({ state, model, size: 3.3e9 }));
       ipcMain.handle('foxy:proofread', async (_event, _model, tongue, sentence) => {
@@ -1261,9 +1263,10 @@ const tests = {
     const answers = {
       'The hat keep the rain out of his ears.': 'The hat keeps the rain out of his ears.', 'If does not rain, he hangs it on a nail.': 'If it does not rain, he hangs it on a nail.',
       'Nobody know where it were found.': 'Nobody knows where it was found.', 'It is a a state of affair.': 'It is a state of affairs, and I am the new author of this text.',
+      'This one is right already, and so it stays.': 'This one is right already, and so it stay.',
     };
-    const box = () => it.page.locator('.suggest:not([hidden]) button').evaluateAll((all) => all.map((row) => row.innerText.replace('\n', ' ')));
-    const asked = () => it.page.locator('.fw-asked').allTextContents();
+    const box = ({ page } = it) => page.locator('.suggest:not([hidden]) button').evaluateAll((all) => all.map((row) => row.innerText.replace('\n', ' ')));
+    const asked = ({ page } = it) => page.locator('.fw-asked').allTextContents();
     const message = (pattern) => it.page.waitForFunction((source) => new RegExp(source, 'u').test(document.querySelector('.bar-message').textContent), pattern.source);
 
     // Nothing is fetched before somebody has said yes.
@@ -1301,13 +1304,13 @@ const tests = {
     await it.keys('uu');
     assert.doesNotMatch(await it.text(), /keeps|knows/);
 
-    // What somebody has said no to is not asked about again, and what the model has read once it does not read again. Somebody else’s words never come through.
+    // What somebody has said no to is not asked about again, and what the model has read once it does not read again. Somebody else’s words never come through, nor what it is not sure of. A word that is there twice takes no model to see.
     await it.keys('gg<Space>g');
     await it.page.waitForSelector('.suggest:not([hidden])');
     await it.keys('a');
-    await message(/^3 changes\./);
+    await message(/^4 changes\./);
     const inFile = () => it.page.evaluate(() => { const c = document.querySelector('.cm-content'); return (c.cmTile.view ?? c.cmTile.root.view).state.doc.toString(); });
-    assert.equal(await inFile(), text.replace('keep the', 'keeps the').replace('know where it were', 'knows where it was'));
+    assert.equal(await inFile(), text.replace('keep the', 'keeps the').replace('know where it were', 'knows where it was').replace('a a state', 'a state'));
     assert.equal((await it.app.evaluate(() => globalThis.read)).length, 5, 'the model reads every sentence once');
     await it.keys('u');
     assert.equal(await inFile(), text, 'all of it goes back in one step');
@@ -1319,7 +1322,7 @@ const tests = {
     await it.keys('gg4jVjj<Space>g');
     await it.page.waitForSelector('.suggest:not([hidden])');
     assert.deepEqual(await asked(), ['know']);
-    await it.keys('nn');
+    await it.keys('nnn');
     await message(/^Nothing to say about 3 sentences\.$/);
     assert.equal(await it.mode(), 'NORMAL');
 
@@ -1347,7 +1350,25 @@ const tests = {
     assert.match(await it.message(), /^Reading …/);
     await it.keys('<Esc>');
     assert.equal(await it.message(), '');
-    await it.end();
+
+    // A no is a no the next day too, until somebody asks for everything.
+    await it.command('qa!');
+    await new Promise((r) => setTimeout(r, 700));
+    const next = await begin(file, 'set nofullscreen\nset theme=acme\n', home);
+    await pretend('awake', answers, 0, next);
+    await next.command('3gra');
+    await next.page.waitForSelector('.suggest:not([hidden])');
+    assert.deepEqual(await asked(next), ['keep']);
+    await next.keys('n');
+    assert.equal(await next.message(), 'Nothing new in 2 sentences. :grammar! asks again about what you have said no to.');
+    await next.command('3grammar!');
+    await next.page.waitForSelector('.suggest:not([hidden])');
+    assert.equal((await box(next))[0], 'y keeps');
+    await next.keys('n');
+    assert.equal((await box(next))[0], 'y it does');
+    await next.keys('n');
+    assert.equal(await next.message(), 'Nothing to say about 2 sentences.');
+    await next.end();
   },
 
   async 'leaves what is not text alone'() {

@@ -192,6 +192,12 @@ export class Fox {
     }
     return this.put(model, { type: 'proof', tongue, sentence });
   }
+  /** How much likelier each version of the sentence is than the sentence itself. Others than our own do not say. */
+  async weigh(model: string, tongue: Tongue, sentence: string, versions: string[]): Promise<number[] | undefined> {
+    if (/^(?:ollama|server)$/.test(kindOf(model).kind)) return undefined;
+    const answer = await this.put(model, { type: 'weigh', tongue, sentence, versions });
+    return 'raw' in answer ? (JSON.parse(answer.raw) as number[]) : undefined;
+  }
   /** Puts something to the model in its own process. Several windows may do that at the same time. */
   private async put(model: string, message: object): Promise<FoxAnswer> {
     const id = ++this.next;

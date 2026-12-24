@@ -3,15 +3,24 @@
 // and this is where that is taken apart, word by word. Commas, dashes, quotation marks and
 // capital letters never come through, nor does a word that means something else.
 import type { Tongue } from '../spelling/speller';
-import { isSame, isTaste, isTense, plain } from './forms';
+import { isDefinite, isSame, isSupine, isTaste, isTense, isVoice, plain } from './forms';
 
 interface Edit {
   from: number;
   to: number;
   insert: string;
 }
+/**
+ * A `slip` can hardly have been meant: `ett bok`, `för och se`, a word that is there twice. With a
+ * `form` it is as good as the model that says it. A `choice` is one that people make differently,
+ * such as one preposition for another, and there a model has to be very sure to be worth hearing.
+ * An `aside` comes from a sentence that the model has written anew. It has not done as it was
+ * told, but it may have seen something on its way.
+ */
+export type Kind = 'slip' | 'form' | 'choice' | 'aside';
 /** Something to say yes or no to. */
 export interface Change {
+  kind: Kind;
   /** Whole words, so that it can be told what it is about. */
   from: number;
   to: number;
@@ -33,7 +42,7 @@ const SMALL: Record<Tongue, ReadonlySet<string>> = {
 };
 const NOT = /^(?:not|no|never|none|nothing|nobody|nowhere|neither|without|cannot|inte|icke|ej|aldrig|ingen|inget|inga|ingenting|varken|utan)$/;
 /** Where these stand decides what they are about, so they stay there. */
-const POINTERS = list('only even just also too still already always never often almost really actually perhaps bara endast enbart även också just till och med ens nästan redan kanske');
+const POINTERS = list('only even just also too still already always never often almost really actually perhaps bara endast enbart även också just till och med ens nästan redan kanske naturligtvis givetvis självklart förstås egentligen troligen sannolikt möjligen dock emellertid dessutom faktiskt verkligen');
 /** Something in the sentence that it can be before or after. */
 const TIMES = /(?<!\p{L})(?:when|after|before|since|if|while|until|once|yesterday|tomorrow|ago|last|när|efter|innan|sedan|sen|om|medan|då|tills|igår|imorgon|förra|nyss)(?!\p{L})/iu;
 /** When one of these stands before a verb, its form is not a matter of time: `has came`, `did he went`. */
@@ -41,6 +50,31 @@ const HELPS = /(?<![\p{L}'])(?:be|am|is|are|was|were|been|being|have|has|had|hav
 const BE = /^(?:is|are|was|were|be|är|var|vara)$/;
 /** After these, `att` is up to whoever writes. */
 const WITHOUT_ATT = /^(?:försök|börja|slut|behöv|bruka|tänk|hoppa|lova|våga|orka|vägra|planera|fortsätt)/;
+
+/** After these, `har` and `hade` are understood in Swedish: `att han skrivit`, `har köpt och läst`. */
+const UNDERSTOOD = /^(?:att|som|om|när|då|medan|eftersom|sedan|sen|innan|fast|fastän|trots|vilken|vilket|vilka|vars|vad|vem|hur|varför|där|dit|vart|än|ju|tills|huruvida|har|hade|ha)$/;
+/** In such a clause, these stand before the verb: `fast jag inte kunde`. */
+const BEFORE_VERB = /^(?:inte|ej|icke|aldrig|alltid|ofta|sällan|redan|gärna|ännu|också)$/;
+/** A word before a noun that decides whether it is `bok` or `boken`. */
+const BARE = /^(?:en|ett|min|mitt|mina|din|ditt|dina|sin|sitt|sina|vår|vårt|våra|er|ert|era|hans|hennes|dess|deras|ens|någon|något|några|ingen|inget|inga|varje|vilken|vilket|vilka|denna|denne|detta|dessa)$/;
+const KNOWN = /^(?:den|det|de)$/;
+const NEITHER = /^(?:flesta|sorts|sortens|slags|typ|antal|mängd|rad)$/;
+/** `Den hatt man ser`: what comes after says which one it is. */
+const TELLS = /^(?:som|där|dit|då|när|vars|vilken|vilket|vilka|jag|du|han|hon|hen|vi|ni|man|de|den|det|någon|ingen|alla)$/;
+
+/** One for the other of these is a slip. */
+const SLIPS: Record<Tongue, readonly ReadonlySet<string>[]> = {
+  en: ["its it's", "there their they're", "your you're", 'then than', 'a an'].map(list),
+  sv: ['en ett', 'min mitt mina', 'din ditt dina', 'sin sitt sina', 'vår vårt våra', 'de dem', 'och att', 'var vart', 'eller och'].map(list),
+};
+/** Small words that nobody means to write twice, though a sentence can have some of them so: `had had`, `lever i i dag`. */
+const NEVER_TWICE: Record<Tongue, ReadonlySet<string>> = {
+  en: list('a an the and or but of to in for from with by at on as into be been is are was were has have it he she we they you his their its this these which who not if'),
+  sv: list('en ett och eller men att som av för från med till på om hos mot mellan efter under över är var har hade ska skulle kan inte jag han hon vi man sig sin sitt sina min mitt din ditt så när den'),
+};
+const DAYS = /^(?:dag|går|morgon|natt|kväll|år)$/;
+/** In English, these are one word. Others can be written both ways. */
+const TOGETHER = /^(?:(?:every|any|some|no)(?:one|body|thing|where)|(?:my|your|him|her|it)self|(?:our|your|them)selves|into|cannot|sometimes|maybe|already|although|altogether|another|however|whatever|whoever|whenever|wherever|therefore|without|within|upon|meanwhile|nevertheless|otherwise|perhaps|because|before|behind|today|tomorrow|tonight|yesterday)$/;
 
 /** `i dag` and `idag`: written apart or together, as one likes. */
 const APART = /^(?:i(?:dag|går|morgon|övermorgon|förrgår|kväll|natt|morse|fjol|stället|allafall|väg|gång|land|ordning|från|fråga|fred|fatt|akt|förväg)|överhuvudtaget|tvärtom|till(?:godo|rätta|vara|väga|känna|freds|handa|mötes|baka)|varsin|varsitt|varsina|awhile|alright|anymore|anytime|anyway|everyday|forever|onto|someday|sometime|underway)$/;
@@ -94,8 +128,8 @@ function distance(a: string, b: string): number {
   return row[b.length];
 }
 
-/** `right`: it can be offered. `taste`: it is no better than it was. `other`: one word for another. `more`: it is another sentence. */
-type Verdict = 'right' | 'taste' | 'other' | 'more';
+/** `taste`: it is no better than it was. `other`: one word for another. `more`: it is another sentence. The rest can be offered. */
+type Verdict = Kind | 'taste' | 'other' | 'more';
 
 export type IsWrong = (word: string) => boolean;
 
@@ -104,24 +138,29 @@ interface Around {
   /** The words before and after it, in the sentence as it was. */
   before: string;
   after: string;
-  /** Some more of what stands before it. */
-  led: string;
+  /** All that stands before it. */
+  led: string[];
+  /** The signs between the word before it and what comes next. */
+  between: string;
+  /** What a word that has moved has passed, and whether it stands later now. */
+  passed: string[];
+  later: boolean;
   /** What comes after a word in the new one. */
   next: (word: string) => string;
 }
 
-function judge(gone: string[], come: string[], { sentence, before, after, led, next }: Around, tongue: Tongue, isWrong: IsWrong): Verdict {
+function judge(gone: string[], come: string[], { sentence, before, after, led, between, passed, later, next }: Around, tongue: Tongue, isWrong: IsWrong): Verdict {
   let [was, is] = [[...gone], [...come]];
   const letters = (words: string[]) => words.map(plain).join('').replace(/[^\p{L}\p{N}]/gu, '');
   // `1800 talet`.
-  if (was.length === 2 && is.length === 1 && /^\p{N}+$/u.test(was[0]) && letters(was) === letters(is)) return 'right';
+  if (was.length === 2 && is.length === 1 && /^\p{N}+$/u.test(was[0]) && letters(was) === letters(is)) return 'slip';
   if (was.map(plain).join(' ') !== is.map(plain).join(' ') && soundsTheSame(was, is)) return 'taste';
   // `didn’t went` and `did not go`.
   if (tongue === 'en' && was.length !== is.length && [...was, ...is].some((word) => /n['’]t$/.test(word))) [was, is] = [spoken(was).split(' '), spoken(is).split(' ')];
   const count = (words: string[]) => spoken(words).split(' ').filter((word) => NOT.test(word)).length;
   if (count(was) !== count(is) || was.concat(is).some((word) => /\p{N}/u.test(word) && !(was.includes(word) && is.includes(word)))) return 'more';
 
-  let verdict: Verdict = 'right';
+  let verdict: Verdict = 'form';
   const take = (from: string[], word: string) => void from.splice(from.indexOf(word), 1);
   // Moved.
   const moved = is.filter((word) => was.some((other) => plain(other) === plain(word)));
@@ -131,14 +170,26 @@ function judge(gone: string[], come: string[], { sentence, before, after, led, n
     take(is, word);
     take(was, other);
     if (POINTERS.has(plain(word)) || (tongue === 'en' && /ly$/.test(word))) verdict = 'taste';
+    if (tongue === 'sv' && led.some((each) => UNDERSTOOD.test(each)) && (later ? BEFORE_VERB.test(plain(word)) : passed.some((each) => BEFORE_VERB.test(each)))) verdict = 'taste';
   }
   if (moved.length > 3) return 'more';
+  // `I did disturb it`, said with some force.
+  if (tongue === 'en' && was.length === 2 && is.length === 1 && /^d(?:o|oes|id)$/.test(plain(was[0])) && isSame(was[1], is[0], 'en')) return 'taste';
   // Written apart, or together.
-  if (was.length > 1 && is.length === 1 && letters(was) === letters(is)) return isWrong(is[0]) || APART.test(plain(is[0])) || is[0].includes('-') || was.some((word) => word.includes('-')) ? 'taste' : verdict;
+  if (was.length > 1 && is.length === 1 && letters(was) === letters(is)) {
+    if (isWrong(is[0]) || is[0].includes('-') || was.some((word) => word.includes('-'))) return 'taste';
+    return (tongue === 'sv' ? !APART.test(plain(is[0])) : TOGETHER.test(plain(is[0]))) ? 'slip' : 'taste';
+  }
   if (was.length === 1 && is.length > 1 && letters(was) === letters(is)) return isWrong(was[0]) && !was[0].includes('-') ? verdict : 'taste';
   // Another form of the same word, or another small word of the same kind. Not of a word in a sentence that has been turned around.
   if (moved.length && was.length && is.length && [...was, ...is].some((word) => word.length > 4)) return 'more';
-  if (!moved.length && was.length === 1 && is.length === 1 && isTense(was[0], is[0], tongue) && !TIMES.test(sentence) && !(tongue === 'en' && HELPS.test(led))) return 'taste';
+  if (!moved.length && was.length === 1 && is.length === 1 && isTense(was[0], is[0], tongue) && !TIMES.test(sentence) && !(tongue === 'en' && HELPS.test(led.slice(-4).join(' ')))) return 'taste';
+  if (tongue === 'sv' && isUpToYou(was, is, { before, after, led, between })) return 'taste';
+  if (was.length === 1 && is.length === 1) {
+    const [old, now] = [plain(was[0]), plain(is[0])];
+    if (SLIPS[tongue].some((slip) => slip.has(old) && slip.has(now))) return 'slip';
+    if (tongue === 'sv' && ((PREPOSITIONS.sv.has(old) && PREPOSITIONS.sv.has(now)) || isVoice(old, now, led))) verdict = 'choice';
+  }
   // `It was not me`, said the fox, and had no wish to say `I`.
   if (tongue === 'en' && was.length === 1 && is.length === 1 && plain(was[0]) === 'me' && plain(is[0]) === 'i' && /^(?:is|was|not|be|been)$|'s$|n't$/.test(plain(before))) return 'taste';
   for (const word of [...was]) {
@@ -161,13 +212,45 @@ function judge(gone: string[], come: string[], { sentence, before, after, led, n
   const [out, put] = [was.filter((word) => !needless(word)), is.filter((word) => !small(word))];
   if (out.length || put.length) return out.length === 1 && put.length === 1 ? 'other' : 'more';
   if (was.length > 2 || is.length > 2) return 'more';
+  // `Vad det blir` and `vad som blir`: one small word for quite another. Or two of them that are too many.
+  if ((was.length && is.length) || was.length > 1) return 'choice';
   // `As old as Word 97, or older` and `if possible`: what everybody understands does not have to be there.
   if (!was.length && is.length && BE.test(plain(is[is.length - 1])) && (is.length === 2 || /^(?:and|or|but|nor|och|eller|men)$/.test(plain(before)))) return 'taste';
   // `Fylls i av`: the first one belongs to the verb.
   if (tongue === 'sv' && !is.length && was.length === 1 && PREPOSITIONS.sv.has(plain(was[0])) && !twice(was[0]) && [before, after].some((word) => PREPOSITIONS.sv.has(plain(word)))) return 'taste';
   if (tongue === 'sv' && !was.length && is.length === 1 && plain(is[0]) === 'att' && !/as?$|^(?:gå|stå|få|se|be|ge|le|dö|bo|tro|må|bli|ha|ta|dra|slå)$/.test(plain(next(is[0])))) return 'taste';
   if (tongue === 'sv' && !is.length && was.length === 1 && plain(was[0]) === 'att' && WITHOUT_ATT.test(plain(before))) return 'taste';
+  if (!is.length && was.length === 1 && twice(was[0])) return 'slip';
+  if (tongue === 'en' && !was.length && is.length === 1 && /^(?:an?|the)$/i.test(is[0])) return 'choice';
   return verdict;
+}
+
+/** What is right both ways in Swedish, though a model may think otherwise. */
+function isUpToYou(was: string[], is: string[], { before, after, led, between }: Pick<Around, 'before' | 'after' | 'led' | 'between'>): boolean {
+  const [old, now] = [was, is].map((words) => (words.length === 1 ? plain(words[0]) : ''));
+  // `Den hatt` and `hatten`.
+  for (const [two, one] of [[was, is], [is, was]]) if (two.length === 2 && one.length === 1 && KNOWN.test(plain(two[0])) && isDefinite(two[1], one[0])) return true;
+  const understood = led.some((word) => UNDERSTOOD.test(word));
+  if (was.length === 1 && is.length === 1) {
+    // `Bok` or `boken` is a question of what somebody means, unless a word before it has decided that.
+    const near = led.slice(-2);
+    if (isDefinite(old, now)) return !near.some((word) => KNOWN.test(word)) || [old, ...near].some((word) => NEITHER.test(word)) || TELLS.test(plain(after)) || /^\p{Lu}/u.test(after);
+    if (isDefinite(now, old)) return !near.some((word) => BARE.test(word));
+    return understood && isSupine(old, now);
+  }
+  // `Att han skrivit`, and `en man, händerna i fickorna`.
+  if (!was.length && /^(?:har|hade)$/.test(now)) return understood;
+  if (!is.length && /^(?:har|hade)$/.test(old)) return understood && /ts?$/.test(plain(after));
+  if ((!was.length && now === 'ha') || (!is.length && old === 'ha')) return true;
+  // `Kommer att regna` and `kommer regna`.
+  if (((!was.length && now === 'att') || (!is.length && old === 'att')) && led.slice(-4).some((word) => /^kom(?:mer)?$/.test(word))) return true;
+  if (!is.length && ![before, after].some((word) => plain(word) === old)) {
+    // `Den lunchen` and `lunchen`.
+    if (KNOWN.test(old) && /^(?!(?:innan|utan|sedan|medan|redan|mellan|ingen|någon|annan|sådan|vilken|denna|endast|bland)$).{3,}(?:e[nt]|[aeiouyåäö]n|rna)$/.test(plain(after))) return true;
+    // `Och den når`, `hade haft`, `skapa sig en bild`.
+    if (/^(?:sig|haft|varit|blivit)$/.test(old) || (/^(?:jag|han|hon|vi|man|den|det|de)$/.test(old) && /^(?:och|men|eller|utan)$/.test(plain(before)))) return true;
+  }
+  return !was.length && now === 'med' && /,/.test(between) && !!before;
 }
 
 /** The words of two versions of the same thing: those that are in both, those that have come, and those that are gone. */
@@ -182,6 +265,21 @@ export function compared(old: string, now: string): { text: string; is: 'there' 
   }
   return found;
 }
+
+/** The small words that are there twice in a row. It takes no model to see that, and it is hard to see for whoever wrote it. */
+export function doubled(sentence: string, tongue: Tongue): Change[] {
+  const words = wordsOf(sentence);
+  return words.flatMap(({ text, from, to }, i): Change[] => {
+    const next = words[i + 1];
+    if (!next || plain(text) !== plain(next.text) || !NEVER_TWICE[tongue].has(plain(text)) || !/^\s+$/.test(sentence.slice(to, next.from))) return [];
+    if (/^:\p{L}/u.test(sentence.slice(next.to))) return []; // `Stryk och och:et`
+    if (plain(text) === plain(words[i + 2]?.text ?? '') || DAYS.test(plain(words[i + 2]?.text ?? ''))) return [];
+    return [{ kind: 'slip', from, to: next.to, now: text, edits: [{ from: to, to: next.to, insert: '' }] }];
+  });
+}
+
+/** The sentence with these changes, which stand in order. */
+export const mended = (sentence: string, changes: readonly Change[]): string => [...changes].reverse().reduce((said, { from, to, now }) => said.slice(0, from) + now + said.slice(to), sentence);
 
 /** What can be offered of what a model has made of a sentence, from the beginning to the end. */
 export function sift(sentence: string, answer: string, tongue: Tongue, isWrong: IsWrong): Change[] {
@@ -204,19 +302,20 @@ export function sift(sentence: string, answer: string, tongue: Tongue, isWrong: 
 
   const changes: Change[] = [];
   let others = 0;
+  let anew = false;
   for (const group of groups) {
     const [start, end] = [group[0], group[group.length - 1]];
     const words = (pick: (hunk: Hunk) => Word[]) => group.flatMap(pick).map(({ text }) => text);
     const next = (word: string) => now[now.findIndex(({ text }, i) => i >= start.c && text === word) + 1]?.text ?? '';
-    const verdict = judge(words(({ a, b }) => old.slice(a, b)), words(({ c, d }) => now.slice(c, d)), { sentence, before: old[start.a - 1]?.text ?? '', after: old[end.b]?.text ?? '', led: old.slice(Math.max(0, start.a - 4), start.a).map(({ text }) => plain(text)).join(' '), next }, tongue, isWrong);
-    if (verdict === 'more' || (verdict === 'other' && ++others > 1)) return [];
-    if (verdict !== 'right') continue;
+    const verdict = judge(words(({ a, b }) => old.slice(a, b)), words(({ c, d }) => now.slice(c, d)), { sentence, before: old[start.a - 1]?.text ?? '', after: old[end.b]?.text ?? '', led: old.slice(0, start.a).map(({ text }) => plain(text)), between: sentence.slice(old[start.a - 1]?.to ?? 0, old[start.a]?.from ?? sentence.length), passed: old.slice(start.b, end.a).map(({ text }) => plain(text)), later: start.b > start.a, next }, tongue, isWrong);
+    if (verdict === 'more' || (verdict === 'other' && ++others > 1)) anew = true;
+    if (verdict === 'taste' || verdict === 'other' || verdict === 'more') continue;
     const edits = group.flatMap((hunk) => editsOf(sentence, answer, old, now, hunk));
     if (edits.some((each) => !each)) continue;
     const change = whole(sentence, old, group, edits as Edit[]);
-    if (change) changes.push(change);
+    if (change) changes.push({ kind: verdict, ...change });
   }
-  return changes;
+  return anew ? changes.map((change) => (change.kind === 'choice' ? change : { ...change, kind: 'aside' })) : changes;
 }
 
 /** Word for word if there are as many of them as before, so that a comma between two of them stays. */
@@ -242,7 +341,7 @@ function edit(sentence: string, answer: string, old: Word[], now: Word[], { a, b
 }
 
 /** The change with the words around it that it takes to understand it. */
-function whole(sentence: string, old: Word[], group: Hunk[], edits: Edit[]): Change | undefined {
+function whole(sentence: string, old: Word[], group: Hunk[], edits: Edit[]): Omit<Change, 'kind'> | undefined {
   let [a, b] = [group[0].a, group[group.length - 1].b];
   // Something that is only put in or taken out is shown with the word that it goes with.
   if (group.some((hunk) => hunk.a === hunk.b || hunk.c === hunk.d)) {

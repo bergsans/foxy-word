@@ -1642,9 +1642,9 @@ export class App {
         export: (name, force) => void this.exportPdf(name, force ? 'any' : 'last'),
         make: () => this.act('make'),
         ask: (question) => this.fox.open(question),
-        grammar: (lines) => {
+        grammar: (lines, again) => {
           const { doc } = this;
-          if (doc && !doc.code) void this.proof.start(doc.view, lines && this.lines(lines));
+          if (doc && !doc.code) void this.proof.start(doc.view, lines && this.lines(lines), again);
         },
         grep: (line) => void this.grep.start(line),
         hits: { show: () => this.grep.show(), step: (by) => this.grep.step(by), go: (at) => void this.grep.go(at) },

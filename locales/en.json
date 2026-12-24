@@ -190,6 +190,8 @@
     "changed_other": "{{count}} changes. u takes them back.",
     "nothing_one": "Nothing to say about {{count}} sentence.",
     "nothing_other": "Nothing to say about {{count}} sentences.",
+    "nothingNew_one": "Nothing new in {{count}} sentence. :grammar! asks again about what you have said no to.",
+    "nothingNew_other": "Nothing new in {{count}} sentences. :grammar! asks again about what you have said no to.",
     "none": "There are no sentences here to read.",
     "other": "The text does not seem to be in Swedish or English.",
     "broken": "The grammar could not be read: {{reason}}",
@@ -1409,7 +1411,7 @@
       },
       "proofread": {
         "title": "Look over the grammar",
-        "more": "The language model reads one sentence at a time and asks about every change: y changes, n leaves it, a changes the rest, and q stops. Nothing changes without a yes, and u takes it back. Mark something first to have only that read. It can change the form of a word, move it, and put in or take out the smallest ones, but not write anything new.",
+        "more": "The language model reads one sentence at a time and asks about every change: y changes, n leaves it, a changes the rest, and q stops. Nothing changes without a yes, and u takes it back. What you have said no to is not asked about again, except with :grammar!. Mark something first to have only that read. It can change the form of a word, move it, and put in or take out the smallest ones, but not write anything new.",
         "words": "grammar check correct the grammar proofread mistakes language errors"
       },
       "conceal": {

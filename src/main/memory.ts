@@ -1,6 +1,7 @@
-// What is remembered from one time to the next: where somebody was in each text, and which
-// texts were open when the program closed.
+// What is remembered from one time to the next: where somebody was in each text, which texts
+// were open when the program closed, and what they have said no to in the grammar.
 import { app } from 'electron';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import type { OpenTexts } from '../shared/api';
@@ -9,20 +10,21 @@ import type { Place } from '../shared/place';
 interface Memory {
   places: Record<string, Place & { seen: number }>;
   windows: OpenTexts[];
+  refused: string[];
   /** They were on their way to be opened again, and nobody has said how that went. */
   trying?: boolean;
 }
-const MOST = 1000;
+const MOST = { places: 1000, refused: 5000 };
 const file = (): string => join(app.getPath('userData'), 'memory.json');
 
 let memory: Memory | undefined;
 function read(): Memory {
   if (memory) return memory;
   try {
-    const { places = {}, windows = [], trying } = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Memory>;
-    memory = { places, windows, trying };
+    const { places = {}, windows = [], refused = [], trying } = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Memory>;
+    memory = { places, windows, refused, trying };
   } catch {
-    memory = { places: {}, windows: [] };
+    memory = { places: {}, windows: [], refused: [] };
   }
   return memory;
 }
@@ -35,11 +37,11 @@ export function writeMemory(): void {
   clearTimeout(timer);
   timer = undefined;
   if (!memory) return;
-  const { places, windows, trying } = memory;
-  const old = Object.entries(places).sort(([, a], [, b]) => b.seen - a.seen).slice(0, MOST);
+  const { places, windows, refused, trying } = memory;
+  const old = Object.entries(places).sort(([, a], [, b]) => b.seen - a.seen).slice(0, MOST.places);
   try {
     mkdirSync(dirname(file()), { recursive: true });
-    writeFileSync(`${file()}.new`, JSON.stringify({ places: Object.fromEntries(old), windows, ...(trying && { trying }) }));
+    writeFileSync(`${file()}.new`, JSON.stringify({ places: Object.fromEntries(old), windows, refused: refused.slice(-MOST.refused), ...(trying && { trying }) }));
     renameSync(`${file()}.new`, file());
   } catch {
     // Then the texts open at the top the next time.
@@ -59,6 +61,15 @@ export function movePlaces(from: string, to: string): void {
     delete places[path];
     places[to + path.slice(from.length)] = place;
   }
+  write();
+}
+
+/** A few letters that stand for it, so that nobody's sentences lie about here. */
+const inShort = (change: string): string => createHash('sha256').update(change).digest('base64url').slice(0, 12);
+export const isRefused = (change: string): boolean => read().refused.includes(inShort(change));
+export function refuse(change: string): void {
+  if (isRefused(change)) return;
+  read().refused.push(inShort(change));
   write();
 }
 

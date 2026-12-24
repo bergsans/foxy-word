@@ -128,6 +128,7 @@ export function pretend(): void {
   const above = (path: string) => path.replace(/\/[^/]+$/, '') || undefined;
   const drafts = new Map<string, Draft>();
   const listeners = new Map<string, ((value: never) => void)[]>();
+  const refused = new Set<string>();
   const emit = (event: string, value: unknown) => listeners.get(event)?.forEach((listener) => listener(value as never));
   const read = async (path: string): Promise<OpenedFile> => {
     const file = files.get(path);
@@ -242,6 +243,9 @@ export function pretend(): void {
     },
     foxCancel: () => {},
     foxForget: async () => {},
+    weigh: async () => undefined,
+    refuse: (change) => void refused.add(change),
+    isRefused: async (change) => refused.has(change),
     proofread: async (_model, _tongue, sentence) => ({ raw: MENDED.reduce((said, [wrong, right]) => said.replace(wrong, right), sentence) }),
     foxAsk: (_model, id, question) => setTimeout(() => emit('fox-answer', { id, raw: JSON.stringify({ about: 'foxy-word', ids: answerWithoutModel(question).entries.map((entry) => entry.id) }) }), 900),
     capsOff: () => {},
