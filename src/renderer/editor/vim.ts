@@ -2,7 +2,7 @@
 // formatting operators, paragraphs, Swedish keys, scripts, and our own commands.
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 import { redo, undo } from '@codemirror/commands';
-import { EditorSelection, findClusterBreak, Prec, type Extension } from '@codemirror/state';
+import { EditorSelection, EditorState, findClusterBreak, Prec, Transaction, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
 import { anyQuotes } from '../../shared/grep';
@@ -629,7 +629,7 @@ function menu(keys: MenuKey[]): void {
   Vim.unmap('<C-w>', 'normal' as never);
   const windows: [string, string[]][] = [
     ['to-left', ['h', '<C-h>', '<Left>']], ['to-right', ['l', '<C-l>', '<Right>']], ['to-next', ['w', 'p', '<C-w>', '<C-p>']], ['to-above', ['k', '<C-k>', '<Up>']],
-    ['double', ['v', '<C-v>']], ['quit', ['c', 'q', '<C-c>', '<C-q>']], ['one-half', ['o', '<C-o>']],
+    ['double', ['v', '<C-v>', 's', '<C-s>']], ['quit', ['c', 'q', '<C-c>', '<C-q>']], ['one-half', ['o', '<C-o>']],
   ];
   for (const [id, keys] of windows) {
     Vim.defineAction(`fox-window-${id}`, () => afterwards(() => host.act(id)));
@@ -689,7 +689,8 @@ function commands(): void {
   for (const [name, short] of [['bdelete', 'bd'], ['bwipeout', 'bw'], ['tabclose', 'tabc']]) define(name, short, (_cm, params) => afterwards(() => command.close(read(params).rest, read(params).force)));
   define('only', 'on', (_cm, params) => afterwards(() => command.only(read(params).force)));
   define('tabonly', 'tabo', (_cm, params) => afterwards(() => command.closeOthers(read(params).force)));
-  define('vsplit', 'vs', (_cm, params) => afterwards(() => command.split(read(params).rest)));
+  // Two texts are always beside each other, whichever way somebody asks for it.
+  for (const [name, short] of [['vsplit', 'vs'], ['split', 'sp']]) define(name, short, (_cm, params) => afterwards(() => command.split(read(params).rest)));
   define('vnew', 'vne', (_cm, params) => afterwards(() => command.split(read(params).rest, true)));
   for (const [name, short] of [['tabedit', 'tabe'], ['tabnew', 'tabnew']]) define(name, short, (_cm, params) => (read(params).rest ? edit(read(params).rest, false) : afterwards(() => command.fresh())));
   define('wall', 'wa', () => void command.writeAll());
@@ -834,8 +835,19 @@ const underCursor = ViewPlugin.fromClass(class {
   }
 });
 
+/** Where a command such as `ciw` or `o` has changed something, and nothing has been written yet of what goes there. */
+let begun: EditorView | undefined;
+/** What a command takes away and what is written in its place are one thing to undo, as in Vim. The history always puts together what has this name. */
+const together = [
+  EditorState.transactionFilter.of((tr) => (begun?.state === tr.startState && tr.docChanged && tr.annotation(Transaction.userEvent) === 'input.type'
+    ? { changes: tr.changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView, annotations: Transaction.userEvent.of('input.type.compose') } : tr)),
+  EditorView.updateListener.of(({ view, docChanged, selectionSet }) => {
+    if (view === begun && (docChanged || selectionSet) && !getCM(view)?.curOp?.isVimOp) begun = undefined;
+  }),
+];
+
 export function vimMode(): Extension {
-  return [Prec.highest([vim(), nothing]), underCursor, registerFlag.of(() => pasting > 0)];
+  return [Prec.highest([vim(), nothing]), underCursor, together, registerFlag.of(() => pasting > 0)];
 }
 
 /** Connects a new editor: messages, the command line and changes of mode go to the host. `closed`: the command line has gone. */
@@ -860,7 +872,10 @@ export function attachVim(view: EditorView, bar: HTMLElement, say: (message: str
   cm.openDialog = (prompt, ...rest) => openDialog.call(cm, asked(prompt), ...rest);
   cm.getSearchCursor = (query, pos) => getSearchCursor.call(cm, lenient(query), pos);
   cm.addOverlay = ({ query }) => addOverlay.call(cm, { query: lenient(query) });
-  cm.on('vim-mode-change', () => host.changed());
+  cm.on('vim-mode-change', ({ mode }: { mode: string }) => {
+    begun = mode === 'insert' && cm.curOp?.lastChange ? view : undefined;
+    host.changed();
+  });
   cm.on('vim-keypress', () => {
     // An operator typed twice means the whole line, but in `iiw` the second i belongs to the target.
     const { inputState } = cm.state.vim!;

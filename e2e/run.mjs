@@ -593,7 +593,12 @@ const tests = {
     assert.equal(await it.page.locator('.foot').isVisible(), false);
     assert.deepEqual(await it.page.locator('.fw-object-note').allTextContents(), ['1', '2', '3']);
     assert.equal(await it.page.locator('.half .cm-fat-cursor').textContent(), '2');
-    await it.keys('v');
+    // The mark is raised, but the row that one is on is not.
+    const band = () => it.page.locator('.half .fw-band-row').evaluate((row) => Math.round(row.getBoundingClientRect().top));
+    const onMark = await band();
+    await it.keys('b');
+    assert.equal(await band(), onMark);
+    await it.keys('/ den av<CR>hv');
     assert.equal(await it.page.locator('.half .cm-fat-cursor').textContent(), '2');
     await it.keys('<Esc>');
     // From the mark to the note, with the mouse as well. All that was done to it is one step to undo.
@@ -1715,6 +1720,8 @@ Och här är den \textbf{slutt}.
     const promises = [
       ['one two three', 'daw', 'two three'], ['one two three', 'wD', 'one '], ['One. Two. Three.', 'wwdas', 'One. Three.'], ['a\nb\nc\nd', '3dd', 'd'],
       ['one two', 'wciwnew<Esc>', 'one new'], ['a (b c) d', 'f(lci(x<Esc>', 'a (x) d'], ['one two', 'gUiw', 'ONE two'], ['abc', 'xp', 'bac'], ['one\ntwo', 'ddp', 'two\none'],
+      // What a command takes away and what is written in its place are one thing to undo. Two commands are two.
+      ['one two three', 'wciwnew<Esc>u', 'one two three'], ['one\ntwo', 'onew<Esc>u', 'one\ntwo'], ['one\ntwo', 'jOnew<Esc>u', 'one\ntwo'], ['one two', 'Cnew<Esc>u', 'one two'], ['one two', 'wsnew<Esc>u', 'one two'], ['a b c', 'wciwnew<Esc>w.uu', 'a b c'], ['a b', 'xinew<Esc>u', ' b'],
       ['one\ntwo', '"ayyjdd"ap', 'one\none'], ['a\nb\nc', 'qaIx<Esc>jq2@a', 'xa\nxb\nxc'], ['a b c d', 'dw.', 'c d'], ['a b', 'dwu', 'a b'], ['ab\nab', '<Control+v>jIx<Esc>', 'xab\nxab'],
       ['old old\nold', ':%s/old/new/g<CR>', 'new new\nnew'], ['old\nold\nold', 'Vj:s/old/new/g<CR>', 'new\nnew\nold'], ['ab cd ab', '*x', 'ab cd b'], ['a -', '$*x', 'a '], ['a-b-c', '/\\-<CR>nx', 'a-bc'], ['a k b k', '/k<CR>nx', 'a k b '],
       ['one two', '<Space>biw', '**one** two'], ['one two', '<Space>iiw', '*one* two'], ['One. Two.', '<Space>iis', '*One.* Two.'], ['one two', '<Space>siw', '~~one~~ two'], ['a b', '<Space>bb', '**a b**'],

@@ -24,6 +24,7 @@ describe('Tab on the command line', () => {
     expect(await tab('e rä')).toEqual(['e räven.md', 'e Räven två.docx']);
     expect(await tab('e ')).toHaveLength(6);
     expect(await tab('vs K')).toEqual(['vs Kapitel/']);
+    expect(await tab('sp K')).toEqual(['sp Kapitel/']);
     expect(await tab('vs Kapitel/')).toEqual(['vs Kapitel/01-tangenten.md', 'vs Kapitel/02-regnet.md']);
     expect(await tab('w Kapitel/02')).toEqual(['w Kapitel/02-regnet.md']);
     expect(await tab('e! räven.')).toEqual(['e! räven.md']);

@@ -14,6 +14,7 @@ The newest version comes first. `foxy --update` fetches it, and tells what has c
 - **`foxy --update`** fetches the newest version, builds it, and puts it in the place of the old one.
 - Notes in Markdown look like notes, with a small raised number.
 - When a new text is saved under a name only, you are told which folder it went to.
+- `u` takes back in one step what a command such as `ciw` or `o` did and what you wrote there, as in Vim.
 
 ## 0.1.0, 24 December 2026
 

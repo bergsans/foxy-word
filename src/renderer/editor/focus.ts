@@ -3,6 +3,7 @@
 import { EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, layer, RectangleMarker, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { Settings } from '../../shared/options';
+import { OBJECT } from '../../shared/rich';
 import { isRich } from './richtext';
 
 const dimLine = Decoration.line({ class: 'fw-dim' });
@@ -110,8 +111,13 @@ export function currentLine(on: boolean): Extension {
     update: (update) => update.docChanged || update.selectionSet || update.geometryChanged || update.viewportChanged,
     markers(view) {
       const { head, assoc } = view.state.selection.main;
-      const at = view.coordsAtPos(head, assoc < 0 ? -1 : 1) ?? view.coordsAtPos(head);
+      let at = view.coordsAtPos(head, assoc < 0 ? -1 : 1) ?? view.coordsAtPos(head);
       if (!at) return [];
+      // The mark of a note is small and raised, so the letter before it tells where the row is.
+      const before = Math.max(0, head - 1);
+      if (view.state.sliceDoc(before, head + 1).includes(OBJECT)) for (const other of [view.coordsAtPos(head, -1), view.coordsAtPos(before, -1)]) {
+        if (other && other.bottom > at.top && other.top < at.bottom && other.bottom - other.top > at.bottom - at.top) at = other;
+      }
       const outer = view.scrollDOM.getBoundingClientRect();
       const text = view.contentDOM.getBoundingClientRect();
       const numbers = view.dom.querySelector('.fw-numbers')?.getBoundingClientRect();

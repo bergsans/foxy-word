@@ -57,7 +57,7 @@ It takes a couple of minutes, and the program takes up about 300 MB (500 on Linu
 foxy --update
 ```
 
-This fetches what is new, tells you what that is, builds it, and puts it in the place of the program that you have, when you have quit that. Your texts and settings are left alone, and so are changes of your own in the folder that you built it in: if they stand in the way, it stops and says so. In Windows, write `git pull && npm install && npm run app` in that folder instead.
+This fetches what is new, tells you what that is, and builds it. If the program is open, it waits until you have quit it before it puts in the new one. Your texts and settings are left alone, and so are changes of your own in the folder that you built it in: if they stand in the way, it stops and says so. In Windows, write `git pull && npm install && npm run app` in that folder instead.
 
 What has come with each version is in [CHANGELOG.md](CHANGELOG.md).
 

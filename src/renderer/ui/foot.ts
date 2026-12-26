@@ -83,6 +83,7 @@ export class Foot {
     host.equip(view);
     view.dispatch({ selection: { anchor: view.state.doc.length } });
     if (mark) {
+      main.dispatch({ selection: { anchor: writing ? mark.to : mark.from } });
       pointAt(main, { from: mark.from, to: mark.to });
       // It may have ended up under the foot, which has just come.
       requestAnimationFrame(() => this.open?.id === id && main.dispatch({ effects: EditorView.scrollIntoView(mark.from) }));
