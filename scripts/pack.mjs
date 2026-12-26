@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 const run = (command, args) => {
   const { status } = spawnSync(command, args, { stdio: 'inherit', shell: process.platform === 'win32' });
-  if (status) process.exit(status ?? 1);
+  if (status !== 0) process.exit(status ?? 1);
 };
 if (process.platform === 'linux') {
   // This very Node travels with the program.

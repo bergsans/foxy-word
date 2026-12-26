@@ -1,11 +1,6 @@
 #!/bin/sh
-# Opens texts in Foxy Word from a terminal:
-#
-#   foxy chapter.md letter.docx
-#
-# A name that there is no file for begins a new text, and a folder opens in the file panel.
-# This lies inside the program, and `npm run app` makes a link to it. The program is where
-# the link leads.
+# Foxy Word from a terminal. This lies inside the program, and `npm run app` makes a link to
+# it. The program is where the link leads.
 
 here=$0
 while [ -L "$here" ]; do
@@ -16,6 +11,44 @@ while [ -L "$here" ]; do
   esac
 done
 here=$(cd "$(dirname "$here")" && pwd -P)
+
+# What the program was built from, and where. See scripts/build.mjs.
+built() { sed -n "s/^$1 //p" "$here/built" 2>/dev/null; }
+
+case ${1-} in
+  -h | --help)
+    cat <<'END'
+foxy chapter.md letter.docx   opens them, each with a tab
+foxy new-essay.md             begins a new text, if there is no such file
+foxy .                        shows the folder in the file panel
+foxy --update                 fetches the newest version, builds it and puts it in
+foxy --version                tells which one this is
+END
+    exit ;;
+  --version)
+    echo "Foxy Word $(built version)"
+    exit ;;
+  --update)
+    folder=$(built folder)
+    if [ -z "$folder" ]; then
+      echo 'This Foxy Word was not built on your computer. There may be a newer one here:
+
+  https://github.com/bergsans/foxy-word/releases' >&2
+      exit 1
+    fi
+    if [ ! -f "$folder/scripts/update.mjs" ]; then
+      echo "Foxy Word was built in $folder, and that is not there any more. This gets it back:
+
+  git clone https://github.com/bergsans/foxy-word.git \"$folder\"
+  cd \"$folder\" && npm install && npm run app" >&2
+      exit 1
+    fi
+    if ! command -v node >/dev/null; then
+      echo 'Building Foxy Word takes Node.js, and your terminal does not find it: https://nodejs.org' >&2
+      exit 1
+    fi
+    exec node "$folder/scripts/update.mjs" "$(built commit)" ;;
+esac
 
 # The program may be running already, somewhere else.
 new=
