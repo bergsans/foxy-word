@@ -540,6 +540,34 @@ const tests = {
     await again.end();
   },
 
+  async 'shows notes as notes'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'noter.md');
+    await writeFile(file, 'Hatten.[^1] Räven.[^kant]\n\nOch en [länk](https://example.org).\n\n[^1]: Se *boken*, s. 12.\n[^kant]: Ibid.\n');
+    const it = await begin(file, undefined, home);
+    const lines = () => it.page.locator('.cm-line').evaluateAll((all) => all.map((line) => line.innerText.trim()));
+    // The line that one is on is as it is written.
+    assert.deepEqual(await lines(), ['Hatten.[^1] Räven.[^kant]', '', 'Och en länk.', '', '1 Se boken, s. 12.', 'kant Ibid.', '']);
+    await it.keys('jj');
+    assert.deepEqual((await lines()).slice(0, 1), ['Hatten.1 Räven.kant']);
+    assert.deepEqual(await it.page.locator('.md-note').allTextContents(), ['1', 'kant', '1', 'kant']);
+    // Tab does not leave the command line.
+    await it.keys(':');
+    await it.page.keyboard.type('se');
+    await it.page.keyboard.press('Tab');
+    await it.page.keyboard.type('t noconceal');
+    await it.page.keyboard.press('Enter');
+    await it.page.waitForTimeout(200);
+    assert.equal((await lines())[0], 'Hatten.[^1] Räven.[^kant]');
+    // Word has numbers of its own for them in the file, and shows others.
+    await it.command(`e ${join(process.cwd(), 'test/fixtures/pandoc.docx')}`);
+    const note = it.page.locator('.fw-object-note').first();
+    await it.keys('G');
+    assert.equal(await note.textContent(), '1');
+    assert.equal(await note.getAttribute('title'), 'Fotnotens text med kursiv.');
+    await it.end();
+  },
+
   async 'shows the headings, and goes between them'() {
     const home = await mkdtemp(join(tmpdir(), 'foxy-'));
     const file = join(home, 'bok.md');

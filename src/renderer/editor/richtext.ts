@@ -10,6 +10,7 @@ import {
   type Inserted, type Mark, type Para, type Patch, type Rich, type Slice, type Span,
 } from '../../shared/rich';
 import { fontStack } from '../fonts';
+import { noteNumbers, noteText } from '../formats/notes';
 
 // ---------------------------------------------------------------- state
 
@@ -295,11 +296,11 @@ class BreakWidget extends WidgetType {
 }
 
 class ObjectWidget extends WidgetType {
-  constructor(readonly object: DocObject | undefined, readonly scale: number) {
+  constructor(readonly object: DocObject | undefined, readonly scale: number, readonly label = object?.label, readonly about = '') {
     super();
   }
   eq(other: ObjectWidget): boolean {
-    return other.object === this.object && other.scale === this.scale;
+    return other.object === this.object && other.scale === this.scale && other.label === this.label;
   }
   toDOM(): HTMLElement {
     const { object } = this;
@@ -322,8 +323,8 @@ class ObjectWidget extends WidgetType {
       span.append(table);
       span.title = t('word.table');
     } else {
-      span.textContent = object.label ?? t('word.object');
-      span.title = t('word.kept');
+      span.textContent = this.label ?? t('word.object');
+      span.title = this.about || t('word.kept');
     }
     return span;
   }
@@ -363,6 +364,7 @@ function build(view: EditorView): DecorationSet {
   const rich = state.field(richField);
   const meta = state.field(metaField);
   const numbers = markers(rich.lines);
+  const notes = noteNumbers(rich.spans, meta.objects);
   const out: Range<Decoration>[] = [];
   const textSize = parseFloat(getComputedStyle(view.dom).getPropertyValue('--text-size')) || 19;
 
@@ -393,7 +395,9 @@ function build(view: EditorView): DecorationSet {
       if (span.from >= to || span.to <= from) continue;
       if (span.mark === 'object') {
         if (doc.sliceString(span.from, span.from + 1) !== OBJECT) continue;
-        out.push(Decoration.replace({ widget: new ObjectWidget(meta.objects[span.value], textSize / meta.size) }).range(span.from, span.from + 1));
+        const object = meta.objects[span.value];
+        const note = notes.get(span.value);
+        out.push(Decoration.replace({ widget: new ObjectWidget(object, textSize / meta.size, note, note && noteText(meta, object)) }).range(span.from, span.from + 1));
         continue;
       }
       const decoration = decorate(span, meta);

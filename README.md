@@ -16,7 +16,7 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
 - **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
 - **Grammar, when you ask for it.** `space g` has a language model on your own computer read the text and ask about each change. Otherwise it keeps quiet.
-- **Several files at once**, each with a tab, and Vim's own keys to go between them. The next time you start, they are open again, each where you left it.
+- **Several files at once**, each with a tab, and Vim's own keys to go between them. Every file opens where you left it.
 - **All your texts, searched.** `:grep` goes through the whole folder with [ripgrep](https://github.com/BurntSushi/ripgrep), Word files included, and shows every place with the words around it.
 - **What you have changed** since you saved, in the text itself.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.

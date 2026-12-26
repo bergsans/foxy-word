@@ -3,6 +3,7 @@ import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { readDocx } from '../src/renderer/formats/docx-read';
 import { writeDocx, obfuscate } from '../src/renderer/formats/docx-write';
+import { noteNumbers, noteText } from '../src/renderer/formats/notes';
 import { newMeta, type RichDocument } from '../src/shared/document';
 import { BODY, OBJECT, type Span } from '../src/shared/rich';
 
@@ -57,6 +58,10 @@ describe('what the reader understands', () => {
     expect(doc.lines.find((_, i) => doc.text.split('\n')[i] === 'En titel')?.style).toBe('title');
     expect(marked(doc)).toEqual(expect.arrayContaining(['bold:fetstil', 'italic:kursiv', 'code:kod', 'strike:struket', 'link:länk']));
     expect(Object.values(doc.meta.objects).map((o) => o.kind)).toEqual(expect.arrayContaining(['note', 'formula', 'table', 'image']));
+    // Pandoc begins to count at 20 in the file, and still Word shows a 1.
+    const numbers = noteNumbers(doc.spans, doc.meta.objects);
+    expect([...numbers.values()]).toEqual(['1']);
+    expect(noteText(doc.meta, doc.meta.objects[[...numbers.keys()][0]])).toBe('Fotnotens text med kursiv.');
   });
 });
 

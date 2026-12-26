@@ -6,10 +6,10 @@ import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, RichDocument } from '../../shared/document';
 import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { frontmatter } from '../editor/markdown';
-import { plainText } from './docx-read';
 import { formulaAt } from './formula';
 import { runs } from './html';
-import { descend, encode, parseXml } from './xml';
+import { noteNumbers, noteText } from './notes';
+import { encode } from './xml';
 
 // ---------------------------------------------------------------- Markdown → formatted text
 
@@ -284,6 +284,7 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
   const { text, lines, meta } = document;
   const lost = new Set<string>();
   const notes = new Map<string, string>();
+  const noteNames = noteNumbers(document.spans, meta.objects);
   const out: string[] = [];
   /** How far in the text of each open list level starts. */
   const depths: number[] = [];
@@ -300,8 +301,8 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
       return src ? `![${object.label ?? t('word.picture')}](${/[\s()]/.test(src) ? `<${src}>` : src})` : object.label ?? '';
     }
     if (object.kind === 'note') {
-      const name = `${/endnote/.test(object.xml) ? 'end' : ''}${object.label}`;
-      notes.set(name, noteText(meta, object));
+      const name = noteNames.get(id)!;
+      notes.set(name, escapeMarkdown(noteText(meta, object), false));
       return `[^${name}]`;
     }
     return object.kind === 'break' ? '' : escapeMarkdown(object.label ?? '', false);
@@ -424,14 +425,4 @@ function tableText(rows: string[][]): string {
   const columns = Math.max(...rows.map((row) => row.length));
   const line = (row: string[]) => `| ${Array.from({ length: columns }, (_, i) => (row[i] ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '<br>')).join(' | ')} |`;
   return [line(rows[0]), `| ${new Array(columns).fill('---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
-}
-
-/** Footnotes live in a file of their own inside the Word file. */
-function noteText(meta: DocMeta, object: DocObject): string {
-  const kind = /endnote/.test(object.xml) ? 'endnote' : 'footnote';
-  const part = Object.entries(meta.parts ?? {}).find(([path]) => path.endsWith(`/${kind}s.xml`))?.[1];
-  if (!part) return '';
-  for (const element of descend(parseXml(new TextDecoder().decode(part))))
-    if (element.name === `w:${kind}` && element.attrs['w:id'] === object.label) return escapeMarkdown(plainText(element).trim(), false);
-  return '';
 }

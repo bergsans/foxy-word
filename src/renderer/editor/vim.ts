@@ -821,8 +821,9 @@ const lenient = (query: RegExp): RegExp => new RegExp(anyQuotes(query.source).re
   (all, sign?: string, bracket?: string) => sign ?? (bracket ? `\\${bracket}` : all),
 ), query.flags);
 
-/** What it asks on the command line. Its note about regular expressions is left out. */
+/** What it asks on the command line. Its note about regular expressions is left out, and Tab does not leave it. */
 function asked(prompt: Element): Element {
+  prompt.addEventListener('keydown', (event) => (event as KeyboardEvent).key === 'Tab' && event.preventDefault());
   prompt.querySelectorAll(':scope > span + span').forEach((note) => note.remove());
   const word = prompt.querySelector('strong');
   if (word) word.parentElement!.textContent = `${t('vim.replaceWith', { new: word.textContent ?? '' })} `;

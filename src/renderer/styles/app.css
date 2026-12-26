@@ -208,7 +208,8 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .fw-object { display: inline-block; vertical-align: bottom; max-width: 100%; }
 .fw-object img { max-width: 100%; display: block; }
 .fw-object-note, .fw-object-other, .fw-object-formula { color: var(--accent); }
-.fw-object-note { font-size: .7em; vertical-align: super; line-height: 0; }
+.fw-object-note, .md-note { font-size: .7em; vertical-align: super; line-height: 0; }
+.md-note, .md-note .r-link { color: var(--accent); text-decoration: none; }
 .fw-object table { border-collapse: collapse; font-size: .9em; }
 .fw-object td { border: 0 solid var(--hair); border-width: 1px 0; padding: .25em .9em .25em 0; }
 .fw-object tr:first-child td { border-top-color: var(--edge); }

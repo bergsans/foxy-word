@@ -53,6 +53,7 @@ const QUOTE = lineClass('p-quote');
 const CODE = lineClass('p-code');
 const RULE = lineClass('p-rule');
 const META = lineClass('p-meta');
+const NOTE = Decoration.mark({ class: 'md-note' });
 
 function build(view: EditorView, conceal: boolean): DecorationSet {
   const { state } = view;
@@ -94,6 +95,12 @@ function build(view: EditorView, conceal: boolean): DecorationSet {
           out.push(Decoration.line({ class: 'p-item md-item', attributes: { style: `--level:${depth}` } }).range(line.from));
           if (line.from + prefix.length > line.from + lead)
             out.push(Decoration.mark({ class: 'md-bullet' }).range(line.from, line.from + prefix.length));
+        } else if ((name === 'Link' || name === 'LinkReference') && doc.sliceString(from, from + 2) === '[^') {
+          // A note, or what it says further down. Only its number is there to see.
+          const end = from + doc.sliceString(from, to).indexOf(']');
+          if (!conceal || end <= from + 2 || active.has(doc.lineAt(from).number)) return false;
+          out.push(hide.range(from, from + 2), NOTE.range(from + 2, end), hide.range(end, end + (doc.sliceString(end + 1, end + 2) === ':' && doc.lineAt(from).from === from ? 2 : 1)));
+          return false;
         } else if (HIDDEN.has(name) && conceal) {
           const line = doc.lineAt(from);
           if (active.has(line.number)) return;
