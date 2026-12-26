@@ -11,11 +11,12 @@ import { VIM_NEEDS } from '../shared/help';
 import { asLookedUp, lookUp } from '../shared/lookup';
 import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
 import { findPlace, placeIn, type Place as InText } from '../shared/place';
-import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
+import { cut, PAGE_BREAK, type Align, type Rich } from '../shared/rich';
 import { Beside, laterFrom, originIn, originOf, simpleName, takeText, type Made, type Original, type Taken } from './beside';
+import { Copies } from './copies';
 import { aboutText, countWords, fileName, isCode, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
 import { changesIn, compareWith } from './editor/changes';
-import { insertSlice, selectedSlice } from './editor/clipboard';
+import { clipOf, forRegister, put, takeAway, taken, textClip } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
 import { margins } from './editor/focus';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
@@ -28,11 +29,11 @@ import { allWrong, around, mainTongue, putRight, respell, wordAt } from './edito
 import { join, part, undoIn } from './editor/twins';
 import {
   applyMappings, applyVimSettings, attachVim, commandLine, dropVim, enterInsert, fillRegister, leap, leaveInsert, modeOf, pendingKeys, pendingOperator, press,
-  registerText, rest, setEngineOption, setUpVim, turnVim, type VimHost,
+  registerText, rest, setEngineOption, setUpVim, turnVim, type Taken as VimTook, type VimHost,
 } from './editor/vim';
 import { complete } from './complete';
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
-import { fromHtml, toHtml } from './formats/html';
+import { clipFrom, forOthers, isLines, type Clip, type Content as Copied } from './formats/clip';
 import { beginningOf, isWhole, newLatex } from './formats/latex';
 import { latexToMarkdown } from './formats/latex-read';
 import { sameNotes } from './formats/notes';
@@ -41,7 +42,7 @@ import { openPdf, type Pdf } from './pdfjs';
 import { Proof } from './grammar';
 import { Search } from './grep';
 import { Checker, type Tongue } from './spelling';
-import { Clips, type Clip } from './ui/clips';
+import { Clips } from './ui/clips';
 import { h, ICONS } from './ui/dom';
 import { Foot } from './ui/foot';
 import { Companion, FoxWindow } from './ui/fox';
@@ -155,7 +156,15 @@ export class App {
   private readonly companion = new Companion(() => this.act('fox'));
   private readonly start: StartPage;
   private readonly tree: Tree;
-  private readonly clips = new Clips({ choose: (clip) => this.useClip(clip), current: () => registerText(), leave: () => this.focus(), paste: () => this.view && press(this.view, 'p') });
+  private readonly clips = new Clips({
+    // Something from the box becomes what `p` puts in, here and in other programs.
+    choose: (clip) => this.copies.out(clip, { first: true }), current: () => this.copies.known?.text ?? registerText(),
+    leave: () => this.focus(), paste: () => this.view && press(this.view, 'p'),
+  });
+  private readonly copies = new Copies({
+    read: () => this.api.readClipboard(), write: (content) => this.handOver(content),
+    add: (clip, kept) => this.clips.add(clip, kept), shared: () => this.settings.clipboard === 'unnamed',
+  });
   private readonly fox: FoxWindow;
   private readonly beside: Beside;
   private readonly checker = new Checker(() => [...this.docs.flatMap(({ view, twin }) => (twin ? [view, twin.view] : [view])), ...(this.foot.view ? [this.foot.view] : [])].forEach((view) => view.dispatch({ effects: respell.of(null) })));
@@ -178,7 +187,7 @@ export class App {
     this.mac = api.platform === 'mac';
     this.half = this.newHalf();
     this.halves.push(this.half);
-    this.output = new Output((text) => this.insertAfter(text), (text) => this.api.writeClipboard({ text }), () => this.focus());
+    this.output = new Output((text) => this.insertAfter(text), (text) => this.copies.out({ text }), () => this.focus());
     this.start = new StartPage({
       fresh: (format, byMouse) => this.fresh(format, { byMouse }), open: (path) => void this.open(path), recover: (id) => void this.recover(id).then((doc) => void (doc || this.showStart())),
       forget: (id) => void this.api.removeDraft(id).then(() => this.showStart()), act: (id) => this.act(id), command: () => this.commandHere(), back: () => this.turnTo(this.before ?? this.docs[0]),
@@ -249,7 +258,7 @@ export class App {
     this.checker.words = info.words;
     this.framed(!info.fullscreen);
     this.useRc(info.rc);
-    void this.takeClipboard();
+    void this.glance();
     const again = takeAgain() ?? info.again;
     if (again) await this.goOn(again);
     const already = this.docs.length;
@@ -463,14 +472,75 @@ export class App {
       const id = noteAt(view.state, { head: at, onLetter: true });
       if (id) this.foot.show(view, id, { writing });
     }, true);
-    // Cmd+C and Cmd+X go through the browser. Vim should know about them too.
-    for (const event of ['copy', 'cut'] as const) view.contentDOM.addEventListener(event, () => {
-      const slice = selectedSlice(view);
-      if (!slice.text) return;
-      if (!isPlain(slice)) remember(slice, view.state.field(metaField));
-      fillRegister(slice.text);
-      this.clips.add(slice);
+    // Whichever key or menu it was, the computer asks for what is copied here, and gives what is pasted.
+    // The engine has a way of its own to paste, which puts it beside what is marked and begins to write.
+    let middle = false;
+    view.contentDOM.addEventListener('mousedown', ({ button }) => (middle = button === 1), true);
+    for (const kind of ['copy', 'cut', 'paste'] as const) view.contentDOM.addEventListener(kind, (event) => {
+      const { clipboardData: data } = event;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!data) return;
+      if (kind === 'paste') {
+        const content = { text: data.getData('text/plain'), html: data.getData('text/html') };
+        // On Linux the middle button gives what is marked in another window, which nobody has copied.
+        return this.put(view, middle ? clipFrom(content) : this.copies.pasted(content));
+      }
+      this.asked = data;
+      if (kind === 'copy') this.copies.out(taken(view));
+      else takeAway(view, (clip) => this.copies.out(clip));
+      this.asked = undefined;
     }, true);
+    // What is dragged brings its form too. Within one text the editor moves it.
+    view.contentDOM.addEventListener('dragstart', ({ dataTransfer: data }) => {
+      const clip = taken(view);
+      this.dragged = { view, clip };
+      if (clip.form) remember(clip.form, clip.form);
+      const { html } = forOthers(clip);
+      if (html) data?.setData('text/html', html);
+    }, true);
+    view.contentDOM.addEventListener('dragend', () => (this.dragged = undefined));
+    view.contentDOM.addEventListener('drop', (event) => {
+      const { dataTransfer: data, clientX: x, clientY: y } = event;
+      const { dragged } = this;
+      this.dragged = undefined; // What was dragged is not where it was, so nobody says that it is over.
+      if (!data || dragged?.view === view) return;
+      const clip = dragged?.clip ?? clipFrom({ text: data.getData('text/plain'), html: data.getData('text/html') });
+      if (!(clip.text || clip.form)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
+      view.focus();
+      view.dispatch({ selection: { anchor: view.posAtCoords({ x, y }, false) } });
+      put(view, clip);
+    }, true);
+  }
+  private dragged: { view: EditorView; clip: Clip } | undefined;
+  /** Where to put what is copied, as long as the computer waits for it. */
+  private asked: DataTransfer | undefined;
+  private handOver({ text, html }: Copied): void {
+    if (!this.asked) return void this.api.writeClipboard({ text, html }).then((done) => done || this.status.say(t('say.notCopied')));
+    this.asked.setData('text/plain', text);
+    if (html) this.asked.setData('text/html', html);
+  }
+  private put(view: EditorView, clip: Clip | undefined): void {
+    if (clip?.text || clip?.form) put(view, clip);
+    else this.status.say(t('say.nothingCopied'));
+  }
+  /** Vim has copied or cut something. The computer gets it too, when it is something that other programs may want. */
+  private took({ view, text, slice, whole, block, kept, aside }: VimTook): void {
+    if (!text) return;
+    const clip: Clip = !view || block ? { text, block } : slice ? clipOf(view.state, slice, whole) : textClip(view.state, text, view.state.selection.main.from);
+    if (!aside) return this.copies.out(clip, { kept });
+    this.copies.aside();
+    this.clips.add(clip, kept);
+  }
+  /** What has been copied in another program is in the box as soon as somebody comes back from there. */
+  private async glance(): Promise<void> {
+    if (this.settings.clipboard !== 'unnamed') return;
+    const { turn } = this.copies;
+    const content = await this.api.glanceAtClipboard();
+    if (turn === this.copies.turn) this.copies.came(content);
   }
   /** Another document is on the page now, or the same one in another half, and everything around it follows. */
   private settled(doc: OpenDocument): void {
@@ -1413,11 +1483,9 @@ export class App {
           paragraphs: t('say.paragraphs', { count: paragraphs }), minutes: t('say.minutes', { count: Math.max(1, Math.round(words / 220)) }),
         }), true);
       }
-      case 'copy': return this.copy(view);
-      case 'cut':
-        this.copy(view);
-        return view.dispatch(view.state.replaceSelection(''), { userEvent: 'delete.cut' });
-      case 'paste': return void this.paste(view);
+      case 'copy': return this.copies.out(taken(view));
+      case 'cut': return takeAway(view, (clip) => this.copies.out(clip));
+      case 'paste': return this.put(view, this.copies.now());
     }
   }
 
@@ -1520,6 +1588,12 @@ export class App {
     const offered = wrong ? this.offer(view.posAtDOM(wrong)) : (this.offered = undefined);
     const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
     this.wanted = at === null ? undefined : this.wordFor(at);
+    // It is about the place where it is asked for, and about what is marked only there.
+    const { main } = view.state.selection;
+    if (at !== null && (main.empty || at < main.from || at > main.to)) {
+      if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
+      view.dispatch({ selection: { anchor: at } });
+    }
     this.api.contextMenu({ selected: !view.state.selection.main.empty, ...(offered && { wrong: { word: offered.word.word, suggestions: offered.words } }), word: this.wanted?.word });
   }
 
@@ -1577,32 +1651,6 @@ export class App {
     leaveInsert(view);
     if (modeOf(view) !== 'normal') press(view, '<Esc>');
     press(view, '/');
-  }
-
-  private copy(view: EditorView): void {
-    const slice = selectedSlice(view);
-    if (!slice.text) return;
-    this.copied(slice);
-    fillRegister(slice.text);
-  }
-  /** Everything that is copied and cut goes to the computer's own clipboard, whichever way it was done. */
-  private copied(slice: Clip, kept = true): void {
-    const rich = this.view && slice.lines && slice.spans && !isPlain(slice as Slice);
-    const meta = this.view?.state.field(metaField, false);
-    if (rich) remember(slice as Slice, meta);
-    this.api.writeClipboard({ text: slice.text, html: rich ? toHtml(slice as Slice, meta) : undefined });
-    this.clips.add(slice, kept);
-  }
-  /** Something from the box of copies becomes what `p` puts in, here and in other programs. */
-  private useClip(clip: Clip): void {
-    fillRegister(clip.text);
-    this.copied(clip);
-  }
-  private async paste(view: EditorView): Promise<void> {
-    const { text, html } = await this.api.readClipboard();
-    const slice = html && isRich(view.state) ? fromHtml(html) : undefined;
-    if (slice?.text) insertSlice(view, slice);
-    else if (text) view.dispatch(view.state.replaceSelection(text.replace(/\r\n?/g, '\n')), { userEvent: 'input.paste', scrollIntoView: true });
   }
 
   /** Shortcuts that work in every mode. Returns true when the event has been taken care of. */
@@ -1949,7 +1997,14 @@ export class App {
       complete: (input, by) => (by ? void this.wild.step(input, by) : this.wild.hide()),
       settings: () => this.settings,
       act: (id) => this.act(id),
-      copied: (slice, kept) => this.copied(slice, kept),
+      copied: (what) => this.took(what),
+      aside: () => this.copies.aside(),
+      provide: (view, computers, spot, lines) => {
+        const clip = computers ? this.copies.now() : this.copies.forFirst();
+        if (!clip) return;
+        const whole = isLines(clip) || (!!clip.apart && !!lines && view.state.doc.lineAt(lines.from).length > 0);
+        fillRegister(forRegister(view.state, clip, (whole && lines) || spot, whole), { computers, whole, block: clip.block });
+      },
       changed: () => this.refresh(),
       version: () => this.version,
       command: {
@@ -2061,7 +2116,13 @@ export class App {
       if (event.target instanceof Element && event.target.closest('dialog, .cm-editor')) return;
       this.shortcut(event);
     });
-    window.addEventListener('focus', () => void this.takeClipboard());
+    window.addEventListener('focus', () => {
+      this.copies.away();
+      void this.glance();
+    });
+    navigator.clipboard?.addEventListener('clipboardchange', () => void (this.copies.heard() && this.glance()));
+    // Somebody has copied something that is not in a text, such as what the fox said.
+    for (const kind of ['copy', 'cut']) document.addEventListener(kind, () => this.copies.away());
     // Files can be dropped anywhere.
     const files = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
     window.addEventListener('dragover', (event) => {
@@ -2085,23 +2146,6 @@ export class App {
     }));
     document.fonts.ready.then(() => this.measure());
     this.page.addEventListener('mousedown', () => !this.menu.isOpen || this.menu.hide());
-  }
-
-  /** What was copied in another program is there for `p`, in Vim's first register. */
-  private async takeClipboard(): Promise<void> {
-    if (this.settings.clipboard !== 'unnamed') return;
-    const { text, html } = await this.api.readClipboard();
-    const plain = text.replace(/\r\n?/g, '\n');
-    if (!plain || plain.replace(/\n$/, '') === registerText().replace(/\n$/, '')) return;
-    const slice = html ? fromHtml(html) : undefined;
-    if (slice?.text && !isPlain(slice)) {
-      remember(slice);
-      fillRegister(slice.text);
-      this.clips.add(slice);
-    } else {
-      fillRegister(plain);
-      this.clips.add({ text: plain });
-    }
   }
 
   /** For `:` from the system's menu. */

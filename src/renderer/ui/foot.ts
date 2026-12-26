@@ -72,7 +72,7 @@ export class Foot {
     this.open = { main, id, before, text: main.state.doc, fresh, writing };
     // A note is small, and needs nothing that helps with finding the way in a long text.
     const settings = (): Settings => ({ ...host.settings(), number: false, relativenumber: false, cursorline: false, typewriter: false, focus: 'off' });
-    const view: EditorView = createEditor(this.frame, { format: 'docx', text, rich: { lines, spans: looks }, meta: { font: meta.font, size: Math.round(meta.size * 0.84), paragraphs: 'space', gap: 0, objects }, hint: text ? undefined : t('notes.write') }, {
+    const view: EditorView = createEditor(this.frame, { format: 'docx', note: true, text, rich: { lines, spans: looks }, meta: { font: meta.font, size: Math.round(meta.size * 0.84), paragraphs: 'space', gap: 0, objects }, hint: text ? undefined : t('notes.write') }, {
       settings, checker: host.checker, key: (event) => host.key(event),
       changed: (changed) => {
         if (changed && this.view === view) this.tell();

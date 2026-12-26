@@ -24,6 +24,7 @@ describe('typographic signs', () => {
   });
   it('leaves rules and settings in Markdown alone', () => {
     expect(type('---', 'sv', true)).toBe('---');
+    expect(type('| --- | :---: |', 'sv', true)).toBe('| --- | :---: |');
     expect(type('ord -- ord', 'sv', true)).toBe('ord – ord');
   });
 });

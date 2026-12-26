@@ -30,7 +30,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       label: t('bar.edit'),
       submenu: [
         item(t('bar.undo'), 'undo', 'CmdOrCtrl+Z'), item(t('bar.redo'), 'redo', 'CmdOrCtrl+Shift+Z'), line,
-        { label: t('bar.cut'), role: 'cut' }, { label: t('bar.copy'), role: 'copy' }, { label: t('bar.paste'), role: 'paste' }, item(t('bar.selectAll'), 'select-all', 'CmdOrCtrl+A'), line,
+        { label: t('bar.cut'), role: 'cut' }, { label: t('bar.copy'), role: 'copy' }, { label: t('bar.paste'), role: 'paste' }, { label: t('bar.pastePlain'), role: 'pasteAndMatchStyle', accelerator: 'CmdOrCtrl+Shift+V' }, item(t('bar.selectAll'), 'select-all', 'CmdOrCtrl+A'), line,
         item(t('bar.find'), 'search', 'CmdOrCtrl+F'), item(t('bar.count'), 'count'), line, item(t('bar.lookUp'), 'look-up'), item(t('bar.grammar'), 'grammar', 'CmdOrCtrl+Shift+G'),
       ],
     },

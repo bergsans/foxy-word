@@ -92,7 +92,7 @@ Something else is better if several people write in the same text at once, if yo
 ### The rest of the computer
 
 - **[Shell scripts](#scripts).** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
-- **One clipboard**, shared with the computer, and a box that shows what you have copied. `space y`
+- **One clipboard**, shared with the computer. The formatting comes along both ways, as Markdown where that is what you write, and a box shows what you have copied. `space y`
 - **`foxy` in the terminal** opens a text or a folder, in tmux too, and `foxy --update` fetches a newer version.
 - **[A fox](#the-fox)** who answers questions about the keys and the program, and about nothing else. `space ?`
 

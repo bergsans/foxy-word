@@ -1,7 +1,7 @@
 {
   "name": "foxy-word",
   "productName": "Foxy Word",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "A distraction-free word processor with Vim keybindings, for Markdown, Word and LaTeX, with a fox you can ask for help.",
   "author": "bergsans",

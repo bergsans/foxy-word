@@ -324,7 +324,9 @@
     "pdfAgain": "{{name}} är klar. Den som fanns förut heter nu {{old}}.",
     "pdfLeft": "{{name}} fanns redan och är orörd, eftersom LaTeX inte finns på den här datorn.",
     "oldPdf": "{{name}}-original",
-    "noPdf": "Det blev ingen PDF: {{reason}}"
+    "noPdf": "Det blev ingen PDF: {{reason}}",
+    "notCopied": "Det gick inte att lägga det i datorns urklipp. Det finns kvar här: p klistrar in det.",
+    "nothingCopied": "Det finns ingen text i urklipp."
   },
   "shell": {
     "missing": "Skriv ett kommando efter !",
@@ -447,6 +449,7 @@
     "cut": "Klipp ut",
     "copy": "Kopiera",
     "paste": "Klistra in",
+    "pastePlain": "Klistra in utan format",
     "selectAll": "Markera allt",
     "find": "Sök",
     "count": "Räkna ord",
@@ -1036,17 +1039,17 @@
       },
       "copy": {
         "title": "Kopiera",
-        "more": "y kopierar det du pekar ut: yiw ordet, yis meningen, yap stycket, yy raden. Det hamnar i datorns vanliga urklipp, med formateringen.",
+        "more": "y kopierar det du pekar ut: yiw ordet, yis meningen, yap stycket, yy raden. Det hamnar i datorns vanliga urklipp. Andra program får med formateringen, från MD också.",
         "words": "kopiera yank urklipp copy"
       },
       "paste": {
         "title": "Klistra in",
-        "more": "p klistrar in efter markören och P före. Det som ligger i datorns urklipp är alltid det som klistras in.",
-        "words": "klistra in paste sätt in urklipp"
+        "more": "p klistrar in efter markören och P före, alltid det som kopierades senast, här eller i ett annat program. Formateringen följer med, och i MD skrivs den som Markdown. Markera något först för att klistra in i stället för det. Utan formatering: högerklicka, eller tryck ⇧⌘V på en Mac.",
+        "words": "klistra in paste sätt in urklipp utan formatering annat program webbsida"
       },
       "cut": {
         "title": "Klippa ut",
-        "more": "Allt du raderar med d hamnar i urklipp. Klistra in det med p.",
+        "more": "Det du raderar med d hamnar i urklipp, och p klistrar in det. Det du ändrar med c, eller tar bort en bokstav i taget med x, lägger sig inte där. Då ger p det du tog bort, och det vanliga kortkommandot för Klistra in det som låg i urklipp.",
         "words": "klipp ut cut flytta"
       },
       "move-paragraph": {
@@ -1181,7 +1184,7 @@
       },
       "link": {
         "title": "Länk",
-        "more": "Skrivs så i MD. I DOC följer länkar med när du klistrar in text.",
+        "more": "Skrivs så här i MD. Markera några ord och klistra in en adress, så leder orden dit, både i MD och i DOC.",
         "words": "länka webbadress url hyperlänk"
       },
       "indent-style": {

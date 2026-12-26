@@ -324,7 +324,9 @@
     "pdfAgain": "{{name}} is ready. The one that was there before is called {{old}} now.",
     "pdfLeft": "{{name}} was there already and has been left alone, since there is no LaTeX on this computer.",
     "oldPdf": "{{name}}-original",
-    "noPdf": "There was no PDF: {{reason}}"
+    "noPdf": "There was no PDF: {{reason}}",
+    "notCopied": "It could not be put on the computer’s clipboard. It is still here: p pastes it.",
+    "nothingCopied": "There is no text on the clipboard."
   },
   "shell": {
     "missing": "Type a command after !",
@@ -447,6 +449,7 @@
     "cut": "Cut",
     "copy": "Copy",
     "paste": "Paste",
+    "pastePlain": "Paste Without Formatting",
     "selectAll": "Select All",
     "find": "Find",
     "count": "Count Words",
@@ -1036,17 +1039,17 @@
       },
       "copy": {
         "title": "Copy",
-        "more": "y copies what you point out: yiw the word, yis the sentence, yap the paragraph, yy the line. It goes to the computer’s usual clipboard, formatting included.",
+        "more": "y copies what you point out: yiw the word, yis the sentence, yap the paragraph, yy the line. It goes to the computer’s usual clipboard. Other programs get the formatting too, from MD as well.",
         "words": "copy yank clipboard"
       },
       "paste": {
         "title": "Paste",
-        "more": "p pastes after the cursor and P before it. What is on the computer’s clipboard is always what gets pasted.",
-        "words": "paste put insert clipboard"
+        "more": "p pastes after the cursor and P before it, always what was copied last, here or in another program. The formatting comes along, and in MD it is written as Markdown. Mark something first to paste in its place. Without formatting: right-click, or press ⇧⌘V on a Mac.",
+        "words": "paste put insert clipboard without formatting plain another program web page"
       },
       "cut": {
         "title": "Cut",
-        "more": "Everything you delete with d goes to the clipboard. Paste it with p.",
+        "more": "What you delete with d goes to the clipboard, and p pastes it. What you change with c, or delete a letter at a time with x, does not. Then p gives you what you took away, and the usual shortcut for Paste what was on the clipboard.",
         "words": "cut move clip"
       },
       "move-paragraph": {
@@ -1181,7 +1184,7 @@
       },
       "link": {
         "title": "Link",
-        "more": "Written like this in MD. In DOC, links come along when you paste text.",
+        "more": "Written like this in MD. Mark some words and paste an address, and the words lead there, in MD and in DOC.",
         "words": "link web address url hyperlink"
       },
       "indent-style": {

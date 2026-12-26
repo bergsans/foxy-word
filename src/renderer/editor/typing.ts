@@ -48,8 +48,8 @@ export function improve(before: string, typed: string, quotes: Language, markdow
   if (typed === '"') return { remove: 0, insert: quotes === 'sv' ? '”' : opening ? '“' : '”' };
   if (typed === "'") return { remove: 0, insert: quotes === 'sv' ? '’' : opening ? '‘' : '’' };
   if (typed === '.' && /(?:^|[^.])\.\.$/.test(before)) return { remove: 2, insert: '…' };
-  // In Markdown a line of hyphens is a rule, so there has to be something before them.
-  if (typed === '-' && /[^-]-$/.test(before) && (!markdown || before.trim().length > 1)) return { remove: 1, insert: '–' };
+  // In Markdown a line of hyphens is a rule, or a part of a table, so there have to be words before them.
+  if (typed === '-' && /[^-]-$/.test(before) && (!markdown || /[^\s|:-]/.test(before))) return { remove: 1, insert: '–' };
   if (typed === '-' && /–$/.test(before)) return { remove: 1, insert: '—' };
   return undefined;
 }

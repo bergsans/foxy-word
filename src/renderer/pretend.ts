@@ -155,7 +155,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.0', files: open ? [`${home}/${open}`] : [],
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.1', files: open ? [`${home}/${open}`] : [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -232,8 +232,9 @@ export function pretend(): void {
     scripts: async () => scripts,
     openScriptFolder: () => {},
     pathOf: () => '',
-    readClipboard: async () => ({ text: '', html: '' }),
-    writeClipboard: ({ text }) => void navigator.clipboard?.writeText(text).catch(() => {}),
+    readClipboard: () => ({ text: '', html: '' }),
+    glanceAtClipboard: async () => ({ text: '', html: '' }),
+    writeClipboard: async ({ text }) => (await navigator.clipboard?.writeText(text).then(() => true, () => false)) ?? false,
     openLink: (url) => void window.open(url),
     foxState: async () => brain,
     foxFetch: (model) => {

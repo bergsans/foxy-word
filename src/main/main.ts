@@ -172,10 +172,36 @@ function contextMenu(window: BrowserWindow, { selected, wrong, word }: Parameter
     items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: wrong.word }), click: act('learn') }, { type: 'separator' });
   }
   if (word) items.push({ label: t('dialog.lookUp', { word: word.length > 30 ? `${word.slice(0, 28)}…` : word }), click: act('look-up-there') }, { type: 'separator' });
-  if (selected) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
-  items.push({ label: t('bar.paste'), click: act('paste') });
+  // A Mac lets a program read the clipboard without asking when it is one of the computer's own commands that wants it.
+  const own = (role: 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle', label: string): MenuItemConstructorOptions => (mac ? { label, role } : { label, click: () => window.webContents[role]() });
+  if (selected) items.push(own('cut', t('bar.cut')), own('copy', t('bar.copy')));
+  items.push(own('paste', t('bar.paste')), own('pasteAndMatchStyle', t('bar.pastePlain')));
   if (selected) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
   Menu.buildFromTemplate(items).popup({ window });
+}
+
+// ---------------------------------------------------------------- the clipboard
+
+/** Whatever is read has to wait for what was written just before. */
+let writing: Promise<unknown> = Promise.resolve();
+/** The last time it was read, somebody had to say yes to it first, or it had to come from a telephone. */
+let slow = false;
+/** How the programs that keep passwords say that something is not to be collected. */
+const SECRET = ['org.nspasteboard.ConcealedType', 'x-kde-passwordManagerHint', 'ExcludeClipboardContentFromMonitorProcessing'];
+const NOTHING = { text: '', html: '' };
+const within = <T>(ms: number, work: Promise<T>, otherwise: T): Promise<T> => Promise.race([work, new Promise<T>((done) => setTimeout(done, ms, otherwise))]);
+const holds = (type: string): Promise<boolean> => clipboard.has(type).catch(() => false);
+
+/** `idly`: nobody has asked to paste anything yet. */
+async function onClipboard(idly: boolean): Promise<typeof NOTHING> {
+  await within(500, writing, undefined);
+  if (idly && (slow || (await Promise.all(SECRET.map((name) => holds(`electron application/osclipboard;format="${name}"`)))).includes(true))) return NOTHING;
+  const began = performance.now();
+  const text = await clipboard.readText().catch(() => '');
+  const items = (await holds('text/html')) ? await clipboard.read().catch(() => []) : [];
+  const html = await items.find(({ types }) => types.includes('text/html'))?.getType('text/html').then((blob) => blob.text()).catch(() => '');
+  slow ||= performance.now() - began > 600;
+  return { text, html: html ?? '' };
 }
 
 // ---------------------------------------------------------------- what the page may ask for
@@ -353,12 +379,23 @@ function listen(): void {
   answer('scripts', () => scripts());
   obey('openScriptFolder', () => void scripts().then(() => shell.openPath(scriptFolder())));
 
-  answer('readClipboard', async () => {
-    const text = await clipboard.readText().catch(() => '');
-    const item = (await clipboard.read().catch(() => [])).find(({ types }) => types.includes('text/html'));
-    return { text, html: item ? await item.getType('text/html').then((blob) => blob.text()).catch(() => '') : '' };
+  // The window stands still until it gets an answer, so it always has to get one. On a Mac somebody may have to think about it first.
+  ipcMain.on('foxy:readClipboard', (event) => {
+    const say = (it: typeof NOTHING) => void (event.returnValue = it);
+    try {
+      asker(event);
+      within(mac ? 60_000 : 3000, onClipboard(false), NOTHING).then(say, () => say(NOTHING));
+    } catch {
+      say(NOTHING);
+    }
   });
-  obey('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => void clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]).catch(() => {}));
+  answer('glanceAtClipboard', () => onClipboard(true));
+  answer('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => {
+    const done = writing.then(() => clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]))
+      .catch(() => clipboard.writeText(text)).then(() => true, () => false);
+    writing = done;
+    return done;
+  });
   obey('openLink', (_open, url: string) => openLink(url));
   obey('capsOff', () => capsOff());
   obey('contextMenu', ({ window }, { selected, wrong, word }: Parameters<FoxyApi['contextMenu']>[0]) =>

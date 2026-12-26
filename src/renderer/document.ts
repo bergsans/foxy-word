@@ -134,6 +134,17 @@ export async function writeDocument(state: EditorState, target: FileKind, settin
   return { bytes: encode(text), lost, pictures };
 }
 
+/** A picture as an address with the whole picture in it, for programs that cannot look for it here. */
+export function pictureAddress(meta: DocMeta, { xml }: DocObject): string | undefined {
+  const relation = /r:(?:embed|link)="([^"]+)"/.exec(xml)?.[1];
+  const part = relation && pictureOf(meta, relation);
+  if (!part) return undefined;
+  const data = meta.parts![part];
+  let letters = '';
+  for (let at = 0; at < data.length; at += 8192) letters += String.fromCharCode(...data.subarray(at, at + 8192));
+  return `data:image/${pictureKind(data) ?? (/\.svg$/i.test(part) ? 'svg+xml' : 'png')};base64,${btoa(letters)}`;
+}
+
 /** Finds the file behind a relationship in the main part of a Word document. */
 function pictureOf(meta: DocMeta, relation: string): string | undefined {
   for (const [path, data] of Object.entries(meta.parts ?? {})) {

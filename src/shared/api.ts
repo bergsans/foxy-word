@@ -201,8 +201,12 @@ export interface FoxyApi {
   scripts(): Promise<Script[]>;
   openScriptFolder(): void;
 
-  readClipboard(): Promise<{ text: string; html: string }>;
-  writeClipboard(content: { text: string; html?: string }): void;
+  /** What is on the computer's clipboard. It is there at once, since the next key may be waiting for it. */
+  readClipboard(): { text: string; html: string };
+  /** The same when nobody has asked for it yet. It says nothing when it is a password, or when the computer would have to ask somebody first. */
+  glanceAtClipboard(): Promise<{ text: string; html: string }>;
+  /** Whether it got there. */
+  writeClipboard(content: { text: string; html?: string }): Promise<boolean>;
   openLink(url: string): void;
 
   foxState(model: string): Promise<FoxState>;

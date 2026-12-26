@@ -51,6 +51,21 @@ async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=
   };
 }
 
+/** Somebody copies something in another program, and comes back. */
+async function elsewhere({ app, page }, text, html) {
+  await app.evaluate(({ clipboard, ClipboardItem }, [plain, formed]) => clipboard.write([new ClipboardItem({ 'text/plain': plain, ...(formed && { 'text/html': formed }) })]), [text, html]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(150);
+}
+/** What the menu does, and on a Mac also Cmd+C, Cmd+X and Cmd+V. */
+async function menu({ app, page }, what) {
+  await app.evaluate(({ BrowserWindow }, name) => BrowserWindow.getAllWindows()[0].webContents[name](), what);
+  await page.waitForTimeout(120);
+}
+const onClipboard = ({ app }) => app.evaluate(async ({ clipboard }) => ({
+  text: await clipboard.readText(), html: (await clipboard.has('text/html')) ? await (await (await clipboard.read())[0].getType('text/html')).text() : '',
+}));
+
 /** The PDF is ready, and the program has said so. */
 const made = (it, message) => it.page.waitForFunction((source) => new RegExp(source, 'u').test(document.querySelector('.bar-message').textContent), message.source, { timeout: 90_000 });
 
@@ -1142,7 +1157,7 @@ const tests = {
 
   async 'shares the clipboard with other programs'() {
     const it = await begin();
-    const clipboard = () => it.app.evaluate(({ clipboard: c }) => c.readText());
+    const clipboard = async () => (await onClipboard(it)).text;
     await it.keys('d');
     await it.keys('iEtt två tre<Esc>');
     await it.keys('0yiw');
@@ -1152,9 +1167,7 @@ const tests = {
     await it.page.waitForTimeout(150);
     assert.equal(await clipboard(), 'två');
     // From somewhere else, and into Vim's first register.
-    await it.app.evaluate(({ clipboard: c }) => c.writeText('utifrån'));
-    await it.page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await it.page.waitForTimeout(200);
+    await elsewhere(it, 'utifrån');
     await it.keys('$p');
     assert.match(await it.text(), /utifrån$/);
     // The box of copies: click one and it is the one that is pasted.
@@ -1170,6 +1183,142 @@ const tests = {
     assert.match(await it.text(), /utifrånEtt$/);
     await it.keys('<Space>y');
     assert.equal(await it.page.locator('.clips').isVisible(), false);
+    // What is only changed or crossed out does not push out what somebody has copied somewhere else.
+    await elsewhere(it, 'hatt');
+    await it.keys('ccett<Esc>0xp');
+    assert.equal(await it.text(), 'tet');
+    assert.equal(await clipboard(), 'hatt');
+    await it.keys('"+p');
+    assert.equal(await it.text(), 'tehattt');
+    // A password is pasted when somebody wants it, and is not in the box before that.
+    await it.app.evaluate(({ clipboard: c, ClipboardItem }) => c.write([new ClipboardItem({ 'text/plain': 'hemligt', 'electron application/osclipboard;format="x-kde-passwordManagerHint"': 'secret' })]));
+    await it.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await it.page.waitForTimeout(150);
+    await it.keys('<Space>y');
+    assert.equal((await it.page.locator('.clip-text').allTextContents()).includes('hemligt'), false);
+    await it.keys('<Esc>');
+    await it.keys('$p');
+    assert.equal(await it.text(), 'tehattthemligt');
+    await it.end();
+  },
+
+  async 'pastes in place of what is marked, and leaves one where one was'() {
+    const it = await begin();
+    for (const key of ['m', 'd']) {
+      await it.keys(key);
+      await it.keys('iett två tre<Esc>0');
+      await elsewhere(it, 'hatt');
+      const paste = async (keys, text, mode) => {
+        await it.keys(keys);
+        await menu(it, 'paste');
+        assert.deepEqual([keys, await it.text(), await it.mode()], [keys, text, mode]);
+        await it.keys('<Esc>uuu0');
+        if (await it.text() !== 'ett två tre') await it.keys('ccett två tre<Esc>0');
+      };
+      await paste('wviw', 'ett hatt tre', 'NORMAL');
+      await paste('w', 'ett hatttvå tre', 'NORMAL');
+      await paste('$', 'ett två trehatt', 'NORMAL');
+      await paste('V', 'hatt', 'NORMAL');
+      await paste('wi', 'ett hatttvå tre', 'INSERT');
+      await paste('wciw', 'ett hatt tre', 'INSERT');
+      // It is one thing to take back.
+      await it.keys('wciw');
+      await menu(it, 'paste');
+      await it.keys('<Esc>u');
+      assert.equal(await it.text(), 'ett två tre');
+      // Cut and copied the same way.
+      await it.keys('0viw');
+      await menu(it, 'cut');
+      assert.deepEqual([await it.text(), await it.mode(), (await onClipboard(it)).text], [' två tre', 'NORMAL', 'ett']);
+      await it.keys('wviw');
+      await menu(it, 'copy');
+      assert.deepEqual([await it.mode(), (await onClipboard(it)).text], ['VISUAL', 'två']);
+      await it.keys('<Esc>$p');
+      assert.equal(await it.text(), ' två tretvå');
+      // Several paragraphs do not go into the middle of a word.
+      await it.keys('0Dhxiord<Esc>');
+      await elsewhere(it, 'en\n\nannan');
+      await it.keys('0lp');
+      assert.equal(await it.text(), key === 'm' ? 'ord\n\nen\n\nannan' : 'ord\nen\n\nannan');
+      // An address leads somewhere.
+      await elsewhere(it, 'https://example.org/');
+      await it.keys('ggviw');
+      await menu(it, 'paste');
+      assert.equal(await it.page.locator('.half.is-current .r-link', { hasText: 'ord' }).count(), 1);
+      await it.command('e!');
+      await it.keys('<Space>n');
+    }
+    await it.end();
+  },
+
+  async 'brings the form along to other programs and back'() {
+    const it = await begin(undefined, 'set nofullscreen\nset theme=acme\nset language=sv\nset noconceal\n');
+    const page = ['Rubrik\nEn räv i hatt.\n\nEtt stycke till.\n\n', `<h2 style="font-weight: 700">Rubrik</h2><p>En <b>räv</b> i <a href="https://example.org/hatt">hatt</a>.</p><p>Ett stycke till.</p><br class="Apple-interchange-newline">`];
+    const written = '## Rubrik\n\nEn **räv** i [hatt](https://example.org/hatt).\n\nEtt stycke till.';
+    const formed = '<h2>Rubrik</h2><p>En <b>räv</b> i <a href="https://example.org/hatt">hatt</a>.</p><p>Ett stycke till.</p>';
+    // To Markdown, with either of the two ways to paste.
+    await it.keys('m');
+    await elsewhere(it, ...page);
+    await it.keys('p');
+    assert.equal(await it.text(), written);
+    await it.keys('uiText <Esc>');
+    await menu(it, 'paste');
+    assert.equal(await it.text(), `Text \n\n${written}`);
+    await it.keys('uA');
+    await menu(it, 'pasteAndMatchStyle');
+    assert.equal(await it.text(), 'Text Rubrik\nEn räv i hatt.\n\nEtt stycke till.\n\n');
+    // From Markdown, as it is written and as it looks. In a piece of a program there is nothing to look at.
+    await it.keys('<Esc>ggVGp');
+    assert.equal(await it.text(), written);
+    await it.keys('ggyG');
+    await it.page.waitForTimeout(150);
+    const out = await onClipboard(it);
+    assert.deepEqual([out.text, out.html.replace(/^(?:<meta[^>]*>)+/, '')], [`${written}\n`, formed]);
+    await it.keys('Go<CR>```<CR># not a *heading*<CR>```<Esc>kyy');
+    await it.page.waitForTimeout(150);
+    assert.deepEqual(await onClipboard(it), { text: '# not a *heading*\n', html: '' });
+    // To a Word document, and from it.
+    await it.keys('ggy4j<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.keys('d');
+    await it.keys('pggdd');
+    assert.equal(await it.text(), 'Rubrik\nEn räv i hatt.\nEtt stycke till.');
+    assert.deepEqual([await it.page.locator('.half.is-current .p-h2').count(), await it.page.locator('.half.is-current .r-bold').textContent()], [1, 'räv']);
+    await it.keys('ggVG');
+    await menu(it, 'copy');
+    assert.deepEqual((({ text, html }) => [text, html.replace(/^(?:<meta[^>]*>)+/, '')])(await onClipboard(it)), ['Rubrik\nEn räv i hatt.\nEtt stycke till.\n', formed]);
+    // A word is only a word, wherever it stands.
+    await it.keys('<Esc>gg0yiw');
+    await it.page.waitForTimeout(150);
+    assert.deepEqual(await onClipboard(it), { text: 'Rubrik', html: '' });
+    // What is dropped from another program.
+    const at = await it.page.locator('.half.is-current .cm-line').last().boundingBox();
+    await it.page.evaluate(({ x, y }) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData('text/plain', 'Mer: ');
+      dataTransfer.setData('text/html', '<i>Mer</i>:&nbsp;');
+      document.elementFromPoint(x, y).dispatchEvent(new DragEvent('drop', { dataTransfer, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    }, { x: at.x + 1, y: at.y + at.height / 2 });
+    assert.match(await it.text(), /\nMer: Ett stycke till\.$/);
+    assert.equal(await it.page.locator('.half.is-current .r-italic').textContent(), 'Mer');
+    await it.end();
+  },
+
+  async 'cuts the last lines of a text as whole lines'() {
+    const it = await begin();
+    for (const key of ['m', 'd']) {
+      await it.keys(key);
+      await it.keys('iett<Esc>otvå<Esc>otre<Esc>dd');
+      assert.equal(await it.text(), 'ett\ntvå');
+      await it.keys('ggP');
+      assert.equal(await it.text(), 'tre\nett\ntvå');
+      await it.keys('jdG');
+      assert.equal(await it.text(), 'tre');
+      await it.keys('p');
+      assert.equal(await it.text(), 'tre\nett\ntvå');
+      await it.keys('<Space>n');
+      await it.page.waitForSelector('.start:not([hidden])');
+    }
     await it.end();
   },
 
@@ -1289,7 +1438,7 @@ const tests = {
     await it.page.mouse.click(page.x + page.width * 0.63, page.y + page.height * 0.283);
     await it.page.waitForTimeout(300);
     await it.keys('yy');
-    assert.match(await it.page.evaluate(() => window.foxy.readClipboard().then(({ text }) => text)), /Method/);
+    assert.match(await it.page.evaluate(() => window.foxy.readClipboard().text), /Method/);
     // Once it is saved, the PDF is made from it, and the one that it was taken from has another name.
     await it.command(`w ${join(home, 'article.tex')}`);
     await made(it, /^article\.pdf is ready\. The one that was there before is called article-original\.pdf now\.$/);
@@ -1474,7 +1623,7 @@ const tests = {
     // Where nothing is wrong there is nothing to suggest.
     await it.page.locator('.cm-line', { hasText: 'Om stavning' }).click({ button: 'right' });
     await it.page.waitForTimeout(200);
-    assert.deepEqual(await it.app.evaluate(() => globalThis.shown.map(({ label }) => label).filter(Boolean)), ['Klistra in']);
+    assert.deepEqual(await it.app.evaluate(() => globalThis.shown.map(({ label }) => label).filter(Boolean)), ['Klistra in', 'Klistra in utan format']);
     // Off and on again.
     await it.keys('<Esc>');
     await it.keys('<Space>S');

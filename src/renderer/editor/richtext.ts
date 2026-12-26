@@ -29,19 +29,25 @@ export const fromRegister = Annotation.define<boolean>();
 
 /** Remembers formatting for text in the registers, which can only hold plain text. */
 const remembered = new Map<string, Slice>();
-/** The notes in it, with everything that they say, so that they can go to another document. */
+/** What stands in it as one character, when that can go to another document. */
 const carried = new Map<string, DocObject>();
-export function remember(slice: Slice, meta?: DocMeta): void {
+type Belongings = Pick<DocMeta, 'objects' | 'parts'>;
+/** What stands in a piece of a document as one character. The notes have everything that they say with them. */
+export function belongings({ spans }: Slice, meta: Belongings): DocMeta['objects'] {
+  return Object.fromEntries(spans.flatMap(({ mark, value }) => {
+    const object = mark === 'object' ? meta.objects[value] : undefined;
+    if (object?.kind !== 'note') return object ? [[value, object]] : [];
+    const { text, lines, spans: looks } = noteOf(meta, object);
+    return [[value, newNote({ text, lines, spans: looks.filter((span) => span.mark !== 'object' && span.mark !== 'anchor'), objects: {} }, noteKind(object))]];
+  }));
+}
+/** A table that does not lean on the styles of its file. Pictures always belong to the file that they are in. */
+const isLoose = ({ rows, xml }: DocObject): boolean => !!rows && !/\b(?:r:(?:id|embed|link)|w:(?:tblStyle|pStyle|rStyle|numId))\b/.test(xml);
+export function remember(slice: Slice, meta?: Belongings): void {
   const key = slice.text.replace(/\n$/, '');
   remembered.delete(key);
   if (isPlain(slice)) return;
-  for (const { mark, value } of slice.spans) {
-    const object = mark === 'object' ? meta?.objects[value] : undefined;
-    if (object?.kind !== 'note') continue;
-    // Pictures and such belong to the file that they are in.
-    const { text, lines, spans } = noteOf(meta!, object);
-    carried.set(value, newNote({ text, lines, spans: spans.filter((span) => span.mark !== 'object' && span.mark !== 'anchor'), objects: {} }, noteKind(object)));
-  }
+  for (const [id, object] of Object.entries(meta ? belongings(slice, meta) : {})) if (object.kind === 'note' || isLoose(object)) carried.set(id, object);
   remembered.set(key, slice);
   if (remembered.size > 60) remembered.delete(remembered.keys().next().value!);
 }
@@ -78,15 +84,16 @@ export function recall(text: string): Slice | undefined {
 
 /**
  * A note that is put in from somewhere else comes with what it says, and a copy of one that is
- * still there becomes a note of its own.
+ * still there becomes a note of its own. A table comes along too.
  */
 export function withNotes(state: EditorState, slice: Slice): { slice: Slice; effects: StateEffect<unknown>[] } {
   const { objects } = state.field(metaField);
   const there = new Set(state.field(richField).spans.filter(({ mark }) => mark === 'object').map(({ value }) => value));
   const effects: StateEffect<unknown>[] = [];
   const spans = slice.spans.map((span) => {
-    const object = span.mark === 'object' ? (objects[span.value] ?? carried.get(span.value)) : undefined;
-    if (object?.kind !== 'note' || (objects[span.value] && !there.has(span.value))) {
+    const known = objects[span.value];
+    const object = span.mark === 'object' ? (known ?? carried.get(span.value)) : undefined;
+    if (!object || (known && (known.kind !== 'note' || !there.has(span.value)))) {
       there.add(span.value);
       return span;
     }
@@ -478,7 +485,8 @@ const look = EditorView.contentAttributes.compute([metaField], (state) => {
 
 export const registerFlag = Facet.define<() => boolean, () => boolean>({ combine: (values) => values[0] ?? (() => false) });
 const markPastes = EditorState.transactionExtender.of((tr) => {
-  if (!tr.docChanged || !tr.startState.facet(registerFlag)()) return null;
+  // What is dragged from one place to another keeps its form, like what comes from a register.
+  if (!tr.docChanged || !(tr.startState.facet(registerFlag)() || tr.isUserEvent('move.drop') || tr.isUserEvent('input.drop'))) return null;
   const texts: string[] = [];
   tr.changes.iterChanges((_fromA, _toA, _fromB, _toB, text) => void (text.length && texts.push(text.toString())), true);
   const known = texts.length === 1 && texts[0].includes(OBJECT) ? recall(texts[0]) : undefined;

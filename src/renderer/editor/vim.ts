@@ -8,9 +8,10 @@ import type { Mapping } from '../../shared/foxyrc';
 import { anyQuotes } from '../../shared/grep';
 import { t } from '../../shared/i18n';
 import type { Settings } from '../../shared/options';
-import { cut, isPlain, OBJECT, type Slice } from '../../shared/rich';
+import { cut, OBJECT, type Slice } from '../../shared/rich';
 import { noteNumbers } from '../formats/notes';
 import { changesIn } from './changes';
+import type { Spot } from './clipboard';
 import { margins, paragraphLines } from './focus';
 import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
@@ -75,11 +76,32 @@ export interface VimHost {
   };
   /** Tab on the command line, or Shift+Tab, and nothing when somebody has done something else. */
   complete(input: HTMLInputElement, by?: 1 | -1): void;
-  /** Copied or cut. `kept` is false for what was only taken away. */
-  copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
+  /** Something has been copied, cut or taken away. */
+  copied(what: Taken): void;
+  /**
+   * Something is about to be put in from Vim's first register, or from the computer's clipboard. They
+   * get what they are to hold for that. `spot`: where it goes. `lines`: where whole lines go.
+   */
+  provide(view: EditorView, computers: boolean, spot: Spot, lines?: Spot): void;
+  /** Vim's first register has something of its own now. */
+  aside(): void;
   changed(): void;
   /** Which version of the program this is. */
   version(): string;
+}
+
+/** What Vim has copied or cut. */
+export interface Taken {
+  view: EditorView | undefined;
+  text: string;
+  /** The same with its form, in a Word document. */
+  slice?: Slice;
+  whole: boolean;
+  block: boolean;
+  /** It was copied, and not only taken away. */
+  kept: boolean;
+  /** Only Vim is to have it. */
+  aside: boolean;
 }
 
 type Cm = NonNullable<ReturnType<typeof getCM>>;
@@ -216,6 +238,32 @@ function operators(): void {
     });
     Vim.mapCommand(`<Space>${key}`, 'operator', `fox-${style}`, {}, { isEdit: true });
   }
+
+  // The last lines of a text have no line break after them, so they take the one before them along. The
+  // engine does so with one line only, and then there is a line break too many in what was cut.
+  Vim.defineOperator('delete', (cm, args, ranges) => {
+    const view = viewOf(cm);
+    const vimState = cm.state.vim;
+    const { anchor, head } = ranges[0];
+    let text: string;
+    let to: Pos = startOf(ranges.slice(0, 1));
+    if (vimState.visualBlock) {
+      text = cm.getSelection();
+      cm.replaceSelections(ranges.map(() => ''));
+    } else {
+      let from = offset(view, anchor);
+      text = view.state.sliceDoc(from, offset(view, head));
+      if (args.linewise && head.line > cm.lastLine() && from > 0) from--;
+      cm.replaceRange('', cm.posFromIndex(from), head);
+      if (args.linewise) {
+        const line = Math.min(anchor.line, cm.lastLine());
+        to = { line, ch: /^\s*/.exec(cm.getLine(line))![0].length };
+      }
+    }
+    Vim.getRegisterController().pushText(args.registerName as string, 'delete', text, args.linewise, vimState.visualBlock);
+    const left = cm.getLine(to.line);
+    return { line: to.line, ch: Math.min(to.ch, vimState.visualMode ? left.length : findClusterBreak(left, left.length, false)) };
+  });
 
   // Indenting in DOC changes the level of the paragraph instead of adding spaces.
   Vim.defineOperator('fox-indent', function (this: Engine, cm, args, ranges, oldAnchor, newHead) {
@@ -522,50 +570,92 @@ function files(): void {
 
 // ---------------------------------------------------------------- registers
 
+/** `d` on the last line takes the line break before it. What is left is a line all the same. */
+const asLine = ({ text, lines, spans }: Slice): Slice =>
+  text.startsWith('\n') ? { text: text.slice(1), lines: lines.slice(1), spans: spans.map((span) => ({ ...span, from: Math.max(0, span.from - 1), to: span.to - 1 })) } : { text, lines, spans };
+/** A single letter, which nobody wants to paste somewhere else. */
+const isLetter = (text: string): boolean => findClusterBreak(text, 0) >= text.length;
+
+interface PasteArgs {
+  registerName?: string;
+  selectedCharacter?: string;
+  after?: boolean;
+  /** `:put` always gives lines of their own. */
+  lineWise?: boolean;
+  linewise?: boolean;
+}
+
 function registers(): void {
-  // Text put back from a register gets the formatting it had when it was taken.
-  const flagged = (name: string) => function (this: Engine, cm: unknown, args: unknown, vimState: unknown) {
+  const controller = Vim.getRegisterController();
+  const isComputers = (name: string | undefined) => name === '+' || name === '*';
+  const isFirst = (name: string | undefined) => !name || name === '"';
+  /** Text put back from a register gets the form it had when it was taken. */
+  const flagged = (run: () => void) => {
     pasting++;
     try {
-      this[name](cm, args, vimState);
+      run();
     } finally {
       pasting--;
     }
   };
-  Vim.defineAction('fox-paste', flagged('paste') as never);
-  Vim.defineAction('fox-insert-register', flagged('insertRegister') as never);
-  Vim.mapCommand('p', 'action', 'fox-paste', { after: true, isEdit: true }, { isEdit: true });
-  Vim.mapCommand('P', 'action', 'fox-paste', { after: false, isEdit: true }, { isEdit: true });
-  Vim.mapCommand('<C-r><register>', 'action', 'fox-insert-register', {}, { context: 'insert', isEdit: true });
+  Vim.defineAction('paste', function (this: Engine, cm: unknown, args: PasteArgs, vimState: { visualMode: boolean }) {
+    const view = viewOf(cm);
+    const { registerName: name, after, lineWise } = args;
+    const marked = vimState.visualMode;
+    if (isComputers(name) || isFirst(name)) {
+      const { doc, selection: { main: { from, to, head } } } = view.state;
+      const at = after ? Math.min(head + 1, doc.lineAt(head).to) : head;
+      const lines: Spot = { from: head, to: head, lines: after ? 'below' : 'above' };
+      host.provide(view, isComputers(name), marked ? { from, to } : lineWise ? lines : { from: at, to: at }, marked ? undefined : lines);
+    }
+    const register = controller.getRegister(isComputers(name) ? '+' : name);
+    const { unnamedRegister: first } = controller;
+    const [kept, linewise, blockwise] = [first.toString(), first.linewise, first.blockwise];
+    const text = register.toString();
+    flagged(() => this.continuePaste(cm, lineWise ? { ...args, linewise: true } : args, vimState, lineWise && !text.endsWith('\n') ? `${text}\n` : text, register));
+    // What was marked has taken the place in the first register, except after P.
+    if (!marked) return;
+    if (after) host.aside();
+    else first.setText(kept, linewise, blockwise);
+  } as never);
+  Vim.defineAction('insertRegister', function (cm: Cm, { selectedCharacter: name }: PasteArgs) {
+    const { main } = viewOf(cm).state.selection;
+    if (isComputers(name) || isFirst(name)) host.provide(viewOf(cm), isComputers(name), { from: main.from, to: main.to });
+    const text = controller.getRegister(isComputers(name) ? '+' : name).toString();
+    if (text) flagged(() => cm.replaceSelection(text));
+  } as never);
 
-  const controller = Vim.getRegisterController();
   const prototype = Object.getPrototypeOf(controller) as typeof controller;
   const original = prototype.pushText;
   prototype.pushText = function (name, operator, text, linewise, blockwise) {
+    // The last line of a text has no line break after it, but it is a line like the others.
+    if (linewise && !text.endsWith('\n')) text += '\n';
     let slice: Slice | undefined;
     const view = current;
     if (view && isRich(view.state) && !blockwise) {
-      if (operator === 'yank') {
-        const { from, to } = view.state.selection.main;
-        slice = cut(view.state.field(richField), view.state.doc, from, to);
-      } else {
-        slice = takeDeleted(text);
-      }
-      if (slice && slice.text.replace(/\n$/, '') === text.replace(/\n$/, '')) remember(slice, view.state.field(metaField));
-      else slice = undefined;
+      const { from, to } = view.state.selection.main;
+      const found = operator === 'yank' ? cut(view.state.field(richField), view.state.doc, from, to) : takeDeleted(text);
+      slice = found && (text.startsWith('\n') ? found : asLine(found));
+      if (slice?.text.replace(/\n$/, '') !== text.replace(/\n$/, '')) slice = undefined;
+      // A part of a paragraph takes after the paragraph where it ends up.
+      else if (slice && !/\n/.test(text)) slice = { ...slice, lines: [] };
+      if (slice) remember(slice, view.state.field(metaField));
     }
-    original.call(this, name, operator, text, linewise, blockwise);
-    // The first register and the computer's clipboard are one and the same.
-    const shared = name === '+' || name === '*' || (!name && host.settings().clipboard === 'unnamed');
-    if (shared) host.copied(slice && !isPlain(slice) ? slice : { text }, operator === 'yank');
+    // `:yank` calls the first one by another name. The engine's own way to the computer's clipboard is closed here.
+    const first = isFirst(name ?? undefined) || (name === '0' && operator === 'yank');
+    original.call(this, isComputers(name ?? undefined) || first ? undefined : name, operator, text, linewise, blockwise);
+    if (name === '_') return;
+    if (!first && !isComputers(name ?? undefined)) return host.aside();
+    // What is changed or crossed out letter by letter is in the way for nobody else.
+    const small = operator === 'change' || (operator === 'delete' && !linewise && !blockwise && !(view && state(view)?.visualMode) && isLetter(text));
+    host.copied({ view, text, slice, whole: !!linewise, block: !!blockwise, kept: operator === 'yank', aside: first && (small || host.settings().clipboard !== 'unnamed') });
   };
 }
 
-/** Puts text from another program where `p` finds it. */
-export function fillRegister(text: string): void {
-  const { unnamedRegister } = Vim.getRegisterController();
-  unnamedRegister.setText(text, text.endsWith('\n') && text.length > 1);
-  Vim.getRegisterController().getRegister('+').setText(text, text.endsWith('\n') && text.length > 1);
+/** Puts something where `p` finds it, or where `"+p` does. */
+export function fillRegister(text: string, { computers = false, whole = false, block = false } = {}): void {
+  const controller = Vim.getRegisterController();
+  (computers ? controller.getRegister('+') : controller.unnamedRegister).setText(text, whole, block);
 }
 export const registerText = (): string => Vim.getRegisterController().unnamedRegister.toString();
 
@@ -846,8 +936,20 @@ const together = [
   }),
 ];
 
+/** Whether what comes now is written in the place of something that a command has just taken away. */
+export const isChanging = (view: EditorView): boolean => begun === view;
+
+/** The engine takes a step back when somebody stops writing, and the last letter may be one that takes two steps, as an emoji does. */
+const onLetters = EditorState.transactionFilter.of((tr) => {
+  const { selection } = tr;
+  if (!selection?.main.empty || selection.ranges.length > 1) return tr;
+  const { head } = selection.main;
+  if (!head || !/^[\ud800-\udbff][\udc00-\udfff]$/.test(tr.newDoc.sliceString(head - 1, head + 1))) return tr;
+  return [tr, { selection: { anchor: head - 1 }, sequential: true }];
+});
+
 export function vimMode(): Extension {
-  return [Prec.highest([vim(), nothing]), underCursor, together, registerFlag.of(() => pasting > 0)];
+  return [Prec.highest([vim(), nothing]), underCursor, together, onLetters, registerFlag.of(() => pasting > 0)];
 }
 
 /** Connects a new editor: messages, the command line and changes of mode go to the host. `closed`: the command line has gone. */

@@ -10,10 +10,10 @@ const home = process.argv.find((arg) => arg.startsWith('--foxy-home='))?.slice(1
 
 const ASKED = [
   'start', 'openDialog', 'saveDialog', 'read', 'find', 'look', 'save', 'printPdf', 'typeset', 'recent', 'openFolderDialog', 'list', 'change', 'askToSave', 'confirm', 'writeRc', 'writeWords',
-  'writeDraft', 'readDraft', 'removeDraft', 'grep', 'run', 'scripts', 'readClipboard', 'foxState', 'foxForget', 'proofread', 'weigh', 'isRefused',
+  'writeDraft', 'readDraft', 'removeDraft', 'grep', 'run', 'scripts', 'glanceAtClipboard', 'writeClipboard', 'foxState', 'foxForget', 'proofread', 'weigh', 'isRefused',
 ] as const;
 const TOLD = [
-  'openWindow', 'note', 'keepPlace', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'writeClipboard', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk', 'refuse',
+  'openWindow', 'note', 'keepPlace', 'watch', 'describe', 'frame', 'fullScreen', 'closeWindow', 'stay', 'stop', 'openScriptFolder', 'openLink', 'capsOff', 'contextMenu', 'foxFetch', 'foxCancel', 'foxAsk', 'refuse',
 ] as const;
 const EVENTS = new Set(['fullscreen', 'command', 'close', 'open', 'rc', 'words', 'tree', 'fox-state', 'fox-answer']);
 
@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('foxy', {
   platform: process.platform === 'darwin' ? 'mac' : windows ? 'windows' : 'linux',
   ...Object.fromEntries(ASKED.map((name) => [name, ask(name)])),
   ...Object.fromEntries(TOLD.map((name) => [name, tell(name)])),
+  readClipboard: () => ipcRenderer.sendSync('foxy:readClipboard'),
   above,
   pathOf: (file: File) => webUtils.getPathForFile(file),
   resolve: (name: string, from?: string) => resolveName(name, home, from, windows),

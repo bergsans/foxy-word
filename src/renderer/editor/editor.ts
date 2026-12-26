@@ -9,7 +9,7 @@ import type { Settings } from '../../shared/options';
 import { plain, type Rich } from '../../shared/rich';
 import type { Checker } from '../spelling';
 import { changesShown } from './changes';
-import { richClipboard } from './clipboard';
+import { inNote } from './clipboard';
 import { currentLine, focusOn, typewriterScroll } from './focus';
 import { askedAbout } from './grammar';
 import { latexMode } from './latex';
@@ -32,6 +32,8 @@ export interface Content {
   meta?: DocMeta;
   /** Shown while the document is empty. */
   hint?: string;
+  /** What a note in another text says. */
+  note?: boolean;
 }
 
 const numbers = new Compartment();
@@ -66,10 +68,11 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     EditorView.lineWrapping,
     indentUnit.of('  '),
     EditorState.tabSize.of(4),
-    rich ? [richText(content.rich ?? plain(1), content.meta!), richClipboard] : content.tex ? latexMode(content.hint) : content.code ? [] : markdownMode(settings.conceal),
+    rich ? richText(content.rich ?? plain(1), content.meta!) : content.tex ? latexMode(content.hint) : content.code ? [] : markdownMode(settings.conceal),
     // LaTeX has ways of its own to write dashes and quotation marks.
     content.code || content.tex ? [] : typography(hooks.settings),
     placeholder(content.hint ?? ''),
+    content.note ? inNote.of(true) : [],
     typingKeys,
     keymap.of([...historyKeymap, ...defaultKeymap]),
     numbers.of(lineNumbering(settings.number, settings.relativenumber)),

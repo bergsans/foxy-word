@@ -1,6 +1,6 @@
 // Starts a finished, packaged program and sees that it is alive: it writes, puts a misspelt word
-// right, saves a Word file and finds it again, puts in a note, opens a PDF beside it, wakes the fox
-// and reads the grammar.
+// right, saves a Word file and finds it again, puts in a note, copies and pastes, opens a PDF beside
+// it, wakes the fox and reads the grammar.
 // `node e2e/smoke.mjs <the program> [a small GGUF model]`
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -77,6 +77,27 @@ console.log('notes    ', 'one, in two places');
 await page.keyboard.type(':only');
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => document.querySelectorAll('.half').length === 1);
+
+// The clipboard of this computer, from the program and to it, the way that its menu does it.
+const line = (text) => page.waitForFunction((wanted) => document.querySelector('.cm-line').textContent === wanted, text);
+await page.keyboard.type('ggyy');
+let there;
+for (let i = 0; i < 50 && there?.[0] !== 'The key\n'; i++) {
+  await page.waitForTimeout(200);
+  there = await app.evaluate(async ({ clipboard }) => [(await clipboard.readText()).replace(/\r/g, ''), await clipboard.has('text/html')]);
+}
+assert.deepEqual(there, ['The key\n', true]);
+await app.evaluate(({ clipboard, ClipboardItem }) => clipboard.write([new ClipboardItem({ 'text/plain': 'a hat', 'text/html': '<p>a <b>hat</b></p>' })]));
+await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+await page.keyboard.type('$p');
+await line('The keya hat');
+await page.keyboard.type('viw');
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.paste());
+await line('The keya a hat');
+assert.deepEqual(await page.locator('.r-bold').allTextContents(), ['hat']);
+console.log('copies   ', 'and pastes, with the form');
+await page.keyboard.type('uu');
+await line('The key');
 
 const article = join(home, 'article.pdf');
 await copyFile('test/fixtures/article.pdf', article);

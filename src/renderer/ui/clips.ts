@@ -1,10 +1,9 @@
 // What has been copied and cut, the latest first. The marked one is what `p` puts in, and what
 // other programs get when you paste there.
 import { t } from '../../shared/i18n';
-import type { Slice } from '../../shared/rich';
+import type { Clip } from '../formats/clip';
 import { h } from './dom';
 
-export type Clip = { text: string } & Partial<Slice>;
 const LIMIT = 12;
 
 export class Clips {
@@ -33,7 +32,7 @@ export class Clips {
     const same = (other: Clip) => other.text.replace(/\n$/, '') === clip.text.replace(/\n$/, '');
     // Formatting that is already known is kept, when the same text comes back without it.
     const known = this.clips.find(same);
-    this.clips = [clip.spans || !known ? clip : known, ...this.clips.filter((other) => !same(other))].slice(0, LIMIT);
+    this.clips = [clip.form || clip.markdown || !known ? clip : known, ...this.clips.filter((other) => !same(other))].slice(0, LIMIT);
     this.at = 0;
     this.draw();
   }

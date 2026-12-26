@@ -102,23 +102,51 @@ function blocksHtml(slice: Slice, objects?: DocMeta['objects'], paragraph?: (ind
 // ---------------------------------------------------------------- reading
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'TITLE', 'TEMPLATE', 'NOSCRIPT', 'SVG', 'IFRAME', 'OBJECT']);
+/** What Word calls the paragraphs that HTML has no name for. */
+const WORDS: Record<string, ParaStyle> = { MsoTitle: 'title', MsoSubtitle: 'subtitle', MsoQuote: 'quote', MsoIntenseQuote: 'quote' };
+const BROKEN = new RegExp(`${SOFT_BREAK} *$`);
+/** `[1]`, or another sign for something that is further down on the page. */
+const REFERENCE = /^\s*(?:\[[^\]]{1,8}\]|[\d*†‡§]{1,4}|[a-z])\s*$/i;
 const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'UL', 'OL', 'TABLE', 'TR', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'HR']);
+
+/**
+ * Browsers write a space that would not show as one that cannot be broken. Somebody who writes puts
+ * one between a number and what belongs to it, and there it stays.
+ */
+const spaces = (text: string): string =>
+  text.replace(/\u00a0/g, (space, at: number) => (/^(?:\d\S|\S\d)$/.test(`${text[at - 1] ?? ' '}${text[at + 1] ?? ' '}`) ? space : ' '));
 
 /** Reads what another program put on the clipboard. Only looks we have a name for are kept. */
 export function fromHtml(html: string): Slice {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const lines: { text: string; para: Para; spans: Span[] }[] = [];
   let line: (typeof lines)[number] | undefined;
-  type Context = { marks: { mark: Mark; value: string }[]; para: Para; pre: boolean; list: ('bullet' | 'number')[] };
+  type Context = {
+    marks: { mark: Mark; value: string }[]; para: Para; list: ('bullet' | 'number')[];
+    /** The item of a list that this is in, and how far in the rest of it stands when its first paragraph is there. */
+    item?: { rest?: number };
+    /** What the white space means: nothing much, what it looks like, or what it does in a program. */
+    space: 'folded' | 'kept' | 'code';
+    /** In a table, where a row is a line. */
+    cell?: boolean;
+  };
 
   const breakLine = () => (line = undefined);
+  const begin = ({ para, item }: Context) => {
+    if (para.list && item?.rest !== undefined) para = tidyPara({ ...para, list: undefined, level: item.rest });
+    // The rest of an item stands as far in as its text does. After a heading there is nothing to stand under.
+    else if (item) item.rest = para.list ? (para.level ?? 0) + 1 : 0;
+    lines.push((line = { text: '', para, spans: [] }));
+    return line;
+  };
   const write = (text: string, context: Context) => {
-    if (!context.pre) text = text.replace(/[\t\n\r ]+/g, ' ');
+    text = (context.space === 'code' ? text.replace(/\u00a0/g, ' ') : spaces(text)).replaceAll(OBJECT, '');
+    if (context.space === 'folded') text = text.replace(/[\t\n\r ]+/g, ' ');
     if (!line) {
-      if (!context.pre) text = text.trimStart();
+      if (context.space !== 'code') text = text.trimStart();
       if (!text) return;
-      lines.push((line = { text: '', para: context.para, spans: [] }));
-    } else if (!context.pre && /\s$/.test(line.text)) text = text.trimStart();
+      line = begin(context);
+    } else if (context.space === 'folded' && /\s$/.test(line.text)) text = text.trimStart();
     if (!text) return;
     const from = line.text.length;
     line.text += text;
@@ -127,11 +155,12 @@ export function fromHtml(html: string): Slice {
 
   const visit = (node: Node, context: Context) => {
     if (node.nodeType === 3) {
-      const parts = context.pre ? node.nodeValue!.split('\n') : [node.nodeValue!];
+      const parts = context.space === 'folded' ? [node.nodeValue!] : node.nodeValue!.split(/\r\n?|\n/);
       parts.forEach((part, i) => {
         if (i) {
           breakLine();
-          if (part === '' && i < parts.length - 1) lines.push((line = { text: '', para: context.para, spans: [] }));
+          // An empty line is a part of a program. In a text it only stands between two paragraphs.
+          if (context.space === 'code' && part === '' && i < parts.length - 1) begin(context);
         }
         write(part, context);
       });
@@ -142,12 +171,19 @@ export function fromHtml(html: string): Slice {
     const tag = (el.tagName ?? '').toUpperCase();
     if (SKIP.has(tag)) return;
     if (tag === 'BR') {
-      if (line) line.text += SOFT_BREAK;
+      if (context.space === 'code' && !line) begin(context);
+      // Two of them are how many pages begin a new paragraph.
+      if (context.space === 'code' || (line && BROKEN.test(line.text))) breakLine();
+      else if (line) line.text += SOFT_BREAK;
       return;
     }
     const style = el.style;
-    if (style?.display === 'none') return;
+    // The browser does not know the words that only Word has.
+    const css = el.getAttribute?.('style') ?? '';
+    if (style?.display === 'none' || /mso-list:\s*ignore/i.test(css)) return;
     const next: Context = { ...context, marks: [...context.marks], list: context.list };
+    const [, space] = /white-space(?:-collapse)?:\s*(pre|preserve|break-spaces|normal|nowrap|collapse)/i.exec(css) ?? [];
+    if (space && context.space !== 'code') next.space = /^[pb]/i.test(space) ? 'kept' : 'folded';
     const put = (mark: Mark, value = '') => {
       next.marks = next.marks.filter((m) => m.mark !== mark);
       next.marks.push({ mark, value });
@@ -164,17 +200,21 @@ export function fromHtml(html: string): Slice {
     const decoration = `${style?.textDecoration ?? ''} ${style?.textDecorationLine ?? ''}`;
     if (/^(U|INS)$/.test(tag) || /underline/.test(decoration)) put('underline');
     if (/^(S|DEL|STRIKE)$/.test(tag) || /line-through/.test(decoration)) put('strike');
-    if (tag === 'SUP' || style?.verticalAlign === 'super') put('sup');
+    const sign = /^(?:SUP|A)$/.test(tag) && REFERENCE.test(el.textContent ?? '') ? el.textContent! : '';
+    const leads = !!sign && [el, ...el.querySelectorAll('a')].some((each) => /#/.test(each.getAttribute('href') ?? ''));
+    if ((tag === 'SUP' && !(leads && /\[/.test(sign))) || style?.verticalAlign === 'super') put('sup');
     if (tag === 'SUB' || style?.verticalAlign === 'sub') put('sub');
     if (tag === 'MARK') put('highlight');
-    if (/^(CODE|KBD|SAMP|TT)$/.test(tag) && !context.pre) put('code');
+    if (/^(CODE|KBD|SAMP|TT)$/.test(tag) && context.space !== 'code') put('code');
     if (tag === 'A') {
       const href = el.getAttribute('href') ?? '';
-      if (/^(https?|mailto):/i.test(href)) put('link', href);
+      // What a number leads to stayed behind on the page.
+      if (/^(https?|mailto):/i.test(href) && !(leads && (el.closest('sup') || el.querySelector('sup')))) put('link', href);
       drop('underline');
     }
 
-    const block = BLOCK.has(tag);
+    const block = BLOCK.has(tag) && !context.cell;
+    if (context.cell && BLOCK.has(tag) && line && /\S$/.test(line.text)) line.text += ' ';
     if (block) {
       breakLine();
       let para: { -readonly [K in keyof Para]: Para[K] } = { ...context.para };
@@ -184,23 +224,34 @@ export function fromHtml(html: string): Slice {
         drop('bold');
       }
       if (tag === 'BLOCKQUOTE') para.style = 'quote';
+      if (tag === 'P') para.style = WORDS[el.className] ?? para.style;
       if (tag === 'PRE') {
         para.style = 'code';
-        next.pre = true;
+        next.space = 'code';
       }
       if (tag === 'UL' || tag === 'OL') next.list = [...context.list, tag === 'UL' ? 'bullet' : 'number'];
+      if (tag === 'LI') next.item = {};
       if (tag === 'LI' && next.list.length) para = { style: 'body', list: next.list[next.list.length - 1], level: next.list.length - 1 };
+      // In Word an item is a paragraph like the others, with a sign that is drawn in front of it.
+      const [, level] = /mso-list:\s*l\d+\s+level(\d)/i.exec(css) ?? [];
+      if (level && !heading) {
+        const drawn = [...el.querySelectorAll('[style]')].find((each) => /mso-list:\s*ignore/i.test(each.getAttribute('style')!))?.textContent ?? '';
+        para = { style: 'body', list: /^\s*\(?(?:\d+|[a-z]|[ivxlc]+)[.)]/i.test(drawn) ? 'number' : 'bullet', level: Number(level) - 1 };
+        next.item = {};
+      }
       const align = style?.textAlign as Align | '' | undefined;
       if (align && ['center', 'right', 'justify'].includes(align)) para.align = align;
       next.para = tidyPara(para);
     }
     if (tag === 'TD' || tag === 'TH') {
-      if (line && line.text && !line.text.endsWith('\t')) line.text += '\t';
+      // Where there is a table in it, this one is only there to put things in their places.
+      next.cell = !el.querySelector('table');
+      if (next.cell && (el as HTMLTableCellElement).cellIndex > 0) (line ?? begin(context)).text += '\t';
     }
     for (const child of [...el.childNodes]) visit(child, next);
     if (block) breakLine();
   };
-  visit(page.body, { marks: [], para: BODY, pre: false, list: [] });
+  visit(page.body, { marks: [], para: BODY, space: 'folded', list: [] });
 
   const spans: Span[] = [];
   let offset = 0;
@@ -208,7 +259,7 @@ export function fromHtml(html: string): Slice {
     const trimmed = text.replace(new RegExp(`[ ${SOFT_BREAK}]+$`), '');
     for (const s of own) if (s.from < trimmed.length) spans.push({ ...s, from: s.from + offset, to: Math.min(s.to, trimmed.length) + offset });
     offset += trimmed.length + 1;
-    return trimmed.replaceAll(OBJECT, '');
+    return trimmed;
   });
   return { text: texts.join('\n'), lines: lines.length ? lines.map((l) => l.para) : [BODY], spans: tidySpans(spans) };
 }
