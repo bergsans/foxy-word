@@ -163,7 +163,7 @@ export const HELP: HelpEntry[] = [
   entry('insert-file', 'files', [':r {{name}}.md<CR>']),
   entry('drafts', 'files', ['<Space>n']),
   entry('autosave', 'files', [':set autosave<CR>']),
-  entry('resume', 'files', [':set noresume<CR>']),
+  entry('resume', 'files', [':set resume<CR>']),
   entry('terminal', 'files', []),
   entry('words-count', 'files', ['g<C-g>']),
 

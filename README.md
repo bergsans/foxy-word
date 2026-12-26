@@ -120,7 +120,7 @@ Every file that you open gets a tab at the top, beside the others. When there is
 
 In Vim, buffers, windows and tabs are three different things. Here a file that is open has a tab, and that is all there is to it, so the commands for buffers and for tabs do the same. The place in the text, what can be undone and the PDF beside it stay with each file.
 
-The next time you start, the files that were open are open again, and every file opens where you left it, also when somebody has changed it in the meantime. `set noresume` begins on the first page instead. `:e` with a name that is not there begins a new text, as in Vim, and `:e .` shows the folder.
+The program begins on the first page, where `1` opens the text that you were in last. Every file opens where you left it, also when somebody has changed it in the meantime. If you would rather have all the files from the last time open by themselves, there is `set resume`. `:e` with a name that is not there begins a new text, as in Vim, and `:e .` shows the folder.
 
 ### Finding your way
 

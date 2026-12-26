@@ -696,8 +696,8 @@
       "help": "Saves the file a second or so after you stop writing. Text that is not saved is always kept as a draft."
     },
     "resume": {
-      "label": "Go on where you were",
-      "help": "The texts that were open the last time open again when the program starts."
+      "label": "Open the last texts again",
+      "help": "When the program starts, instead of beginning on the first page."
     },
     "latex": {
       "label": "LaTeX",
@@ -1304,7 +1304,7 @@
       },
       "drafts": {
         "title": "Get back unsaved text after a crash",
-        "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, all of it is there when you start it again. Drafts that do not open by themselves are on the first page.",
+        "more": "Everything you write is kept as a draft all the time. If the program closes unexpectedly, it is on the first page when you start it again.",
         "words": "crashed computer died gone lost recover draft unsaved disappeared forgot to save backup"
       },
       "autosave": {
@@ -1313,7 +1313,7 @@
       },
       "resume": {
         "title": "Go on where you were",
-        "more": "The texts that were open the last time open again when the program starts, and every text opens where you left it. With :set noresume you begin on the first page instead.",
+        "more": "The program begins on the first page. There, 1 opens the latest text, 2 the one before it, and so on, and every text opens where you left it. With :set resume, all of those from the last time open by themselves instead.",
         "words": "old files open at start remember the place continue last files tabs reopen session restart"
       },
       "terminal": {

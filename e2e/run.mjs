@@ -239,6 +239,7 @@ const tests = {
     const lines = Array.from({ length: 150 }, (_, i) => `Stycke nummer ${i + 1} handlar om hatten.`);
     await writeFile(long, `${lines.join('\n\n')}\n`);
     await writeFile(third, 'Kort.\n');
+    const resume = 'set nofullscreen\nset language=sv\nset resume\n';
     const it = await begin(long, undefined, home);
     await it.command(`e ${letter}`);
     await it.keys('iEtt brev.<Esc>');
@@ -252,10 +253,26 @@ const tests = {
     await it.command('qa');
     await new Promise((r) => setTimeout(r, 700));
 
-    // The same files, each where it was, though somebody has written in one of them meanwhile.
+    // The program begins on the first page, and the text is where it was, though somebody has written in it meanwhile.
     await writeFile(long, `Nytt.\n\nNytt.\n\n${lines.join('\n\n')}\n`);
+    const first = await begin(undefined, undefined, home);
+    await first.page.waitForSelector('.start:not([hidden])');
+    assert.equal(await first.page.locator('.tab').count(), 0);
+    // The one that somebody was in last comes first, also when it was not opened last.
+    assert.deepEqual(await first.page.locator('.start-list .start-name').allTextContents(), ['long.md', 'third.md', 'letter.docx']);
+    await first.keys('1');
+    await first.page.waitForSelector('.cm-line');
+    assert.equal(await word(first.page), 'Stycke nummer 100 handla');
+    assert.equal(await first.page.locator('.tab').count(), 0, 'nothing else is open');
+    await first.command(`e ${letter}`);
+    await first.command(`e ${third}`);
+    await first.keys('1gt');
+    await first.command('qa');
+    await new Promise((r) => setTimeout(r, 700));
+
+    // Whoever wants that has all of the files open again.
     await rm(third);
-    const again = await begin(undefined, undefined, home);
+    const again = await begin(undefined, resume, home);
     const names = (each) => each.page.locator('.tab-words').allTextContents();
     assert.deepEqual(await names(again), ['long.md', 'letter.docx']);
     assert.match(await again.message(), /third\.md/);
@@ -274,16 +291,16 @@ const tests = {
     await again.command('qa');
     await new Promise((r) => setTimeout(r, 700));
     await writeFile(third, 'Kort.\n');
-    const third_ = await begin(third, undefined, home);
+    const third_ = await begin(third, resume, home);
     assert.equal(await third_.text(), 'Kort.\n');
     assert.deepEqual((await names(third_)).sort(), ['letter.docx', 'long.md', 'third.md']);
     await third_.command('qa');
     await new Promise((r) => setTimeout(r, 700));
-    // And whoever does not want it gets the first page.
-    const none = await begin(undefined, 'set nofullscreen\nset noresume\n', home);
-    await none.page.waitForSelector('.start:not([hidden])');
-    assert.equal(await none.page.locator('.tab').count(), 0);
-    await none.end();
+    // Everybody else gets that one file and nothing more.
+    const one = await begin(third, undefined, home);
+    assert.equal(await one.text(), 'Kort.\n');
+    assert.equal(await one.page.locator('.tab').count(), 0);
+    await one.end();
   },
 
   async 'begins without the texts from last time if they made it fall over'() {
@@ -293,11 +310,12 @@ const tests = {
     await mkdir(join(home, 'data'));
     const memory = { places: {}, windows: [{ texts: [{ path: file }], current: 0 }] };
     await writeFile(join(home, 'data', 'memory.json'), JSON.stringify({ ...memory, trying: true }));
-    const it = await begin(undefined, undefined, home);
+    const resume = 'set nofullscreen\nset language=sv\nset resume\n';
+    const it = await begin(undefined, resume, home);
     await it.page.waitForSelector('.start:not([hidden])');
     await it.end();
     await writeFile(join(home, 'data', 'memory.json'), JSON.stringify(memory));
-    const again = await begin(undefined, undefined, home);
+    const again = await begin(undefined, resume, home);
     assert.equal(await again.text(), 'Tung.\n');
     await again.end();
   },
@@ -509,7 +527,11 @@ const tests = {
     await it.page.waitForTimeout(1800);
     it.app.process().kill('SIGKILL');
     await new Promise((r) => setTimeout(r, 500));
-    const again = await begin(undefined, undefined, home);
+    const first = await begin(undefined, undefined, home);
+    assert.deepEqual((await first.page.locator('.start-list li:has(.start-forget) .start-name').allTextContents()).sort(), ['Also unsaved', 'three.md']);
+    first.app.process().kill('SIGKILL');
+    await new Promise((r) => setTimeout(r, 500));
+    const again = await begin(undefined, 'set nofullscreen\nset language=sv\nset resume\n', home);
     assert.deepEqual(await again.page.locator('.tab-words').allTextContents(), ['one.md', 'three.md*', 'Utan namn*', 'two.md']);
     assert.equal(await again.text(), 'Also unsaved.');
     await again.keys('gT');
@@ -930,15 +952,15 @@ const tests = {
     await it.page.waitForTimeout(2200);
     it.app.process().kill('SIGKILL');
     await new Promise((r) => setTimeout(r, 500));
-    // It is on the first page, for whoever begins there…
-    const first = await begin(undefined, 'set nofullscreen\nset language=sv\nset noresume\n', it.home);
+    // It is on the first page…
+    const first = await begin(undefined, undefined, it.home);
     await first.page.locator('.start-lists button', { hasText: 'Det här sparades aldrig' }).click();
     await first.page.waitForTimeout(300);
     assert.equal(await first.text(), 'Det här sparades aldrig.');
     first.app.process().kill('SIGKILL');
     await new Promise((r) => setTimeout(r, 500));
-    // …and otherwise it is there already.
-    const again = await begin(undefined, undefined, it.home);
+    // …or it is there already, for whoever wants that.
+    const again = await begin(undefined, 'set nofullscreen\nset language=sv\nset resume\n', it.home);
     assert.equal(await again.text(), 'Det här sparades aldrig.');
     assert.match(await again.message(), /Utkastet är tillbaka/);
     await again.end();

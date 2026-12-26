@@ -299,7 +299,12 @@ function listen(): void {
     if (open.window.isDestroyed()) return;
     if (state.open) {
       open.begun = true;
-      keepOpen(open.window.webContents.id, state.open);
+      const { id } = open.window.webContents;
+      const current = ({ texts, current }: OpenTexts) => texts[current]?.path;
+      const [before, now] = [openIn(id), current(state.open)];
+      // The first page has the one that somebody was in last at the top.
+      if (now && now !== rcPath() && !(before && current(before) === now)) void remember(now);
+      keepOpen(id, state.open);
     }
     open.window.setTitle(state.title);
     if (mac) {

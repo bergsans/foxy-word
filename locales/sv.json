@@ -696,8 +696,8 @@
       "help": "Sparar filen någon sekund efter att du slutat skriva. Osparad text finns alltid kvar som utkast."
     },
     "resume": {
-      "label": "Fortsätt där du var",
-      "help": "Texterna som var öppna sist öppnas igen när programmet startar."
+      "label": "Öppna texterna från sist",
+      "help": "När programmet startar, i stället för att börja på förstasidan."
     },
     "latex": {
       "label": "LaTeX",
@@ -1304,7 +1304,7 @@
       },
       "drafts": {
         "title": "Få tillbaka osparad text efter en krasch",
-        "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat finns allt kvar när du startar det igen. Utkast som inte öppnas av sig själva ligger på förstasidan.",
+        "more": "Allt du skriver sparas hela tiden som utkast. Stängs programmet oväntat ligger det på förstasidan när du startar det igen.",
         "words": "kraschade krasch datorn dog försvann återställa utkast osparat glömde spara säkerhetskopia"
       },
       "autosave": {
@@ -1313,7 +1313,7 @@
       },
       "resume": {
         "title": "Fortsätta där du var",
-        "more": "Texterna som var öppna sist öppnas igen när programmet startar, och varje text öppnas där du slutade. Med :set noresume kommer du till förstasidan i stället.",
+        "more": "Programmet börjar på förstasidan. Där öppnar 1 den senaste texten, 2 den näst senaste och så vidare, och varje text öppnas där du slutade. Med :set resume öppnas alla från sist av sig själva i stället.",
         "words": "gamla filer öppnas vid start minns platsen fortsätt senaste filerna flikar session starta om"
       },
       "terminal": {
