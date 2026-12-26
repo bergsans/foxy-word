@@ -1,88 +1,104 @@
 # Foxy Word
 
+A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help. For macOS, Windows and Linux, and free.
+
+## Contents
+
+- [Why you might want it](#why-you-might-want-it)
+- [Everything it does](#everything-it-does): [writing](#writing), [keys](#keys), [texts and files](#texts-and-files), [finding and moving](#finding-and-moving), [Swedish and English](#swedish-and-english), [the rest of the computer](#the-rest-of-the-computer)
+- [The first five minutes](#the-first-five-minutes)
+- [In more detail](#in-more-detail): [several files](#several-files), [two texts beside each other](#two-texts-beside-each-other), [finding your way](#finding-your-way), [notes](#notes), [what you have changed](#what-you-have-changed), [formats](#what-it-opens-and-saves), [PDF and LaTeX](#pdf-and-latex), [spelling](#spelling), [grammar](#grammar)
+- [Make it yours](#make-it-yours): [scripts](#scripts), [language](#language)
+- [The fox](#the-fox)
+- [The thinking behind it](#the-thinking-behind-it): [where the keys come from](#where-the-keys-come-from), [where LaTeX comes from](#where-latex-comes-from)
+- [This is a personal project](#this-is-a-personal-project): [licence](#licence)
+- [Working on it](#working-on-it)
+- [Install](#install): [updating](#to-update-it), [from a terminal](#from-a-terminal), [ready-made installers](#ready-made-installers)
+
 ![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, puts in a footnote, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, has two of them beside each other, searches all of them, and looks at what has changed](docs/demo.gif)
 
-A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
+## Why you might want it
 
-It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim. When you write, everything but the text goes away. It speaks English and Swedish.
+Word processors are made for offices, and editors with Vim's keys are made for code. Foxy Word is made for texts. It looks like something from Plan 9, sets type the way Edward Tufte would, and behaves like Vim.
+
+- **You know Vim, and you write prose.** `cis` rewrites a sentence, `dap` deletes a paragraph, and `space b i w` makes a word bold. What your fingers know already works here, in a Word document too.
+- **You like plain text, and others send you Word files.** Open them, change them and send them back. What cannot be changed here, such as tables and comments, stays in the file as it was. And `:w letter.docx` makes a Word file of your Markdown.
+- **You want to see the text and nothing else.** There is no ribbon and no ruler. It starts in full screen, and while you write, everything around the text goes away.
+- **You write in Swedish, in English, or in both.** Each text is checked in its own language, and words from the other one are right as well. On a Swedish keyboard, `ö`, `ä` and `å` are of use in normal mode.
+- **You want your texts to yourself.** They are ordinary files on your own computer. There is no account and no cloud, and the spelling, the grammar and the fox send nothing anywhere.
+- **You want to do the writing yourself.** The language model looks for keys, and for slips in the grammar, when you ask it to. It has no way of writing a sentence for you.
+- **You have a PDF and need what is in it.** It opens as LaTeX, which you can change and set again, or save as Word.
+- **You want a tool that you can change.** The settings are a file like a vimrc, scripts can be in any language, and the program itself is yours to do what you like with.
+- **You do not know Vim yet.** Click in the text and write, as anywhere else. Ask the fox for the rest, one key at a time.
+
+Something else is better if several people write in the same text at once, if you work with comments and tracked changes in Word (they are kept in the file, but do not show here), if you need spelling for other languages than Swedish and English, or if you want somebody to call when it breaks.
+
+## Everything it does
+
+### Writing
+
+- **Only the text** while you write, in full screen. The rest comes back with `Esc`, or when you move the mouse.
+- **Markdown, Word or LaTeX**, chosen on the first page with `m`, `d` or `p`.
+- **Headings, lists and quotations** with `space 1`, `space l` and `space q`, or with `#`, `-` and `>` at the beginning of a line, in Word documents as well.
+- **Bold, italic, underlined, struck through, highlighted and code**, as verbs in Vim's grammar. `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
+- **[Footnotes](#notes)** that stay footnotes, whatever format you save them in. `space N`
+- **Typefaces, sizes, alignment and page breaks** in Word documents, and paragraphs that begin with an indent or come after a blank line.
+- **Quotation marks, dashes and ellipses** as they should be in print, put in while you type, the way that the language of the text has them.
+- **Focus** on the paragraph or the sentence that you are in, with the rest dimmed (`space z`), and `:set typewriter` to keep your line in the middle of the screen.
+- **Three themes**, and a setting that follows the computer from light to dark. `space t`
+- **Nine typefaces** come with it, from ET Book to Courier Prime, and those that your computer has can be used as well. `space f`
+- **How it is going**: the number of words, a small curve of the last half hour, and with `g Ctrl+G` also the characters, the paragraphs, and how long it takes to read.
 
 | Acme | Ember | Slate |
 | --- | --- | --- |
 | ![Acme](docs/acme.png) | ![Ember](docs/ember.png) | ![Slate](docs/slate.png) |
 
-- **Markdown, Word or PDF.** Choose when you start. Foxy Word opens and saves `.md`, `.docx`, the old `.doc` and `.rtf`, and saving under a name with another ending converts the text.
-- **PDFs in both directions.** Write in LaTeX on the left and see the PDF on the right, made anew each time you save. Or open a PDF, and get its text as LaTeX.
-- **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share. Modes, motions, text objects, registers, macros, `.`, `:%s`, `:%!`. Click in the text to write there, drag to mark something, and Caps Lock is Esc.
-- **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
-- **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
-- **Grammar, when you ask for it.** `space g` has a language model on your own computer read the text and ask about each change. Otherwise it keeps quiet.
-- **Several files at once**, each with a tab, or two of them beside each other, and Vim's own keys to go between them. Every file opens where you left it.
-- **Footnotes** that stay footnotes, whatever format you save them in.
-- **All your texts, searched.** `:grep` goes through the whole folder with [ripgrep](https://github.com/BurntSushi/ripgrep), Word files included, and shows every place with the words around it.
-- **What you have changed** since you saved, in the text itself.
-- **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
-- **One clipboard**, shared with the computer, and a box that shows what you have copied.
-- **Files and folders** in a panel that folds away.
-- **A fox** who answers questions about the keys and the program, and about nothing else.
-- **Nothing is lost.** Drafts are kept while you write, also when you never save.
+### Keys
 
-![Working in a Word file, with the file panel open and a sentence marked](docs/working.png)
+- **Vim, for real**, in the grammar that Vim and [Neovim](https://neovim.io) share: modes, motions, text objects, counts, registers, macros, marks, columns, `.`, `:%s` and `:%!`.
+- **A menu behind `space`** that comes if you hesitate, with the letter before each word as its key.
+- **Relative numbers** in the margin, that say how far away each paragraph is, and a band on the row that you are on.
+- **A Swedish keyboard** will do: `ö` and `ä` go between paragraphs, `Ö` and `Ä` between sentences, and `å` goes to the next misspelt word.
+- **Caps Lock is Esc**, in this program only.
+- **The mouse** is welcome. Click in the text to write there, and drag to mark something.
+- **`Tab` fills in names** on the command line: files, settings, scripts and commands.
+- **Your own keys**, in [a file like a vimrc](#make-it-yours).
 
-The numbers in the margin are relative, as with `relativenumber` in Vim. The red one is the line you are on, and the others say how far away the rest are, so that `3j` goes to *half a sentence, in pencil*.
+### Texts and files
 
-![A PDF that has been opened, changed and saved: its text as LaTeX on the left, and the PDF made from it on the right](docs/pdf.png)
+- **[Several files at once](#several-files)**, each with a tab, and Vim's own keys to go between them.
+- **[Two texts beside each other](#two-texts-beside-each-other)**, such as one in Swedish and the same one in English, or one text in two places. `:vs`
+- **Files and folders** in a panel that folds away, where you can make, rename and throw away files as well. `space e`
+- **Where you left it** is where every text opens. The first page has the latest ones, with their last words to remember them by.
+- **[Markdown, Word, RTF, LaTeX and plain text](#what-it-opens-and-saves)**, opened and saved, with the old `.doc` among them. Another ending on the name converts the text.
+- **[PDFs in both directions](#pdf-and-latex).** Write LaTeX on the left and see the PDF on the right, made anew each time you save. Or open a PDF, and get its text as LaTeX.
+- **Nothing is lost.** Drafts are kept while you write, also when you never save. If somebody else has changed the file in the meantime, you are asked before it is written over.
 
-## Install
+### Finding and moving
 
-You need git and [Node.js](https://nodejs.org) 22 or later (on a Mac, `brew install node`). This builds the program for your own computer and installs it:
+- **[All the headings](#finding-your-way)** in a list, with the number of words under each of them. `gO`
+- **[Every text in the folder, searched](#finding-your-way)** with [ripgrep](https://github.com/BurntSushi/ripgrep), Word files included, and every place shown with the words around it. `:grep`
+- **Paragraphs and whole sections** that change places with the ones above and below. `Option+↑`, `Option+↓` (`Alt` elsewhere)
+- **[What you have changed](#what-you-have-changed)** since you saved, in the text itself. `space d`
+- **Back to where you were**, step by step, through all of the files. `Ctrl+O`
 
-```sh
-git clone https://github.com/bergsans/foxy-word.git
-cd foxy-word
-npm install
-npm run app
-```
+### Swedish and English
 
-| | Where it ends up | Start it from a terminal |
-| --- | --- | --- |
-| **macOS** | `/Applications/Foxy Word.app` | `foxy chapter.md` |
-| **Windows** | An installer opens and asks where | |
-| **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy chapter.md` |
+- **[Spelling in two languages at once](#spelling).** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is changed behind your back.
+- **[Grammar, when you ask for it](#grammar).** A language model on your own computer reads the text and asks about each change. Otherwise it keeps quiet. `space g`
+- **A dictionary**, for the word that you are on: svenska.se for Swedish, and the one on a Mac, or Wiktionary, for the rest. `K`
+- **The program itself** speaks both of them.
 
-It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+### The rest of the computer
 
-### To update it
-
-```sh
-foxy --update
-```
-
-This fetches what is new, tells you what that is, and builds it. If the program is open, it waits until you have quit it before it puts in the new one. Your texts and settings are left alone, and so are changes of your own in the folder that you built it in: if they stand in the way, it stops and says so. In Windows, write `git pull && npm install && npm run app` in that folder instead.
-
-What has come with each version is in [CHANGELOG.md](CHANGELOG.md).
-
-### From a terminal
-
-```sh
-foxy chapter.md letter.docx   # opens them, each with a tab
-foxy new-essay.md             # a name that is not there begins a new text
-foxy .                        # shows the folder in the file panel
-foxy --version                # tells which version it is
-```
-
-It works in tmux too, and the terminal is free again at once. `npm run app` puts the command in the first of `~/.local/bin`, `~/bin`, `/opt/homebrew/bin` and `/usr/local/bin` that your terminal looks in, and tells you if it looks in none of them. If you have installed the program in some other way, the command lies inside it: `ln -s "/Applications/Foxy Word.app/Contents/Resources/foxy" /usr/local/bin/foxy`.
-
-### Ready-made installers
-
-If there is a [release](https://github.com/bergsans/foxy-word/releases), it has files to download: `.dmg` for macOS (`arm64` for Apple's own processors, `x64` for Intel), `.exe` for Windows, `.AppImage` and `.deb` for Linux.
-
-They are not signed with a certificate, since this is nobody's business but ours. That means a warning the first time:
-
-- **macOS** says that the program is damaged or cannot be checked. Drag it to Applications and run `xattr -dr com.apple.quarantine "/Applications/Foxy Word.app"`, or avoid the whole thing by building it yourself as above.
-- **Windows** says "Windows protected your PC". Choose *More info* and then *Run anyway*.
-- **Linux**: `chmod +x Foxy-Word-*.AppImage` and run it.
+- **[Shell scripts](#scripts).** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
+- **One clipboard**, shared with the computer, and a box that shows what you have copied. `space y`
+- **`foxy` in the terminal** opens a text or a folder, in tmux too, and `foxy --update` fetches a newer version.
+- **[A fox](#the-fox)** who answers questions about the keys and the program, and about nothing else. `space ?`
 
 ## The first five minutes
+
+[Installing it](#install) takes a couple of minutes. Then this is what you see:
 
 ![The first page](docs/start.png)
 
@@ -115,6 +131,12 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `space ?`, `F1`, or click the fox | ask |
 
 It starts in full screen. `F11` leaves it, and `set nofullscreen` in the settings file makes that permanent.
+
+![Working in a Word file, with the file panel open and a sentence marked](docs/working.png)
+
+The numbers in the margin are relative, as with `relativenumber` in Vim. The red one is the line you are on, and the others say how far away the rest are, so that `3j` goes to *half a sentence, in pencil*.
+
+## In more detail
 
 ### Several files
 
@@ -194,6 +216,8 @@ In a Word document the note is written at the foot of the page. In Markdown it i
 `space e` shows files and folders, `:e name` opens one, and you can drop a file anywhere in the window. The name you save under decides the format. Files that are protected by a password, or older than Word 97, do not open.
 
 ### PDF and LaTeX
+
+![A PDF that has been opened, changed and saved: its text as LaTeX on the left, and the PDF made from it on the right](docs/pdf.png)
 
 **Write a PDF.** Press `p` on the first page, or open a `.tex` file. The LaTeX is on the left and the PDF on the right. Each time you save `text.tex`, `text.pdf` is written over and shown anew, at the place where you are. A click on a word in the PDF puts the cursor there in the text. If something is wrong in the LaTeX you are told where, and `:make` goes to the line. `space v` puts the PDF away, and brings it back.
 
@@ -371,3 +395,53 @@ npm run demo       # the recording at the top
 A tag such as `v0.5.0` has GitHub build the installers, and puts them in a release with what [CHANGELOG.md](CHANGELOG.md) says about that version.
 
 [`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. Fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts), and is not hard to redraw.
+
+## Install
+
+You need git and [Node.js](https://nodejs.org) 22 or later (on a Mac, `brew install node`). This builds the program for your own computer and installs it:
+
+```sh
+git clone https://github.com/bergsans/foxy-word.git
+cd foxy-word
+npm install
+npm run app
+```
+
+| | Where it ends up | Start it from a terminal |
+| --- | --- | --- |
+| **macOS** | `/Applications/Foxy Word.app` | `foxy chapter.md` |
+| **Windows** | An installer opens and asks where | |
+| **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy chapter.md` |
+
+It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+
+### To update it
+
+```sh
+foxy --update
+```
+
+This fetches what is new, tells you what that is, and builds it. If the program is open, it waits until you have quit it before it puts in the new one. Your texts and settings are left alone, and so are changes of your own in the folder that you built it in: if they stand in the way, it stops and says so. In Windows, write `git pull && npm install && npm run app` in that folder instead.
+
+What has come with each version is in [CHANGELOG.md](CHANGELOG.md).
+
+### From a terminal
+
+```sh
+foxy chapter.md letter.docx   # opens them, each with a tab
+foxy new-essay.md             # a name that is not there begins a new text
+foxy .                        # shows the folder in the file panel
+foxy --version                # tells which version it is
+```
+
+It works in tmux too, and the terminal is free again at once. `npm run app` puts the command in the first of `~/.local/bin`, `~/bin`, `/opt/homebrew/bin` and `/usr/local/bin` that your terminal looks in, and tells you if it looks in none of them. If you have installed the program in some other way, the command lies inside it: `ln -s "/Applications/Foxy Word.app/Contents/Resources/foxy" /usr/local/bin/foxy`.
+
+### Ready-made installers
+
+If there is a [release](https://github.com/bergsans/foxy-word/releases), it has files to download: `.dmg` for macOS (`arm64` for Apple's own processors, `x64` for Intel), `.exe` for Windows, `.AppImage` and `.deb` for Linux.
+
+They are not signed with a certificate, since this is nobody's business but ours. That means a warning the first time:
+
+- **macOS** says that the program is damaged or cannot be checked. Drag it to Applications and run `xattr -dr com.apple.quarantine "/Applications/Foxy Word.app"`, or avoid the whole thing by building it yourself as above.
+- **Windows** says "Windows protected your PC". Choose *More info* and then *Run anyway*.
+- **Linux**: `chmod +x Foxy-Word-*.AppImage` and run it.

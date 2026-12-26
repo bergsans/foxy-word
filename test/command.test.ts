@@ -96,6 +96,12 @@ describe.skipIf(process.platform === 'win32')('foxy in the terminal', () => {
       commit(origin, 'Mend the hat', { 'hat.txt': 'A hat.\n' });
       expect(here().text).toContain('\n- Mend the hat\n');
     });
+    it('does not build for what is only read', () => {
+      built = git(clone, 'rev-parse', 'HEAD');
+      commit(origin, 'A better README', { 'README.md': 'A hat.\n', 'CHANGELOG.md': `${log}## 0.5.1\n\n- Two hats.\n` });
+      expect(here()).toMatchObject({ status: 0, did: [], text: expect.stringMatching(/is the newest there is\.\n$/) });
+      expect(readFileSync(join(clone, 'README.md'), 'utf8')).toBe('A hat.\n');
+    });
     it('leaves alone what somebody has changed themselves', () => {
       commit(clone, 'My own hat', { 'hat.txt': 'My hat.\n' });
       commit(origin, 'Another hat', { 'hat.txt': 'Another hat.\n' });

@@ -27,7 +27,9 @@ if (!pulled.ok) stop(pulled.said, '', `Foxy Word is as it was. If you have made 
 
 const now = git('rev-parse', 'HEAD').out;
 const { version } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
-if (now === built) {
+// What is only read on GitHub, and what only tries the program, is no reason to build it again.
+const asBefore = built && git('diff', '--quiet', built, now, '--', '.', ...['*.md', 'docs', 'test', 'e2e', '.github'].map((path) => `:(exclude)${path}`)).ok;
+if (now === built || asBefore) {
   console.log(`Foxy Word ${version} is the newest there is.`);
   process.exit();
 }
