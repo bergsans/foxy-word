@@ -127,6 +127,7 @@ export class App {
   private settings: Settings = defaults();
   private rc = '';
   private rcPath = '';
+  private version = '';
   /** The language of the computer. */
   private system = '';
   /** The page, or two halves of it, from the left. */
@@ -243,6 +244,7 @@ export class App {
 
   async begin(info: StartInfo): Promise<void> {
     this.rcPath = info.rcPath;
+    this.version = info.version;
     this.system = info.system;
     this.checker.words = info.words;
     this.framed(!info.fullscreen);
@@ -952,14 +954,20 @@ export class App {
 
   /** Vim's command line belongs to a text, so on the first page there is an empty one that nobody sees. */
   private nobody: EditorView | undefined;
+  /** The text that somebody was in before the first page. */
+  private left: EditorView | undefined;
   private commandHere(text = ''): void {
     if (!this.nobody) {
       const frame = h('div', { hidden: true });
       this.root.append(frame);
       this.nobody = createEditor(frame, { format: 'md', code: true, text: '' }, { settings: () => this.settings, checker: this.checker, key: () => false, changed: () => {} });
-      attachVim(this.nobody, this.status.command, (message, lasting) => this.status.say(message, lasting), () => this.focus());
+      attachVim(this.nobody, this.status.command, (message, lasting) => this.status.say(message, lasting), () => {
+        turnVim(this.left, true);
+        this.focus();
+      });
     }
-    turnVim(this.nobody, true);
+    const left = turnVim(this.nobody, true);
+    if (left !== this.nobody) this.left = left;
     commandLine(this.nobody, text);
   }
   /**
@@ -1943,6 +1951,7 @@ export class App {
       act: (id) => this.act(id),
       copied: (slice, kept) => this.copied(slice, kept),
       changed: () => this.refresh(),
+      version: () => this.version,
       command: {
         write: (name, force) => this.write(name, force),
         quit: (force, all) => void this.quit(force, all),

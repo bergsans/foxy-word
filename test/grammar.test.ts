@@ -207,6 +207,10 @@ describe('the sentences of a text', () => {
     const [other] = sift(sentence.text, 'The old tavern, where nobody paid, has close.', 'en', () => false);
     expect(inDocument(state, sentence, other)).toBeUndefined();
   });
+  it('reads a note by itself', () => {
+    const state = EditorState.create({ doc: 'The tavern[^1] is closed now.\n\n[^1]: He were there *once*.\n', extensions: markdownMode(true) });
+    expect(read(state)).toEqual(['The tavern is closed now.', 'He were there once.']);
+  });
   it('reads LaTeX as it is set', () => {
     const doc = String.raw`\documentclass{article}
 \title{A title of one's own}

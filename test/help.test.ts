@@ -33,6 +33,12 @@ describe('the fox’s knowledge', () => {
     ['flera filer samtidigt', 'tabs'],
     ['tillbaka till förra filen', 'tabs-other'],
     ['ciw', 'change-word'],
+    ['hur gör jag en fotnot', 'note'],
+    ['två texter bredvid varandra', 'split'],
+    ['vad betyder ordet', 'look-up'],
+    ['flytta ett kapitel', 'move-section'],
+    ['fylla i filnamn', 'complete'],
+    ['uppdatera programmet', 'update'],
     ['styckeindelning', 'indent-style'],
     ['radnummer', 'line-numbers'],
     ['större text', 'zoom'],
@@ -59,6 +65,12 @@ describe('the fox’s knowledge', () => {
     ['switch between buffers', 'tabs-next'],
     ['open several files', 'tabs'],
     ['ciw', 'change-word'],
+    ['add a footnote', 'note'],
+    ['split the window', 'split'],
+    ['look a word up in a dictionary', 'look-up'],
+    ['move a chapter', 'move-section'],
+    ['complete file names', 'complete'],
+    ['get the latest version', 'update'],
     ['blank line between paragraphs', 'indent-style'],
     ['line numbers', 'line-numbers'],
     ['larger text', 'zoom'],
@@ -112,6 +124,8 @@ describe('drawing keys', () => {
     expect(keyCaps('<Mod-->', true)).toEqual(['⌘-']);
     expect(keyCaps('<C-r>', true)).toEqual(['⌃R']);
     expect(keyCaps(':%s/a/b/g<CR>', true)).toEqual([':%s/a/b/g', 'Retur']);
+    expect(keyCaps(':e kap<Tab>', true)).toEqual([':e kap', 'Tabb']);
+    expect(keyCaps('<Mod-A-f>', false)).toEqual(['Ctrl+Alt+F']);
     expect(keyCaps('g<C-g>', false)).toEqual(['g', 'Ctrl+G']);
     setLanguage('en');
     expect(keyCaps('<Space>biw', true)).toEqual(['space', 'b', 'i', 'w']);

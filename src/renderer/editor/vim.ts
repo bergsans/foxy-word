@@ -3,17 +3,19 @@
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 import { redo, undo } from '@codemirror/commands';
 import { EditorSelection, findClusterBreak, Prec, type Extension } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { EditorView, ViewPlugin } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
 import { anyQuotes } from '../../shared/grep';
 import { t } from '../../shared/i18n';
 import type { Settings } from '../../shared/options';
-import { cut, isPlain, type Slice } from '../../shared/rich';
+import { cut, isPlain, OBJECT, type Slice } from '../../shared/rich';
+import { noteNumbers } from '../formats/notes';
 import { changesIn } from './changes';
 import { margins, paragraphLines } from './focus';
 import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
 import { insertNewlineContinueMarkup } from './markdown';
+import { noteAt } from './notes';
 import { headingsOf } from './outline';
 import { isRich, metaField, registerFlag, remember, richField, takeDeleted } from './richtext';
 import { ownerOf } from './twins';
@@ -76,6 +78,8 @@ export interface VimHost {
   /** Copied or cut. `kept` is false for what was only taken away. */
   copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
   changed(): void;
+  /** Which version of the program this is. */
+  version(): string;
 }
 
 type Cm = NonNullable<ReturnType<typeof getCM>>;
@@ -475,12 +479,14 @@ export function leap(view: EditorView, at: number, y: 'center' | 'start' = 'cent
   if (!cm || !from) return;
   if (!further || !jumps.goFurther(cm, from, cm.getCursor())) jumps.add(cm, from, cm.getCursor());
 }
-/** Another text has come to the page, or another place where the engine is wanted. `aside`: that is not a place to come back to. */
-export function turnVim(view: EditorView, aside = false): void {
-  const [from, to] = [current && getCM(current), getCM(view)];
+/** Another text has come to the page, or another place where the engine is wanted. `aside`: that is not a place to come back to. Gives the one that it was in before. */
+export function turnVim(view: EditorView | undefined, aside = false): EditorView | undefined {
+  const before = current;
+  const [from, to] = [before && getCM(before), view && getCM(view)];
   if (from && to && from !== to && !walking && !aside) jumps.add(from, from.getCursor(), to.getCursor(), to);
   current = view;
   (to?.state.vimPlugin as { updateStatus?: () => void } | undefined)?.updateStatus?.(); // There may be a command at the bottom that nobody finished.
+  return before;
 }
 /** A text has been closed. */
 export function dropVim(view: EditorView): void {
@@ -804,8 +810,32 @@ export const setEngineOption = (arg: string): string | undefined => {
   return result instanceof Error ? t('set.unknown', { name: arg }) : undefined;
 };
 
+/**
+ * The mark of a note, or a picture, is one strange letter to the engine, and that is what it puts
+ * in the cursor. This comes after it, and puts the number of the note there, or nothing.
+ */
+const underCursor = ViewPlugin.fromClass(class {
+  constructor(private readonly view: EditorView) {
+    this.look();
+  }
+  update(): void {
+    this.look();
+  }
+  private look(): void {
+    const { view } = this;
+    if (isRich(view.state)) view.requestMeasure({ key: this, read: () => {}, write: () => {
+      for (const cursor of view.scrollDOM.querySelectorAll('.cm-fat-cursor')) {
+        if (cursor.textContent !== OBJECT) continue;
+        const { anchor, head } = view.state.selection.main;
+        const id = noteAt(view.state, { head: anchor < head ? head - 1 : head, onLetter: true });
+        cursor.textContent = (id && noteNumbers(view.state.field(richField).spans, view.state.field(metaField).objects).get(id)) || '\u00a0';
+      }
+    } });
+  }
+});
+
 export function vimMode(): Extension {
-  return [Prec.highest([vim(), nothing]), registerFlag.of(() => pasting > 0)];
+  return [Prec.highest([vim(), nothing]), underCursor, registerFlag.of(() => pasting > 0)];
 }
 
 /** Connects a new editor: messages, the command line and changes of mode go to the host. `closed`: the command line has gone. */
@@ -887,7 +917,7 @@ function translate(message: string): string | undefined {
     [/^(?:Invalid argument|Trailing characters): (.*)$/, (m) => t('vim.cannotUse', { what: m[1] })],
     [/^-+Registers-+\s*(.*)$/s, (m) => t('vim.registers', { list: m[1].trim().replace(/\s*\n\s*/g, '   ') || t('vim.none') })],
     [/^-+Marks-+\s*mark\tline\tcol\s*(.*)$/s, (m) => t('vim.marks', { list: m[1].trim().replace(/\t(\d+)\t(\d+)/g, (_, line, column) => ` ${Number(line) + 1}, ${column}`).replace(/\n/g, '   ') || t('vim.none') })],
-    [/^Codemirror-vim version.*/, () => t('vim.version')],
+    [/^Codemirror-vim version.*/, () => t('vim.version', { version: host.version() })],
   ];
   for (const [pattern, say] of rules) {
     const match = pattern.exec(text);

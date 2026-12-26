@@ -113,7 +113,7 @@ export class TagLine {
     this.dom.replaceChildren(
       ...groups.map((group) => h('div.tag-group', null, group.map((item) =>
         h('button.word', { 'data-id': item.id, class: active.has(item.id) && 'is-on', tabIndex: -1, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.run(item.id) }, h('kbd', null, item.key === '<Space>' ? t('keys.Space') : item.key), t(`menu.items.${item.id}`))))),
-      ...(empty ? [] : [h('button.word.tag-more', { tabIndex: -1, onclick: () => { this.unfolded = !this.unfolded; this.draw(); } }, t(this.unfolded ? 'menu.fewer' : 'menu.more'))]),
+      ...(empty ? [] : [h('button.word.tag-more', { 'data-id': 'more', tabIndex: -1, onmousedown: (event: Event) => event.preventDefault(), onclick: () => { this.unfolded = !this.unfolded; this.draw(); } }, t(this.unfolded ? 'menu.fewer' : 'menu.more'))]),
     );
     if (focused) this.dom.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus();
   }

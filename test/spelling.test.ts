@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { markdownMode } from '../src/renderer/editor/markdown';
 import { allWrong, nextWrong, putRight, spellcheck, wordAt } from '../src/renderer/editor/spelling';
 import { Checker, type Tongue } from '../src/renderer/spelling';
 import { WordGraph } from '../src/shared/spelling/graph';
@@ -128,6 +129,10 @@ describe('in the editor', () => {
   });
   it('a sentence in another language is left alone, and so are names', () => {
     expect(wrong('Det här är en text på svenska. Wovon man nicht sprechen kann, darüber muss man schweigen. Så skrev den där Gnorpzig, och det är inte felstavatt.')).toEqual(['felstavatt']);
+  });
+  it('what a note is called is nobody’s spelling, but what it says is', () => {
+    const view = open('Det här är en text på svenska.[^hattt] Den är inte lång.\n\n[^hattt]: Och det här är en nott.\n', undefined, markdownMode(true));
+    expect(allWrong(view).map(({ word }) => word)).toEqual(['nott']);
   });
   it('one gets from each to the next, and around', () => {
     const view = open('Ett ord som är fell.\n\nEtt som är rätt.\n\nOch det är inte skrivver, men brottom.');

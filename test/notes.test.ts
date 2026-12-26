@@ -8,6 +8,7 @@ import { insertNote, noteAt, noteStep, notesIn } from '../src/renderer/editor/no
 import { metaField, recall, remember, richField, richText, setObject, withNotes } from '../src/renderer/editor/richtext';
 import { insertSlice, selectedSlice } from '../src/renderer/editor/clipboard';
 import { newNote, noteMarks, noteNumbers, noteText } from '../src/renderer/formats/notes';
+import { countWords } from '../src/renderer/document';
 import { newMeta } from '../src/shared/document';
 import { BODY, OBJECT, plain } from '../src/shared/rich';
 
@@ -112,5 +113,12 @@ describe('a note in a Word document', () => {
     expect(effects).toHaveLength(1);
     insertSlice(other, slice, { from: 0, to: 0 });
     expect(said(other)).toEqual(['Liten.']);
+  });
+});
+
+describe('counting words', () => {
+  it('leaves out what a note is called, but not what it says', () => {
+    expect(countWords('Hatten[^1] var ny.\n\n[^1]: På auktion.')).toBe(5);
+    expect(countWords('Hatten [^var] ny.')).toBe(2);
   });
 });

@@ -39,6 +39,7 @@ export const HELP: HelpEntry[] = [
   entry('undo', 'start', ['u', '<Mod-z>']),
   entry('redo', 'start', ['<C-r>', '<Mod-S-z>']),
   entry('commandline', 'start', [':']),
+  entry('complete', 'start', [':e {{chapter}}<Tab>', ':set th<Tab>']),
   entry('cancel', 'start', ['<Esc>']),
   entry('swedish', 'start', ['ö', 'ä', 'Ö', 'Ä', 'å', 'Å']),
   entry('language', 'start', [':set language={{language}}<CR>']),
@@ -84,6 +85,7 @@ export const HELP: HelpEntry[] = [
   entry('paste', 'change', ['p', 'P', '<Mod-v>']),
   entry('cut', 'change', ['dd', 'diw', '<Mod-x>']),
   entry('move-paragraph', 'change', ['<A-Up>', '<A-Down>', ']e', '[e']),
+  entry('move-section', 'change', ['<A-Up>', '<A-Down>', ']e', '[e']),
   entry('swap', 'change', ['xp', 'ddp']),
   entry('clips', 'change', ['<Space>y']),
   entry('registers', 'change', ['"ayy', '"ap']),
@@ -113,6 +115,7 @@ export const HELP: HelpEntry[] = [
   entry('font', 'format', ['<Space>f']),
   entry('font-size', 'format', ['+', '-', '<Space>f'], 'docx'),
   entry('align', 'format', ['<Space>al', '<Space>ac', '<Space>ar', '<Space>aj'], 'docx'),
+  entry('note', 'format', ['<Space>N', '<Mod-A-f>', ':note<CR>']),
   entry('link', 'format', ['[{{text}}]({{address}})']),
 
   // paragraphs
@@ -140,6 +143,7 @@ export const HELP: HelpEntry[] = [
   entry('spell-fix', 'spell', ['z=', '1z=']),
   entry('spell-add', 'spell', ['zg', 'zug', 'zw']),
   entry('spell-language', 'spell', [':set spelllang=en<CR>']),
+  entry('look-up', 'spell', ['K', ':set keywordprg=dict://%s<CR>']),
   entry('proofread', 'spell', ['<Space>g', '<Mod-S-g>', ':grammar<CR>']),
 
   // files
@@ -154,7 +158,9 @@ export const HELP: HelpEntry[] = [
   entry('tabs-next', 'files', ['gt', 'gT', '3gt', ':bn<CR>', ':bp<CR>']),
   entry('tabs-other', 'files', ['<Space><Space>', '<C-6>', '<C-o>']),
   entry('tabs-list', 'files', [':ls<CR>', ':b {{name}}<CR>']),
+  entry('split', 'files', [':vs {{name}}.md<CR>', '<Space>V', '<C-w>w', ':only<CR>']),
   entry('new', 'files', ['<Space>n', '<Mod-n>', ':e {{name}}.md<CR>']),
+  entry('first-page', 'files', ['j', 'k', '<CR>', '1']),
   entry('formats', 'files', []),
   entry('pdf', 'files', [':export text.pdf<CR>']),
   entry('pdf-beside', 'files', ['<Space>v', ':make<CR>', '<C-w>l']),
@@ -165,6 +171,7 @@ export const HELP: HelpEntry[] = [
   entry('autosave', 'files', [':set autosave<CR>']),
   entry('resume', 'files', [':set resume<CR>']),
   entry('terminal', 'files', []),
+  entry('update', 'files', []),
   entry('words-count', 'files', ['g<C-g>']),
 
   // look
@@ -237,8 +244,8 @@ export const VIM_NEEDS = new Set([...'abcdefghijlmnoprtuvwxy']);
 /** Splits a key sequence into caps to draw: `<Space>biw` becomes space, b, i, w. */
 export function keyCaps(keys: string, mac: boolean): string[] {
   // A whole command line is easier to read in one piece.
-  const command = /^([:/])(.+?)(<CR>)?$/.exec(keys);
-  if (command) return [command[1] + command[2], ...(command[3] ? [t('keys.CR')] : [])];
+  const command = /^([:/])(.+?)(?:<(CR|Tab)>)?$/.exec(keys);
+  if (command) return [command[1] + command[2], ...(command[3] ? [t(`keys.${command[3] as 'CR' | 'Tab'}`)] : [])];
   if (/^\[/.test(keys)) return [keys];
   return (keys.match(/<[^<>\s]+>|./gsu) ?? []).map((key) => {
     const named = /^<(.+)>$/.exec(key)?.[1];

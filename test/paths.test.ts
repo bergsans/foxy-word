@@ -17,6 +17,8 @@ describe('paths', () => {
     expect(resolveName('b.md', '/home/x')).toBe('/home/x/b.md');
     expect(resolveName('/etc/hosts', '/home/x')).toBe('/etc/hosts');
     expect(resolveName('"med mellanslag.md"', '/home/x')).toBe('/home/x/med mellanslag.md');
+    expect(resolveName('med\\ mellanslag\\ \\(2\\).md', '/home/x')).toBe('/home/x/med mellanslag (2).md');
+    expect(resolveName('t\\ b.docx', 'C:\\Users\\x', undefined, true)).toBe('C:\\Users\\x\\t\\ b.docx');
     expect(resolveName('b.docx', 'C:\\Users\\x', 'D:\\t\\a.md', true)).toBe('D:\\t\\b.docx');
     expect(resolveName('D:/t/b.docx', 'C:\\Users\\x', undefined, true)).toBe('D:\\t\\b.docx');
   });

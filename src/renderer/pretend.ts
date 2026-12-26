@@ -4,6 +4,7 @@ import { answerWithoutModel } from '../shared/fox-brain';
 import { starterRc } from '../shared/foxyrc';
 import { language, languageOf, setLanguage, t, type Language } from '../shared/i18n';
 import { newMeta } from '../shared/document';
+import { above, resolveName } from '../shared/paths';
 import type { Hit } from '../shared/grep';
 import { aboutText } from './document';
 import { readDocx } from './formats/docx-read';
@@ -118,6 +119,11 @@ export function pretend(): void {
   const folders = new Set([home, `${home}/${shelf.novel}`, `${home}/${shelf.novel}/${shelf.chapters}`, blog]);
   const put = (path: string, text: string) => files.set(path, { bytes: /\.docx$/.test(path) ? writeDocx(fromMarkdown(text, newMeta('EB Garamond', 'indent'))) : encode(text), modified: 1 });
   for (const [name, text] of Object.entries(shelf.files)) put(`${home}/${name}`, text);
+  // A chapter in the other language, to have beside this one.
+  const [theirs, there] = language() === 'sv' ? [SHELVES.en, 'På engelska'] : [SHELVES.sv, 'In Swedish'];
+  folders.add(`${home}/${shelf.novel}/${there}`);
+  const [name, chapter] = Object.entries(theirs.files)[2];
+  put(`${home}/${shelf.novel}/${there}/${name.split('/').pop()}`, chapter);
   put(`${blog}/an-enchanted-world.md`, '# An enchanted world\n');
   put(`${blog}/hagoromo-chalks-and-vim.md`, '# Hagoromo chalks, Progress & Vim\n');
   put(`${blog}/when-bad-ux-is-good.md`, '# When bad UX is good\n');
@@ -125,7 +131,6 @@ export function pretend(): void {
   const notes = Object.keys(shelf.files).at(-1)!;
   const rcPath = '/Users/robin/.config/foxy-word/foxyrc';
   put(rcPath, `${starterRc()}set language=${language()}\n` + (query.get('rc') ?? '').split(',').filter(Boolean).map((line) => `set ${line}\n`).join(''));
-  const above = (path: string) => path.replace(/\/[^/]+$/, '') || undefined;
   const drafts = new Map<string, Draft>();
   const listeners = new Map<string, ((value: never) => void)[]>();
   const refused = new Set<string>();
@@ -150,7 +155,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.1.0', files: open ? [`${home}/${open}`] : [],
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.0', files: open ? [`${home}/${open}`] : [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -204,7 +209,7 @@ export function pretend(): void {
       return { ok: true, path };
     },
     watch: () => {},
-    resolve: (name, from) => (name.startsWith('/') ? name : `${from ? above(from) : home}/${name}`),
+    resolve: (name, from) => resolveName(name, '/Users/robin', from ?? `${home}/.`),
     describe: () => {},
     frame: () => {},
     fullScreen: () => {},

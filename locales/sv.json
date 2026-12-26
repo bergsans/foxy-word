@@ -543,7 +543,7 @@
     "marks": "Märken (rad, kolumn): {{list}}",
     "none": "inga",
     "replaceWith": "Byta mot ”{{new}}”? y ja, n nej, a alla, l den här och inga fler, q sluta",
-    "version": "Foxy Word med codemirror-vim",
+    "version": "Foxy Word {{version}}",
     "wrapsItself": "Raderna bryts av sig själva i DOC. Ange ett kommando med :set formatprg= om gq ska göra något annat."
   },
   "rc": {
@@ -861,6 +861,11 @@
         "more": "Kolon öppnar kommandoraden längst ned. Retur kör kommandot, Esc stänger, och pil upp tar fram det förra.",
         "words": "kolon kommandorad ex kommando"
       },
+      "complete": {
+        "title": "Fylla i namn med Tabb",
+        "more": "Tabb bläddrar bland filerna i mappen, och Skift+Tabb baklänges. Börjar inget namn med det du har skrivit räcker det att det finns någonstans i namnet. Det går också efter :vs, :w, :r, :b, :set och :script.",
+        "words": "tabb komplettera fylla i filnamn autokomplettering förslag bläddra"
+      },
       "cancel": {
         "title": "Avbryta ett halvt kommando",
         "more": "Esc tar dig alltid tillbaka till normalläge. Tryck hellre en gång för mycket än en för lite.",
@@ -1049,6 +1054,11 @@
         "more": "Stycket byter plats med det ovanför eller det nedanför, och blankraderna blir kvar mellan dem. I en lista flyttas en punkt i taget. Markera flera stycken först för att flytta alla. Ska det långt bort går det fortare med dap, och p där du vill ha det.",
         "words": "flytta stycke stycket uppåt nedåt byta plats ordning ordna om rad"
       },
+      "move-section": {
+        "title": "Flytta ett helt avsnitt",
+        "more": "Ställ dig på rubriken. Allt under den följer med, mindre rubriker också, och avsnittet byter plats med nästa eller förra. Markera rubriken med V först om bara den ska flyttas.",
+        "words": "flytta avsnitt kapitel rubrik del ordna om disposition ordning"
+      },
       "swap": {
         "title": "Byta plats på två tecken eller rader",
         "more": "xp byter plats på två bokstäver, ddp flyttar ned raden ett steg.",
@@ -1149,6 +1159,11 @@
         "title": "Citat",
         "more": "Du kan också börja raden med > och mellanslag.",
         "words": "blockcitat citera indraget"
+      },
+      "note": {
+        "title": "Fotnot",
+        "more": "Siffran hamnar efter ordet du står på, och sedan skriver du noten. Samma tangenter går tillbaka till texten, och från en siffra till dess not. I DOC skrivs noten längst ned på sidan, och i MD och LaTeX i själva texten.",
+        "words": "fotnot fotnoter slutnot not noter källa källor källhänvisning referens siffra"
       },
       "font": {
         "title": "Byta typsnitt",
@@ -1264,7 +1279,7 @@
       },
       "files": {
         "title": "Visa mappar och filer",
-        "more": "Vecklar ut filpanelen till vänster, och fäller in den igen. j och k flyttar, l eller Retur öppnar, h fäller ihop en mapp och Esc går tillbaka till texten. Ctrl-W h går till panelen.",
+        "more": "Vecklar ut filpanelen till vänster, och fäller in den igen. j och k flyttar, l eller Retur öppnar, v öppnar bredvid, h fäller ihop en mapp och Esc går tillbaka till texten. Ctrl-W h går till panelen.",
         "words": "filpanel filträd mapp katalog sidopanel mappstruktur bläddra explorer sidebar"
       },
       "files-change": {
@@ -1296,10 +1311,20 @@
         "more": "Välj en i listan, eller skriv :b och en siffra eller en del av namnet.",
         "words": "lista öppna filer buffertar buffers ls visa"
       },
+      "split": {
+        "title": "Två texter bredvid varandra",
+        "more": "Skriv :vs och namnet på den andra texten, eller tryck v på den i filpanelen. Utan namn blir det samma text två gånger, så att du ser början medan du skriver slutet. Ctrl-W och sedan h, l eller w byter sida. :q stänger den sida du är på, och texten är kvar bland flikarna.",
+        "words": "två texter sida vid sida bredvid dela fönster delad skärm översättning jämföra split vsplit vs"
+      },
       "new": {
         "title": "Nytt dokument",
         "more": "Sedan väljer du MD, DOC eller PDF med m, d eller p. :e med ett namn som inte finns börjar en ny text med det namnet.",
         "words": "ny fil skapa nytt dokument börja"
+      },
+      "first-page": {
+        "title": "Förstasidan",
+        "more": "j, k och pilarna går mellan det som finns att välja, och Retur öppnar. En siffra öppnar en av dina senaste texter. Kolon och mellanslag gör som vanligt, så :e, :grep och :set fungerar utan att någon text är öppen.",
+        "words": "förstasidan startsida startsidan börja välja senaste texter"
       },
       "formats": {
         "title": "Skillnaden mellan MD och DOC",
@@ -1348,6 +1373,11 @@
         "title": "Öppna från terminalen",
         "more": "Skriv foxy kapitel.md i terminalen, också i tmux. Ett namn som inte finns börjar en ny text, och foxy . visar mappen i filpanelen.",
         "words": "terminal foxy kommando skal tmux öppna fil kommandorad"
+      },
+      "update": {
+        "title": "Uppdatera Foxy Word",
+        "more": "Skriv foxy --update i terminalen. Det nya hämtas från GitHub, byggs och tar det gamla programmets plats. Texter och inställningar rörs inte. I Windows skriver du git pull, npm install och npm run app i mappen som programmet byggdes i.",
+        "words": "uppdatera uppgradera uppdatering ny version senaste versionen installera om"
       },
       "words-count": {
         "title": "Räkna ord och tecken",
@@ -1436,6 +1466,11 @@
         "title": "Välja språk för stavningen",
         "more": "Normalt avgör texten, och det är spelllang=auto. De andra är sv och en.",
         "words": "svensk engelsk brittisk stavning ordlista byta språk"
+      },
+      "look-up": {
+        "title": "Slå upp ett ord",
+        "more": "Svenska ord slås upp på svenska.se. Engelska slås upp i Macens ordbok, och på andra datorer i Wiktionary. Markera för att slå upp flera ord ihop. Det går också att högerklicka på ordet. Med keywordprg väljer du en annan ordbok.",
+        "words": "ordbok slå upp betydelse betyder synonym saol svenska akademiens ordlista uppslag wiktionary"
       },
       "proofread": {
         "title": "Granska grammatiken",

@@ -216,7 +216,8 @@ export function suggestName(state: EditorState): string {
 }
 
 const WORD = /[\p{L}\p{N}]+(?:[’'.:\u2011-][\p{L}\p{N}]+)*/gu;
-export const countWords = (text: string): number => text.match(WORD)?.length ?? 0;
+/** The mark of a note is not a word, whatever it is called. */
+export const countWords = (text: string): number => text.replace(/\[\^[^\]\s]+\]:?/g, ' ').match(WORD)?.length ?? 0;
 
 /** What counts in LaTeX is what will be read, and not the commands. */
 export const readable = (state: EditorState, from = 0, to = state.doc.length): string => (isTex(state) ? latexWords(state.sliceDoc(from, to)) : state.sliceDoc(from, to));

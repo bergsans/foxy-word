@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /** The command `foxy`, beside a program that only writes down what it is given. */
 describe.skipIf(process.platform === 'win32')('foxy in the terminal', () => {
@@ -49,7 +49,6 @@ describe.skipIf(process.platform === 'win32')('foxy in the terminal', () => {
   });
 
   describe('--update', () => {
-    tool(join(home, 'bin', 'npm'), '#!/bin/sh\necho "$@" >> "$SAID"\n');
     const [origin, clone] = [join(home, 'origin'), join(home, 'min kopia')];
     const env = { ...process.env, PATH: `${join(home, 'bin')}:${process.env.PATH}`, SYSTEM: 'Darwin', SAID: said, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...Object.fromEntries(['AUTHOR', 'COMMITTER'].flatMap((who) => [[`GIT_${who}_NAME`, 'Fox'], [`GIT_${who}_EMAIL`, 'fox@example.org']])) };
     const git = (folder: string, ...args: string[]) => execFileSync('git', args, { cwd: folder, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -59,12 +58,16 @@ describe.skipIf(process.platform === 'win32')('foxy in the terminal', () => {
       git(folder, 'commit', '-m', name);
       return git(folder, 'rev-parse', 'HEAD');
     };
-    mkdirSync(join(origin, 'scripts'), { recursive: true });
-    cpSync('scripts/update.mjs', join(origin, 'scripts', 'update.mjs'));
-    git(origin, 'init', '-b', 'main');
     const log = '# What is new\n\n';
-    let built = commit(origin, 'The first one', { 'package.json': '{ "version": "0.5.0" }\n', 'package-lock.json': '{}\n', 'CHANGELOG.md': `${log}## 0.5.0\n\n- Old.\n` });
-    git(home, 'clone', origin, clone);
+    let built = '';
+    beforeAll(() => {
+      tool(join(home, 'bin', 'npm'), '#!/bin/sh\necho "$@" >> "$SAID"\n');
+      mkdirSync(join(origin, 'scripts'), { recursive: true });
+      cpSync('scripts/update.mjs', join(origin, 'scripts', 'update.mjs'));
+      git(origin, 'init', '-b', 'main');
+      built = commit(origin, 'The first one', { 'package.json': '{ "version": "0.5.0" }\n', 'package-lock.json': '{}\n', 'CHANGELOG.md': `${log}## 0.5.0\n\n- Old.\n` });
+      git(home, 'clone', origin, clone);
+    });
     const record = join(inside.Darwin, '..', 'built');
     const update = (...lines: string[]) => {
       writeFileSync(record, ['version 0.5.0', ...lines, ''].join('\n'));

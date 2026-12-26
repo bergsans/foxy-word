@@ -1,6 +1,6 @@
 # Foxy Word
 
-![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, searches all of them, and looks at what has changed](docs/demo.gif)
+![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, puts in a footnote, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, has two of them beside each other, searches all of them, and looks at what has changed](docs/demo.gif)
 
 A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown, Word and [LaTeX](https://www.latex-project.org), with a fox you can ask for help.
 
@@ -16,7 +16,8 @@ It looks like something from Plan 9, sets type the way Edward Tufte would, and b
 - **Formatting is grammar too.** `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
 - **Spelling in two languages at once.** A text in Swedish is checked as Swedish and one in English as British English, and a word from the other language is right as well. Nothing is sent anywhere, and nothing is changed behind your back.
 - **Grammar, when you ask for it.** `space g` has a language model on your own computer read the text and ask about each change. Otherwise it keeps quiet.
-- **Several files at once**, each with a tab, and Vim's own keys to go between them. Every file opens where you left it.
+- **Several files at once**, each with a tab, or two of them beside each other, and Vim's own keys to go between them. Every file opens where you left it.
+- **Footnotes** that stay footnotes, whatever format you save them in.
 - **All your texts, searched.** `:grep` goes through the whole folder with [ripgrep](https://github.com/BurntSushi/ripgrep), Word files included, and shows every place with the words around it.
 - **What you have changed** since you saved, in the text itself.
 - **Shell scripts.** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
@@ -48,7 +49,17 @@ npm run app
 | **Windows** | An installer opens and asks where | |
 | **Linux** | `~/.local/share/foxy-word`, with a menu entry | `foxy chapter.md` |
 
-It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To upgrade: `git pull && npm install && npm run app`. To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+It takes a couple of minutes, and the program takes up about 300 MB (500 on Linux). To remove it, delete the program. Settings are in `~/.config/foxy-word` (Windows: `%APPDATA%\foxy-word`).
+
+### To update it
+
+```sh
+foxy --update
+```
+
+This fetches what is new, tells you what that is, builds it, and puts it in the place of the program that you have, when you have quit that. Your texts and settings are left alone, and so are changes of your own in the folder that you built it in: if they stand in the way, it stops and says so. In Windows, write `git pull && npm install && npm run app` in that folder instead.
+
+What has come with each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ### From a terminal
 
@@ -56,6 +67,7 @@ It takes a couple of minutes, and the program takes up about 300 MB (500 on Linu
 foxy chapter.md letter.docx   # opens them, each with a tab
 foxy new-essay.md             # a name that is not there begins a new text
 foxy .                        # shows the folder in the file panel
+foxy --version                # tells which version it is
 ```
 
 It works in tmux too, and the terminal is free again at once. `npm run app` puts the command in the first of `~/.local/bin`, `~/bin`, `/opt/homebrew/bin` and `/usr/local/bin` that your terminal looks in, and tells you if it looks in none of them. If you have installed the program in some other way, the command lies inside it: `ln -s "/Applications/Foxy Word.app/Contents/Resources/foxy" /usr/local/bin/foxy`.
@@ -74,7 +86,7 @@ They are not signed with a certificate, since this is nobody's business but ours
 
 ![The first page](docs/start.png)
 
-Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is written in LaTeX. Then:
+Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is written in LaTeX. Or go to one of your latest texts with `j` and `k`, and open it with Return. `:` and `space` do what they always do, so `:e` and `:grep` work here as well. Then:
 
 | | |
 | --- | --- |
@@ -88,11 +100,14 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `B`, `I` in marked text | bold, italic |
 | `+`, `-` | larger and smaller. In marked text in a DOC, the size of the text itself |
 | `space 1`, `space l`, `space q` | heading, list, quote |
+| `space N` | a footnote, and back to the text again |
 | `]s`, `z=` | the next misspelt word, and what it may have been |
 | `space g` | go through the grammar |
+| `K` | look up the word you are on in a dictionary |
 | `gt`, `space space` | the next of the files that are open, and back to the last one |
+| `:vs notes.md` | another text beside this one |
 | `gO` | all the headings, to go to one of them |
-| `Option+↑`, `Option+↓` (`Alt` elsewhere) | move the paragraph up and down |
+| `Option+↑`, `Option+↓` (`Alt` elsewhere) | move the paragraph up and down, or on a heading, everything under it |
 | `space /` | search all the texts in the folder |
 | `space d` | what you have changed since you saved |
 | `ö`, `ä` | the paragraph above and below, on a Swedish keyboard |
@@ -122,6 +137,22 @@ In Vim, buffers, windows and tabs are three different things. Here a file that i
 
 The program begins on the first page, where `1` opens the text that you were in last. Every file opens where you left it, also when somebody has changed it in the meantime. If you would rather have all the files from the last time open by themselves, there is `set resume`. `:e` with a name that is not there begins a new text, as in Vim, and `:e .` shows the folder.
 
+`Tab` fills in the name after `:e`, and goes on to the next one that fits. If no name begins with what you have written, it is enough that it is somewhere in the name, so `:e ody` finds `2026-12-22-odysseus.md`. The same goes for `:vs`, `:w`, `:r`, `:b`, `:set` and `:script`.
+
+### Two texts beside each other
+
+![A text in English on the left and the same one in Swedish on the right](docs/beside.png)
+
+| | |
+| --- | --- |
+| `:vs notes.md`, or `v` in the file panel | another text to the right of this one |
+| `:vs`, or `space V` | the same text once more, to see the beginning while you write the end |
+| `Ctrl+W h`, `Ctrl+W l`, `Ctrl+W w` | to the left, to the right, and to the other one |
+| `:q` | close the side that you are on. The text is still open, with its tab |
+| `:only` | close the other side |
+
+The one with the filled square is the one that you are in, and `:e` and `gt` change what is on that side. Drag the line between them to give one of them more room.
+
 ### Finding your way
 
 ![A list of all the places with the same words in a folder of texts, with the words in a column of their own](docs/grep.png)
@@ -132,9 +163,17 @@ The program begins on the first page, where `1` opens the text that you were in 
 | `]]`, `[[` | the next heading and the one before. On a Swedish keyboard, `gä` and `gö` |
 | `:grep hat`, or `space /` | every place with those words, in all the texts in the folder |
 | `:cn`, `:cp`, `:copen` | the next place, the one before, and the list again. `]q` and `[q` do the same |
-| `Option+↑`, `Option+↓`, or `]e`, `[e` | the paragraph changes places with the one above or below, and the empty lines stay between them |
+| `Option+↑`, `Option+↓`, or `]e`, `[e` | the paragraph changes places with the one above or below, and the empty lines stay between them. On a heading, everything under it comes along, past the next section or the one before |
 
 The folder is the one that the file panel shows, with everything in it. What you type is a pattern for [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the program: `:grep hats?` finds both one and several. `-w` looks for whole words, and `-g *.md` only in files like that. Word files are searched as the text that they show, and what you have not saved as it is now. PDFs are not searched.
+
+### Notes
+
+![A Word document with a note being written at the foot of the page](docs/note.png)
+
+`space N` puts in a footnote after the word that you are on, and there you are, ready to write it. The same keys take you back, and from a number in the text to its note. While you write, it is `Cmd+Option+F` (`Ctrl+Alt+F` elsewhere), as in Word.
+
+In a Word document the note is written at the foot of the page. In Markdown it is `[^1]` in the text and the note at the end of it, and in LaTeX it is `\footnote{}`. A note is a note in each of them, and stays one when you save the text in another format. The numbers look after themselves.
 
 ### What you have changed
 
@@ -147,7 +186,7 @@ The folder is the one that the file panel shows, with everything in it. What you
 | | |
 | --- | --- |
 | `.md`, `.txt` and other plain text | As it is, line endings included. |
-| `.docx` | Typefaces, headings, lists, alignment and indents can be changed. Tables, pictures, notes, comments and everything else are kept in the file exactly as they were. |
+| `.docx` | Typefaces, headings, lists, alignment, indents and notes can be changed. Tables, pictures, comments and everything else are kept in the file exactly as they were. |
 | `.doc` from Word 97–2003, and `.rtf` | The same, and tables and pictures come along. A `.doc` is saved with RTF in it, which is what Word itself did when others were meant to read it. If a file has something in it that cannot be shown or saved, such as comments or macros, you are told before anything is overwritten. |
 | `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. The PDF lies beside it and is made anew each time you save. |
 | `.pdf` | Opens as LaTeX, and is made from any of the others. More about that below. |
@@ -193,6 +232,8 @@ Code, addresses, formulas and commands in LaTeX are left alone. So are names in 
 Swedish makes words as it goes along. *Kaffebönsaft* is not in any dictionary, but it is put together from words that can be put together like that, and so it is right. *Intresant* could be taken apart as well, but it is one slip away from a word that everybody uses, and so it is wrong.
 
 The lists have a million Swedish words and 230,000 English ones, and come with the program. Your own are in `~/.config/foxy-word/words.txt`, one to a line, and you can edit the file as you like. A new `.docx` says which language it is in, so that Word does not underline all of it. `npm run words` makes the lists again from their sources, after changes in [`scripts/words`](scripts/words).
+
+`K` looks up the word that you are on, or what you have marked: at [svenska.se](https://svenska.se) if it is Swedish, and otherwise in the dictionary on a Mac, or in [Wiktionary](https://en.wiktionary.org) elsewhere. `set keywordprg=dict://%s` uses the dictionary on a Mac for all of them. `%s` is the word, and any address will do, or a command.
 
 ### Grammar
 
@@ -326,5 +367,7 @@ npm run icons      # after redrawing the fox
 npm run pictures   # the pictures in this file, after changing something that can be seen
 npm run demo       # the recording at the top
 ```
+
+A tag such as `v0.5.0` has GitHub build the installers, and puts them in a release with what [CHANGELOG.md](CHANGELOG.md) says about that version.
 
 [`locales`](locales) is everything the program says. [`src/shared`](src/shared) is what both sides know: settings, help, the model of formatted text. [`src/renderer`](src/renderer) is the window, an ordinary web page without any rights. [`src/main`](src/main) is the program around it, and [`api.ts`](src/shared/api.ts) is the only door between the two. Fox is drawn with a pen in [`fox-art.ts`](src/shared/fox-art.ts), and is not hard to redraw.

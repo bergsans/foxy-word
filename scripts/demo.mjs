@@ -90,7 +90,7 @@ async function type(text, pace = 42) {
 /** Keys that are a command. They are shown one by one, and then what they mean. */
 async function press(text, ...keys) {
   pointer = undefined;
-  const real = { space: 'Space', esc: 'Escape', return: 'Enter' };
+  const real = { space: 'Space', esc: 'Escape', return: 'Enter', tab: 'Tab', 'ctrl w': 'Control+w' };
   say(text, ...keys);
   for (const [i, key] of keys.entries()) {
     if (keys.length > 1 && i < keys.length - 1) shown = i + 1;
@@ -180,6 +180,15 @@ await hold(1700);
 await page.keyboard.press('Escape');
 await press('Formatting is grammar: italic, inner word.', 'space', 'i', 'i', 'w');
 await hold(1500);
+await page.keyboard.type('f,l');
+await shoot(400);
+await press('A footnote, at the foot of the page.', 'space', 'N');
+await page.waitForSelector('.foot:not([hidden])');
+await hold(700);
+await type('It was.', 90);
+await hold(1300);
+await press('And back to the text.', 'esc', 'esc');
+await hold(1200);
 
 say('Stuck? Ask the fox.');
 pointer = { x: 640, y: 560, shape: 'default' };
@@ -252,6 +261,22 @@ await hold(1500);
 await press('and this goes back again.', 'space', 'space');
 await wait(500);
 await hold(1300);
+
+say('Two texts beside each other. Tab fills in the name.', ':vs the', 'tab');
+await type(':vs the', 40);
+await hold(500);
+await page.keyboard.press('Tab');
+await wait(250);
+await hold(900);
+await page.keyboard.press('Enter');
+await page.waitForSelector('.half + .half');
+await wait(300);
+await hold(1900);
+await press('From one to the other.', 'ctrl w', 'w');
+await hold(1300);
+await line(':only');
+await wait(700);
+await hold(700);
 
 await line(':grep fox', 'Search everything that you have written.');
 await page.waitForSelector('.modal-hits');

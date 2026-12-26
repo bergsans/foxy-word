@@ -543,7 +543,7 @@
     "marks": "Marks (line, column): {{list}}",
     "none": "none",
     "replaceWith": "Replace with “{{new}}”? y yes, n no, a all, l this one and no more, q stop",
-    "version": "Foxy Word with codemirror-vim",
+    "version": "Foxy Word {{version}}",
     "wrapsItself": "Lines wrap by themselves in DOC. Give a command with :set formatprg= if gq should do something else."
   },
   "rc": {
@@ -861,6 +861,11 @@
         "more": "A colon opens the command line at the bottom. Return runs the command, Esc closes it, and the up arrow brings back the last one.",
         "words": "colon command line ex command"
       },
+      "complete": {
+        "title": "Fill in names with Tab",
+        "more": "Tab goes through the files in the folder, and Shift+Tab goes back. If no name begins with what you have written, it is enough that it is somewhere in the name. It also works after :vs, :w, :r, :b, :set and :script.",
+        "words": "tab complete completion autocomplete file names suggestions"
+      },
       "cancel": {
         "title": "Get out of half a command",
         "more": "Esc always takes you back to normal mode. Better to press it once too often than once too seldom.",
@@ -1049,6 +1054,11 @@
         "more": "The paragraph changes places with the one above it or below it, and the empty lines stay between them. In a list it is one item at a time. Mark several paragraphs first to move all of them. When it is a long way, dap and then p where you want it is quicker.",
         "words": "move paragraph up down reorder swap order line"
       },
+      "move-section": {
+        "title": "Move a whole section",
+        "more": "Put the cursor on the heading. Everything under it comes along, smaller headings too, and the section changes places with the next one or the one before. Mark the heading with V first if only the heading should move.",
+        "words": "move section chapter heading part reorder outline order"
+      },
       "swap": {
         "title": "Swap two characters or lines",
         "more": "xp swaps two letters, ddp moves the line one step down.",
@@ -1149,6 +1159,11 @@
         "title": "Quotation",
         "more": "You can also begin the line with > and a space.",
         "words": "block quote cite indented"
+      },
+      "note": {
+        "title": "Footnote",
+        "more": "The number goes after the word you are on, and then you write the note. The same keys lead back to the text, and from a number to its note. In DOC the note is written at the foot of the page, and in MD and LaTeX in the text itself.",
+        "words": "footnote footnotes endnote note notes source reference citation number"
       },
       "font": {
         "title": "Change typeface",
@@ -1264,7 +1279,7 @@
       },
       "files": {
         "title": "Show folders and files",
-        "more": "Unfolds the file panel on the left, and folds it away again. j and k move, l or Return opens, h folds a folder, and Esc goes back to the text. Ctrl-W h goes to the panel.",
+        "more": "Unfolds the file panel on the left, and folds it away again. j and k move, l or Return opens, v opens beside, h folds a folder, and Esc goes back to the text. Ctrl-W h goes to the panel.",
         "words": "file panel file tree folder directory sidebar structure browse explorer"
       },
       "files-change": {
@@ -1296,10 +1311,20 @@
         "more": "Choose one from the list, or write :b with a number or a part of the name.",
         "words": "list open files buffers ls show"
       },
+      "split": {
+        "title": "Two texts beside each other",
+        "more": "Write :vs and the name of the other text, or press v on it in the file panel. Without a name it is the same text twice, so that you can see the beginning while you write the end. Ctrl-W and then h, l or w goes to the other side. :q closes the side you are on, and the text is still among the tabs.",
+        "words": "two texts side by side beside split window screen compare translation vsplit vs"
+      },
       "new": {
         "title": "New document",
         "more": "Then choose MD, DOC or PDF with m, d or p. :e with a name that is not there begins a new text with that name.",
         "words": "new file create new document start"
+      },
+      "first-page": {
+        "title": "The first page",
+        "more": "j, k and the arrows go between what there is to choose, and Return opens it. A number opens one of your latest texts. The colon and the space bar do what they always do, so :e, :grep and :set work without a text.",
+        "words": "first page start page start screen begin choose latest recent texts"
       },
       "formats": {
         "title": "The difference between MD and DOC",
@@ -1348,6 +1373,11 @@
         "title": "Open from the terminal",
         "more": "Write foxy chapter.md in the terminal, tmux included. A name that is not there begins a new text, and foxy . shows the folder in the file panel.",
         "words": "terminal foxy command shell tmux open file command line"
+      },
+      "update": {
+        "title": "Update Foxy Word",
+        "more": "Write foxy --update in the terminal. What is new comes from GitHub, is built, and takes the place of the old program. Texts and settings are left alone. In Windows, write git pull, npm install and npm run app in the folder that the program was built in.",
+        "words": "update upgrade new version latest version install again"
       },
       "words-count": {
         "title": "Count words and characters",
@@ -1436,6 +1466,11 @@
         "title": "Choose the language of the spelling",
         "more": "Normally the text decides, which is spelllang=auto. The others are sv and en.",
         "words": "swedish english british spelling dictionary change language"
+      },
+      "look-up": {
+        "title": "Look up a word",
+        "more": "Swedish words are looked up at svenska.se. English ones are looked up in the dictionary on a Mac, and in Wiktionary on other computers. Mark several words to look them up together. You can also right-click the word. keywordprg chooses another dictionary.",
+        "words": "dictionary look up meaning mean define definition synonym thesaurus wiktionary"
       },
       "proofread": {
         "title": "Look over the grammar",

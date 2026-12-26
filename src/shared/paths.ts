@@ -14,7 +14,8 @@ export function above(path: string): string | undefined {
 
 /** Where a name typed on the command line leads: from the folder of the file, or from home. */
 export function resolveName(name: string, home: string, from?: string, windows = false): string {
-  const typed = name.trim().replace(/^(["'])(.*)\1$/, '$2');
+  let typed = name.trim().replace(/^(["'])(.*)\1$/, '$2');
+  if (!windows) typed = typed.replace(/\\(?=[\s'"()&])/g, ''); // As in Vim, and in a terminal.
   const absolute = windows ? /^([a-z]:[\\/]|[\\/]{2})/i.test(typed) : typed.startsWith('/');
   const base = absolute ? '' : /^~(?=$|[\\/])/.test(typed) ? home : ((from && above(from)) ?? home);
   const rest = absolute ? typed : typed.replace(/^~[\\/]?/, '');

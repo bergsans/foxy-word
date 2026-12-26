@@ -592,6 +592,10 @@ const tests = {
     await it.keys('<Esc>');
     assert.equal(await it.page.locator('.foot').isVisible(), false);
     assert.deepEqual(await it.page.locator('.fw-object-note').allTextContents(), ['1', '2', '3']);
+    assert.equal(await it.page.locator('.half .cm-fat-cursor').textContent(), '2');
+    await it.keys('v');
+    assert.equal(await it.page.locator('.half .cm-fat-cursor').textContent(), '2');
+    await it.keys('<Esc>');
     // From the mark to the note, with the mouse as well. All that was done to it is one step to undo.
     await it.page.locator('.fw-object-note').first().click();
     assert.deepEqual(await foot(), ['På auktion.']);
@@ -697,6 +701,7 @@ const tests = {
     assert.equal(await tab(), 'e Kapitel/02-regnet.md');
     await it.keys('<CR>');
     await it.page.waitForTimeout(400);
+    assert.deepEqual(await offered(), []);
     assert.equal(await it.text(), '# Regnet\n\nEn räv i regn.\n');
     assert.equal(await it.page.locator('.start').isVisible(), false);
     // What needs a text says so, and leaves the keyboard where it was.
@@ -711,6 +716,12 @@ const tests = {
     await it.keys('<Esc>');
     await it.command('q');
     assert.equal(await it.text(), '# Regnet\n\nEn räv i regn.\n', 'back to what is open');
+    await it.keys('G<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.command('e ../räven.md');
+    assert.equal(await it.text(), 'En räv.\n');
+    await it.keys('<Control+o>');
+    assert.equal(await it.text(), 'Regnet\n\nEn räv i regn.\n', 'Ctrl-O goes back past the first page');
     // A text without a place of its own ends up where one is, and one is told where that was.
     await it.command('enew');
     await it.keys('iHej.<Esc>');
@@ -1683,11 +1694,19 @@ Och här är den \textbf{slutt}.
     await it.keys('y');
     assert.equal(await it.text(), 'ett nytt');
     await it.keys('ma');
-    for (const [line, said] of [['nix', 'Kommandot :nix finns inte'], ['s/borta/x/', 'Hittar inget som passar'], ['reg a', /^Register: "a/], ['marks a', 'Märken (rad, kolumn): a 1, 4'], ['delm', 'Det saknas något i kommandot'], ["'x,'yd", 'Märket finns inte']]) {
+    const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+    for (const [line, said] of [['version', `Foxy Word ${version}`], ['nix', 'Kommandot :nix finns inte'], ['s/borta/x/', 'Hittar inget som passar'], ['reg a', /^Register: "a/], ['marks a', 'Märken (rad, kolumn): a 1, 4'], ['delm', 'Det saknas något i kommandot'], ["'x,'yd", 'Märket finns inte']]) {
       await it.command(line);
       if (said instanceof RegExp) assert.match(await it.message(), said);
       else assert.equal(await it.message(), said, line);
     }
+    // The keyboard stays in the text when somebody folds the menu with the mouse.
+    await it.keys('<Space>');
+    await it.page.waitForSelector('.tag-more');
+    await it.page.locator('.tag-more').click();
+    await it.page.locator('.tag-more').click();
+    await it.keys('<Esc>x');
+    assert.equal(await it.text(), 'ett ytt');
     await it.end();
   },
 

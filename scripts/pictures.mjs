@@ -42,6 +42,21 @@ const scenes = {
       await keys(page, 'Space', 'e', 500, 'Escape', 200, '/', ...'So he', 'Enter', 200, ':', ...'noh', 'Enter', ...'vis');
     },
   },
+  beside: {
+    address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, ':', ...'vs ../In Swedish/03-hatten.docx', 'Enter', 400, '4', 'j', 'Control+w', 'h', '4', 'j');
+    },
+  },
+  note: {
+    size: [1180, 620, 1180],
+    address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, '/', ...'the last one', 'Enter', '$', ':', ...'noh', 'Enter', 'Space', 'N', 300);
+      await page.keyboard.type('There were eleven more in the window.', { delay: 2 });
+      await keys(page, 'Escape');
+    },
+  },
   spelling: {
     size: [1180, 620, 1180],
     address: { empty: '', rc: 'theme=acme' },

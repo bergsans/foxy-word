@@ -22,7 +22,7 @@ export const respell = StateEffect.define<null>();
 // ---------------------------------------------------------------- what is spelt, and what is not
 
 type Part = readonly [from: number, to: number];
-const NOT_TEXT = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'URL', 'Autolink', 'LinkLabel', 'HTMLTag', 'HTMLBlock', 'Comment', 'CommentBlock', 'ProcessingInstruction', 'ProcessingInstructionBlock', 'Entity', 'Frontmatter']);
+const NOT_TEXT = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'URL', 'Autolink', 'LinkLabel', 'HTMLTag', 'HTMLBlock', 'Comment', 'CommentBlock', 'ProcessingInstruction', 'ProcessingInstructionBlock', 'Entity', 'Frontmatter', 'NoteLabel', 'NoteReference']);
 const ASIDE = 'label ref eqref pageref cite citep citet nocite includegraphics input include usepackage bibliography bibliographystyle url setlength setcounter addtocounter newcommand renewcommand hypersetup setmainfont fontspec hspace vspace rule color pagestyle thispagestyle verb'.split(' ').join('|');
 /** Comments, formulas, code, and commands with what they are given that is not text. */
 const LATEX = new RegExp([

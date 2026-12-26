@@ -1,5 +1,5 @@
 # Builds the installers and puts them in a release. Runs when a version is tagged
-# (git tag v0.1.0 && git push --tags) or when it is started by hand.
+# (git tag v0.5.0 && git push --tags) or when it is started by hand.
 name: Installers
 on:
   push:
@@ -47,8 +47,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with: { path: files, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Foxy Word $GITHUB_REF_NAME" --generate-notes
+      - name: What CHANGELOG.md says about this version
+        run: sed -n "/^## ${GITHUB_REF_NAME#v},/,/^## /{/^## /!p}" CHANGELOG.md > new.md && cat new.md && test -s new.md
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Foxy Word ${GITHUB_REF_NAME#v}" --notes-file new.md
         env:
           GH_TOKEN: ${{ github.token }}
