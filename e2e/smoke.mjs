@@ -1,6 +1,6 @@
 // Starts a finished, packaged program and sees that it is alive: it writes, puts a misspelt word
-// right, saves a Word file and finds it again, opens a PDF beside it, wakes the fox and reads the
-// grammar.
+// right, saves a Word file and finds it again, puts in a note, opens a PDF beside it, wakes the fox
+// and reads the grammar.
 // `node e2e/smoke.mjs <the program> [a small GGUF model]`
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -57,6 +57,26 @@ await page.waitForSelector('.modal-hits');
 assert.deepEqual(await page.locator('.hit').allInnerTexts().then((all) => all.map((each) => each.replace(/\s+/g, ' '))), ['chapter.docx Someone had stolen it.']);
 console.log('searches ', await page.locator('.modal-hits .modal-title').textContent());
 await page.keyboard.press('Escape');
+
+// A note, and the same text beside this one, with a name that Tab fills in.
+await page.keyboard.type('$');
+await page.keyboard.press('Space');
+await page.keyboard.type('N');
+await page.waitForSelector('.foot:not([hidden])');
+await page.keyboard.type('It was the badger.');
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+await page.keyboard.type(':vs cha');
+await page.keyboard.press('Tab');
+await page.waitForFunction(() => document.querySelector('.bar-command input')?.value === 'vs chapter.docx');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.half + .half');
+assert.deepEqual(await page.locator('.fw-object-note').allTextContents(), ['1', '1']);
+assert.equal(await page.locator('.fw-object-note').first().getAttribute('title'), 'It was the badger.');
+console.log('notes    ', 'one, in two places');
+await page.keyboard.type(':only');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelectorAll('.half').length === 1);
 
 const article = join(home, 'article.pdf');
 await copyFile('test/fixtures/article.pdf', article);
