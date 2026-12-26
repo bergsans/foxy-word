@@ -3,8 +3,8 @@ import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { readDocx } from '../src/renderer/formats/docx-read';
 import { writeDocx, obfuscate } from '../src/renderer/formats/docx-write';
-import { noteNumbers, noteText } from '../src/renderer/formats/notes';
-import { newMeta, type RichDocument } from '../src/shared/document';
+import { newNote, noteMarks, noteNumbers, noteOf, noteText } from '../src/renderer/formats/notes';
+import { newMeta, type DocObject, type RichDocument } from '../src/shared/document';
 import { BODY, OBJECT, type Span } from '../src/shared/rich';
 
 const open = (name: string) => new Uint8Array(readFileSync(`test/fixtures/${name}.docx`));
@@ -150,5 +150,78 @@ describe('files that are not what they seem', () => {
   it('says so in plain words', () => {
     expect(() => readDocx(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toThrow(/lösenord/);
     expect(() => readDocx(new Uint8Array([1, 2, 3]))).toThrow(/heter som en Word-fil/);
+  });
+});
+
+describe('notes', () => {
+  const says = (text: string, spans: Span[] = []) => ({ text, lines: text.split('\n').map(() => BODY), spans, objects: {} });
+  /** Puts something that stands in the text as one character at a place in it. */
+  const put = (doc: RichDocument, at: number, id: string, object: DocObject): RichDocument => ({
+    ...doc, text: doc.text.slice(0, at) + OBJECT + doc.text.slice(at),
+    spans: [...doc.spans.map((s) => ({ ...s, from: s.from + (s.from >= at ? 1 : 0), to: s.to + (s.to > at || (s.mark === 'anchor' && s.to >= at) ? 1 : 0) })), { from: at, to: at + 1, mark: 'object' as const, value: id }].sort((a, b) => a.from - b.from),
+    meta: { ...doc.meta, objects: { ...doc.meta.objects, [id]: object } },
+  });
+  const all = (doc: RichDocument) => noteMarks(doc.spans, doc.meta.objects).map(({ value }) => noteText(doc.meta, doc.meta.objects[value]));
+  const plainDoc = (text: string): RichDocument => ({ text, lines: text.split('\n').map(() => BODY), spans: [], meta: newMeta('ET Book', 'indent') });
+
+  it('are real ones, in a document that has never had any', () => {
+    const link = 'https://claesmagnusberg.se';
+    const one = put(plainDoc('Räven hade en hatt.\nDen var för liten.'), 19, 'a', newNote(says('Köpt på auktion.\nSe hans blogg.', [{ from: 0, to: 4, mark: 'italic', value: '' }, { from: 21, to: 30, mark: 'link', value: link }])));
+    const doc = put(one, one.text.length, 'b', newNote(says('Ett nummer.')));
+    const file = writeDocx(doc);
+    const notes = xml(file, 'word/footnotes.xml');
+    expect(notes).toMatch(/w:type="separator" w:id="-1"/);
+    expect(notes).toMatch(/<w:footnote w:id="1"><w:p><w:pPr><w:pStyle w:val="FootnoteText"\/><\/w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"\/><\/w:rPr><w:footnoteRef\/><\/w:r>/);
+    expect(xml(file, 'word/_rels/footnotes.xml.rels')).toContain(`Target="${link}"`);
+    expect(xml(file, '[Content_Types].xml')).toContain('PartName="/word/footnotes.xml"');
+    expect(xml(file, 'word/_rels/document.xml.rels')).toContain('Target="footnotes.xml"');
+    expect(xml(file, 'word/settings.xml')).toContain('<w:footnotePr>');
+    expect(xml(file, 'word/styles.xml')).toMatch(/w:styleId="FootnoteText"/);
+    const back = readDocx(file);
+    expect(back.text).toBe(doc.text);
+    expect(all(back)).toEqual(['Köpt på auktion. Se hans blogg.', 'Ett nummer.']);
+    const [first] = noteMarks(back.spans, back.meta.objects);
+    expect(noteOf(back.meta, back.meta.objects[first.value])).toMatchObject({ text: 'Köpt på auktion.\nSe hans blogg.', spans: [{ from: 0, to: 4, mark: 'italic' }, { from: 21, to: 30, mark: 'link', value: link }] });
+    // And once more, without anything having been changed.
+    expect(xml(writeDocx(back), 'word/footnotes.xml')).toBe(notes);
+  });
+  it.each(['pandoc', 'libre'])('can be changed, added and taken away in a file from another program (%s)', (name) => {
+    const doc = readDocx(open(name));
+    const marks = noteMarks(doc.spans, doc.meta.objects);
+    const before = xml(open(name), 'word/footnotes.xml');
+    expect(marks.length).toBeGreaterThan(0);
+    const [{ value: id }] = marks;
+    const object = doc.meta.objects[id];
+    const was = noteOf(doc.meta, object);
+    const changed: RichDocument = { ...doc, meta: { ...doc.meta, objects: { ...doc.meta.objects, [id]: { ...object, note: { ...was, text: `Ny. ${was.text}`, spans: was.spans.map((s) => ({ ...s, from: s.from + 4, to: s.to + 4 })) } } } } };
+    const file = writeDocx(changed);
+    expect(all(readDocx(file))[0]).toBe(`Ny. ${noteText(doc.meta, object)}`);
+    // The number in front of it, and the style of its paragraph, are those that were there.
+    const lead = /<w:footnote [^>]*w:id="(?:[1-9]\d*)"[^>]*>(?:(?!<w:t\b).)*/s.exec(before)![0].replace(/\s+/g, '');
+    expect(xml(file, 'word/footnotes.xml').replace(/\s+/g, '')).toContain(lead.replace(/<w:r>(?:<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?$/s, ''));
+    // One more, before the others.
+    const more = writeDocx(put(doc, 1, 'ny', newNote(says('Tillagd.'))));
+    expect(all(readDocx(more))).toEqual(['Tillagd.', ...all(doc)]);
+    // Gone from the text is gone from the file.
+    const at = marks[0].from;
+    const less = writeDocx({ ...doc, text: doc.text.slice(0, at) + doc.text.slice(at + 1), spans: doc.spans.filter((s) => s !== marks[0]).map((s) => ({ ...s, from: s.from - (s.from > at ? 1 : 0), to: s.to - (s.to > at ? 1 : 0) })) });
+    expect(all(readDocx(less))).toEqual(all(doc).slice(1));
+    expect(xml(less, 'word/footnotes.xml')).not.toContain(was.text.slice(0, 12));
+    expect(xml(less, 'word/footnotes.xml')).toContain('eparator"');
+  });
+  it('has a note of its own for each mark, also when one of them is a copy', () => {
+    const doc = readDocx(open('pandoc'));
+    const [mark] = noteMarks(doc.spans, doc.meta.objects);
+    const copy = put(doc, 0, mark.value, doc.meta.objects[mark.value]);
+    const back = readDocx(writeDocx(copy));
+    expect(all(back)).toEqual([all(doc)[0], ...all(doc)]);
+    expect(new Set([...xml(writeDocx(copy)).matchAll(/footnoteReference w:id="(\d+)"/g)].map((m) => m[1])).size).toBe(all(doc).length + 1);
+  });
+  it('are endnotes where the others are endnotes', () => {
+    const file = writeDocx(put(plainDoc('Slut.'), 5, 'a', newNote(says('I slutet.'), 'endnote')));
+    expect(xml(file, 'word/endnotes.xml')).toContain('EndnoteText');
+    const back = readDocx(file);
+    expect([...noteNumbers(back.spans, back.meta.objects).values()]).toEqual(['i']);
+    expect(all(back)).toEqual(['I slutet.']);
   });
 });

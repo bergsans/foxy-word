@@ -10,13 +10,16 @@ import {
   type Inserted, type Mark, type Para, type Patch, type Rich, type Slice, type Span,
 } from '../../shared/rich';
 import { fontStack } from '../fonts';
-import { noteNumbers, noteText } from '../formats/notes';
+import { objectId } from '../formats/docx-read';
+import { newNote, noteKind, noteNumbers, noteOf, noteText } from '../formats/notes';
 
 // ---------------------------------------------------------------- state
 
 export const patchRich = StateEffect.define<Patch>({ map: mapPatch });
 export const resetRich = StateEffect.define<Rich>();
 export const setMeta = StateEffect.define<Partial<DocMeta>>();
+/** One of the things that stand in the text as one character: new, changed, or gone when there is none. */
+export const setObject = StateEffect.define<{ id: string; object?: DocObject }>();
 /** Formatting for whatever is typed next, chosen with nothing selected. */
 export const setPending = StateEffect.define<readonly Pick<Span, 'mark' | 'value'>[] | null>();
 /** The text this transaction inserts has formatting of its own. */
@@ -26,10 +29,19 @@ export const fromRegister = Annotation.define<boolean>();
 
 /** Remembers formatting for text in the registers, which can only hold plain text. */
 const remembered = new Map<string, Slice>();
-export function remember(slice: Slice): void {
+/** The notes in it, with everything that they say, so that they can go to another document. */
+const carried = new Map<string, DocObject>();
+export function remember(slice: Slice, meta?: DocMeta): void {
   const key = slice.text.replace(/\n$/, '');
   remembered.delete(key);
   if (isPlain(slice)) return;
+  for (const { mark, value } of slice.spans) {
+    const object = mark === 'object' ? meta?.objects[value] : undefined;
+    if (object?.kind !== 'note') continue;
+    // Pictures and such belong to the file that they are in.
+    const { text, lines, spans } = noteOf(meta!, object);
+    carried.set(value, newNote({ text, lines, spans: spans.filter((span) => span.mark !== 'object' && span.mark !== 'anchor'), objects: {} }, noteKind(object)));
+  }
   remembered.set(key, slice);
   if (remembered.size > 60) remembered.delete(remembered.keys().next().value!);
 }
@@ -62,6 +74,28 @@ export function recall(text: string): Slice | undefined {
   }
   if (text.endsWith('\n') && text.length > lead + core.length) lines.push(BODY);
   return { text, lines, spans };
+}
+
+/**
+ * A note that is put in from somewhere else comes with what it says, and a copy of one that is
+ * still there becomes a note of its own.
+ */
+export function withNotes(state: EditorState, slice: Slice): { slice: Slice; effects: StateEffect<unknown>[] } {
+  const { objects } = state.field(metaField);
+  const there = new Set(state.field(richField).spans.filter(({ mark }) => mark === 'object').map(({ value }) => value));
+  const effects: StateEffect<unknown>[] = [];
+  const spans = slice.spans.map((span) => {
+    const object = span.mark === 'object' ? (objects[span.value] ?? carried.get(span.value)) : undefined;
+    if (object?.kind !== 'note' || (objects[span.value] && !there.has(span.value))) {
+      there.add(span.value);
+      return span;
+    }
+    const id = there.has(span.value) ? objectId() : span.value;
+    there.add(id);
+    effects.push(setObject.of({ id, object }));
+    return { ...span, value: id };
+  });
+  return effects.length ? { slice: { ...slice, spans }, effects } : { slice, effects };
 }
 
 /** Marks that are about looks only, and can be copied from one character to the next. */
@@ -123,7 +157,14 @@ export const pendingField = StateField.define<Pending | null>({
 export const metaField = StateField.define<DocMeta>({
   create: () => ({ font: 'ET Book', size: 12, paragraphs: 'indent', objects: {} }),
   update(meta, tr) {
-    for (const effect of tr.effects) if (effect.is(setMeta)) meta = { ...meta, ...effect.value };
+    for (const effect of tr.effects) {
+      if (effect.is(setMeta)) meta = { ...meta, ...effect.value };
+      else if (effect.is(setObject)) {
+        const { id, object } = effect.value;
+        const { [id]: _, ...objects } = meta.objects;
+        meta = { ...meta, objects: object ? { ...objects, [id]: object } : objects };
+      }
+    }
     return meta;
   },
 });
@@ -144,6 +185,8 @@ const undoable = invertedEffects.of((tr) => {
     } else if (effect.is(setMeta)) {
       const meta = tr.startState.field(metaField);
       effects.push(setMeta.of(Object.fromEntries(Object.keys(effect.value).map((k) => [k, meta[k as keyof DocMeta]]))));
+    } else if (effect.is(setObject)) {
+      effects.push(setObject.of({ id: effect.value.id, object: tr.startState.field(metaField).objects[effect.value.id] }));
     }
   }
   return effects;
@@ -289,7 +332,7 @@ class BreakWidget extends WidgetType {
   toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = this.page ? 'fw-pagebreak' : 'fw-softbreak';
-    if (this.page) span.title = 'Sidbrytning';
+    if (this.page) span.title = t('bar.pageBreak');
     else span.append(document.createElement('br'));
     return span;
   }
@@ -324,7 +367,7 @@ class ObjectWidget extends WidgetType {
       span.title = t('word.table');
     } else {
       span.textContent = this.label ?? t('word.object');
-      span.title = this.about || t('word.kept');
+      span.title = object.kind === 'note' ? this.about : t('word.kept');
     }
     return span;
   }
@@ -434,9 +477,15 @@ const look = EditorView.contentAttributes.compute([metaField], (state) => {
 // ---------------------------------------------------------------- set up
 
 export const registerFlag = Facet.define<() => boolean, () => boolean>({ combine: (values) => values[0] ?? (() => false) });
-const markPastes = EditorState.transactionExtender.of((tr) =>
-  tr.docChanged && tr.startState.facet(registerFlag)() ? { annotations: fromRegister.of(true) } : null,
-);
+const markPastes = EditorState.transactionExtender.of((tr) => {
+  if (!tr.docChanged || !tr.startState.facet(registerFlag)()) return null;
+  const texts: string[] = [];
+  tr.changes.iterChanges((_fromA, _toA, _fromB, _toB, text) => void (text.length && texts.push(text.toString())), true);
+  const known = texts.length === 1 && texts[0].includes(OBJECT) ? recall(texts[0]) : undefined;
+  if (!known) return { annotations: fromRegister.of(true) };
+  const { slice, effects } = withNotes(tr.startState, known);
+  return { annotations: [fromRegister.of(true), withSlice.of(slice)], effects };
+});
 
 export function richText(rich: Rich, meta: DocMeta): Extension {
   return [

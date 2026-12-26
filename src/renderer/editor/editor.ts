@@ -17,6 +17,7 @@ import { markdownMode, setConceal } from './markdown';
 import { lineNumbering } from './numbers';
 import { richText } from './richtext';
 import { spellcheck } from './spelling';
+import { alike } from './twins';
 import { typingKeys, typography } from './typing';
 import { mouseModes, vimMode } from './vim';
 
@@ -47,6 +48,8 @@ export interface EditorHooks {
   /** Keys that work in every mode, such as saving. Returns true when it was one of them. */
   key: (event: KeyboardEvent) => boolean;
   changed: (docChanged: boolean) => void;
+  /** It shows a text that has an editor already, which knows what can be undone. */
+  twin?: boolean;
 }
 
 export function createEditor(parent: HTMLElement, content: Content, hooks: EditorHooks): EditorView {
@@ -56,7 +59,8 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     Prec.highest(EditorView.domEventHandlers({ keydown: (event) => hooks.key(event) })),
     vimMode(),
     mouseModes(() => hooks.settings().clickinsert),
-    history({ minDepth: 1000 }),
+    hooks.twin ? [] : history({ minDepth: 1000 }),
+    alike,
     drawSelection({ cursorBlinkRate: 1100 }),
     EditorState.allowMultipleSelections.of(true),
     EditorView.lineWrapping,

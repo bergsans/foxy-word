@@ -10,7 +10,7 @@ import { isRich, metaField, richField } from './editor/richtext';
 import { fontFiles, HOUSE_FONTS } from './fonts';
 import { docToParts } from './formats/doc-read';
 import { readDocx, readParts } from './formats/docx-read';
-import { writeDocx, writeParts } from './formats/docx-write';
+import { fontsIn, writeDocx, writeParts } from './formats/docx-write';
 import { fromHtml, toHtml } from './formats/html';
 import { latexToMarkdown, latexWords } from './formats/latex-read';
 import { documentToLatex, type Typeface } from './formats/latex-write';
@@ -147,8 +147,7 @@ function pictureOf(meta: DocMeta, relation: string): string | undefined {
 
 async function wordFile(document: RichDocument, kind: FileKind, bare = false): Promise<Pick<Written, 'bytes' | 'lost'>> {
   if (kind === 'docx') {
-    const fonts = [document.meta.font, ...document.spans.filter((span) => span.mark === 'font').map((span) => span.value)];
-    return { bytes: writeDocx(document, bare ? {} : await fontFiles(fonts)), lost: [] };
+    return { bytes: writeDocx(document, bare ? {} : await fontFiles(fontsIn(document))), lost: [] };
   }
   const parts = writeParts(document);
   const { bytes, lost } = writeRtf(parts, await asPng(parts));
@@ -182,7 +181,7 @@ async function drawn(document: RichDocument, pictures: { part: string; name: str
 /** Everything LaTeX needs to set this document, with the typefaces that belong to it. */
 export async function forLatex(state: EditorState, settings: Settings): Promise<{ source: string; files: Written['pictures'] }> {
   const document = formed(state, settings);
-  const names = new Set([document.meta.font, ...document.spans.filter((span) => span.mark === 'font').map((span) => span.value)]);
+  const names = new Set(fontsIn(document));
   const files: Written['pictures'] = [];
   const fonts: Record<string, Typeface> = {};
   for (const [name, cuts] of Object.entries(await fontFiles([...names].filter((name) => HOUSE_FONTS.some((font) => font.name === name))))) {

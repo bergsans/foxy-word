@@ -2,12 +2,13 @@
 // that file: only the text and what our own formatting needs are replaced.
 import { zipSync, type Zippable } from 'fflate';
 import { locale } from '../../shared/i18n';
-import type { DocMeta, RichDocument } from '../../shared/document';
+import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, type Mark, type Para, type Span } from '../../shared/rich';
 import { tongueIn } from '../../shared/tongue';
 import { bytes, FIRST_INDENT, FIRST_LINE, INLINE_CODE, INLINE_CODE_NAMES, ordered, PARA_ORDER, RUN_ORDER, STEP, text, WORD_NAME } from './docx-common';
-import { mainPart, readStyles, relationships, resolvePath } from './docx-read';
-import { all, child, encode, parseXml } from './xml';
+import { mainPart, notePart, readStyles, relationships, resolvePath, type NoteKind, type Relationship } from './docx-read';
+import { noteKind, noteOf } from './notes';
+import { all, child, descend, encode, parseXml, type XmlElement } from './xml';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -28,6 +29,10 @@ export interface FontFiles {
   generic?: string;
 }
 
+/** The typefaces that a document uses, in its notes as well. */
+export const fontsIn = ({ meta, spans }: RichDocument): string[] =>
+  [meta.font, ...[spans, ...Object.values(meta.objects).map(({ note }) => note?.spans ?? [])].flat().filter((span) => span.mark === 'font').map((span) => span.value)];
+
 export const writeDocx = (document: RichDocument, fonts: Record<string, FontFiles> = {}): Uint8Array => pack(writeParts(document, fonts));
 
 /** The files inside a Word file. Older formats are made from them. */
@@ -47,14 +52,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     const rel = rels.find((r) => r.type === type && !r.external);
     return rel ? resolvePath(main, rel.target) : folder + name;
   };
-  const addRel = (type: string, target: string, external = false): string => {
-    const found = rels.find((r) => r.type === type && r.target === target && r.external === external);
-    if (found) return found.id;
-    let n = rels.length + 1;
-    while (rels.some((r) => r.id === `rId${n}`)) n++;
-    rels.push({ id: `rId${n}`, type, target, external });
-    return `rId${n}`;
-  };
+  const addRel = relating(rels);
 
   // ---- styles
   const stylesPart = partOf('styles', 'styles.xml');
@@ -96,73 +94,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     return id;
   };
 
-  // ---- the text
-  const lines = document.text.split('\n');
-  const { spans } = document;
-  const usable = soundAnchors(spans, meta);
-  const out: string[] = [];
-  let pos = 0;
-  let currentNumber: number | undefined;
-  let endsWithTable = false;
-  lines.forEach((line, index) => {
-    const from = pos;
-    pos += line.length + 1;
-    const para = document.lines[index] ?? BODY;
-    const block = line[0] === OBJECT ? spans.find((s) => s.mark === 'object' && s.from === from) : undefined;
-    const object = block && meta.objects[block.value];
-    if (object?.block) {
-      const anchorsAt = (at: number) => spans.filter((s) => s.from === at && usable.has(s)).map((s) => meta.objects[s.value]?.xml ?? '').join('');
-      out.push(anchorsAt(from) + object.xml);
-      endsWithTable = /^<w:tbl\b/.test(object.xml);
-      if (line.length === 1) {
-        out.push(anchorsAt(from + 1));
-        return;
-      }
-    }
-    endsWithTable = false;
-    if (!para.list && !para.level) currentNumber = undefined;
-    let properties = '';
-    if (para.list) {
-      let id = para.numId && (knownNumbers.has(para.numId) || !existing) ? para.numId : undefined;
-      if (!id && !(para.styleId && !para.numId && styles.has(para.styleId))) {
-        if (para.list === 'number') currentNumber ??= numberFor('number', true);
-        id = String(para.list === 'number' ? currentNumber : numberFor('bullet', false));
-      }
-      if (id) properties += `<w:numPr><w:ilvl w:val="${Math.min(8, Math.round(para.level ?? 0))}"/><w:numId w:val="${id}"/></w:numPr>`;
-    }
-    out.push(`<w:p>${paragraphProperties(para, index, properties)}${content(from, from + line.length)}</w:p>`);
-  });
-  if (endsWithTable) out.push('<w:p/>');
-
-  function paragraphProperties(para: Para, index: number, properties: string): string {
-    const indented = para.style === 'body' && !para.list && startsWithIndent(document.lines, (i) => lines[i].length, index, meta.paragraphs);
-    let xml = para.rest ?? '';
-    let styleIndent = false;
-    if (para.styleId && styles.has(para.styleId)) {
-      if (!styles.get(para.styleId)!.isDefault) xml += `<w:pStyle w:val="${encode(para.styleId)}"/>`;
-      styleIndent = styleFirstLine(para.styleId) > 0;
-    } else if (para.style !== 'body' && para.style !== 'block') {
-      xml += `<w:pStyle w:val="${idOf(WORD_NAME[para.style])}"/>`;
-    } else if (para.list) {
-      xml += `<w:pStyle w:val="${idOf('List Paragraph')}"/>`;
-    } else {
-      const normal = [...styles.values()].find((s) => s.isDefault && s.type === 'paragraph');
-      styleIndent = !!normal && styleFirstLine(normal.id) > 0;
-      if (indented && !styleIndent && (ours || [...styles.values()].some((s) => s.name === FIRST_INDENT))) {
-        xml += `<w:pStyle w:val="${idOf('Body Text First Indent')}"/>`;
-        styleIndent = true;
-      }
-    }
-    xml += properties;
-    if (para.align) xml += `<w:jc w:val="${{ left: 'left', center: 'center', right: 'right', justify: 'both' }[para.align]}"/>`;
-    if (!para.list) {
-      const left = para.level ? ` w:left="${Math.round(para.level * STEP)}"` : '';
-      const first = para.style === 'body' && indented !== styleIndent ? ` w:firstLine="${indented ? (meta.firstLine ?? FIRST_LINE) : 0}"` : '';
-      if (left || first) xml += `<w:ind${left}${first}/>`;
-    }
-    return ordered(xml, PARA_ORDER, 'w:pPr');
-  }
-  function styleFirstLine(id: string): number {
+  const styleFirstLine = (id: string): number => {
     const seen = new Set<string>();
     for (let style = styles.get(id); style && !seen.has(style.id); style = style.basedOn ? styles.get(style.basedOn) : undefined) {
       seen.add(style.id);
@@ -170,79 +102,187 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
       if (ind?.attrs['w:firstLine'] !== undefined) return Number(ind.attrs['w:firstLine']);
     }
     return 0;
-  }
+  };
 
-  function content(from: number, to: number): string {
-    const here = spans.filter((s) => (s.mark === 'anchor' ? s.from >= from && s.from <= to && usable.has(s) : s.from < to && s.to > from));
-    const anchors = here.filter((s) => s.mark === 'anchor');
-    const cuts = new Set([from, to, ...here.flatMap((s) => [Math.max(from, s.from), Math.min(to, s.to)])]);
-    const points = [...cuts].sort((a, b) => a - b);
-
-    let xml = '';
-    let open: Partial<Record<'link' | 'ins', string>> = {};
-    const change = (next: typeof open) => {
-      if (next.ins === open.ins && next.link === open.link) return;
-      if (open.ins) xml += `</${/^<([^\s>]+)/.exec(open.ins)![1]}>`;
-      if (open.link) xml += '</w:hyperlink>';
-      if (next.link) {
-        const [address, place] = next.link.startsWith('#') ? ['', next.link.slice(1)] : [next.link, ''];
-        xml += address ? `<w:hyperlink r:id="${addRel('hyperlink', address, true)}">` : `<w:hyperlink w:anchor="${encode(place)}">`;
-      }
-      if (next.ins) xml += next.ins;
-      open = next;
-    };
-    points.forEach((point, i) => {
-      for (const { value } of anchors.filter((a) => a.from === point)) {
-        // Range markers may stand inside a link, but a deletion may not stand inside an insertion.
-        if (open.ins) change({ link: open.link });
-        xml += meta.objects[value]?.xml ?? '';
-      }
-      const end = points[i + 1];
-      if (end === undefined) return;
-      const marks = here.filter((s) => s.mark !== 'anchor' && s.from <= point && s.to >= end);
-      const value = (mark: Mark) => marks.find((m) => m.mark === mark)?.value;
-      change({ link: value('link'), ins: value('ins') });
-      const object = marks.find((m) => m.mark === 'object');
-      if (object) xml += meta.objects[object.value]?.xml ?? '';
-      else xml += run(document.text.slice(point, end), marks);
-    });
-    change({});
-    return xml;
-  }
-
-  function run(value: string, marks: Span[]): string {
-    let properties = '';
-    for (const { mark, value: v } of marks) {
-      if (mark === 'rest') properties = v + properties;
-      else if (mark === 'bold') properties += '<w:b/><w:bCs/>';
-      else if (mark === 'italic') properties += '<w:i/><w:iCs/>';
-      else if (mark === 'strike') properties += '<w:strike/>';
-      else if (mark === 'underline') properties += `<w:u w:val="${v || 'single'}"/>`;
-      else if (mark === 'highlight') properties += `<w:highlight w:val="${v || 'yellow'}"/>`;
-      else if (mark === 'sup' || mark === 'sub') properties += `<w:vertAlign w:val="${mark === 'sup' ? 'superscript' : 'subscript'}"/>`;
-      else if (mark === 'color') properties += `<w:color w:val="${v}"/>`;
-      else if (mark === 'size') properties += `<w:sz w:val="${Math.round(Number(v) * 2)}"/><w:szCs w:val="${Math.round(Number(v) * 2)}"/>`;
-      else if (mark === 'font') properties += `<w:rFonts w:ascii="${encode(v)}" w:hAnsi="${encode(v)}" w:cs="${encode(v)}"/>`;
-      else if (mark === 'code') properties += `<w:rStyle w:val="${idOf(INLINE_CODE, 'character')}"/>`;
-      else if (mark === 'link') properties += `<w:rStyle w:val="${idOf('Hyperlink', 'character')}"/>`;
-    }
-    const pieces = value.split(new RegExp(`([\\t${SOFT_BREAK}${PAGE_BREAK}\u2011\u00ad])`)).filter(Boolean).map((piece) => {
-      switch (piece) {
-        case '\t': return '<w:tab/>';
-        case SOFT_BREAK: return '<w:br/>';
-        case PAGE_BREAK: return '<w:br w:type="page"/>';
-        case '\u2011': return '<w:noBreakHyphen/>';
-        case '\u00ad': return '<w:softHyphen/>';
-        default: {
-          const clean = encode(piece.replaceAll(OBJECT, ''));
-          return clean && `<w:t${/^\s|\s$|\s\s/.test(clean) ? ' xml:space="preserve"' : ''}>${clean}</w:t>`;
+  // ---- the text, and what the notes say
+  /** `note`: what comes first in it, and the style of a paragraph that has none of its own. */
+  function tell({ text: all, lines: paras, spans, objects }: NoteText, relate: typeof addRel, paragraphs: DocMeta['paragraphs'], note?: { lead: string; style?: string }): string[] {
+    const lines = all.split('\n');
+    const usable = soundAnchors(spans, objects);
+    const out: string[] = [];
+    let pos = 0;
+    let currentNumber: number | undefined;
+    let endsWithTable = false;
+    lines.forEach((line, index) => {
+      const from = pos;
+      pos += line.length + 1;
+      const para = paras[index] ?? BODY;
+      const block = line[0] === OBJECT ? spans.find((s) => s.mark === 'object' && s.from === from) : undefined;
+      const object = block && objects[block.value];
+      if (object?.block) {
+        const anchorsAt = (at: number) => spans.filter((s) => s.from === at && usable.has(s)).map((s) => objects[s.value]?.xml ?? '').join('');
+        out.push(anchorsAt(from) + object.xml);
+        endsWithTable = /^<w:tbl\b/.test(object.xml);
+        if (line.length === 1) {
+          out.push(anchorsAt(from + 1));
+          return;
         }
       }
-    }).join('');
-    return pieces && `<w:r>${ordered(properties, RUN_ORDER, 'w:rPr')}${pieces}</w:r>`;
+      endsWithTable = false;
+      if (!para.list && !para.level) currentNumber = undefined;
+      let properties = '';
+      if (para.list) {
+        let id = para.numId && (knownNumbers.has(para.numId) || !existing) ? para.numId : undefined;
+        if (!id && !(para.styleId && !para.numId && styles.has(para.styleId))) {
+          if (para.list === 'number') currentNumber ??= numberFor('number', true);
+          id = String(para.list === 'number' ? currentNumber : numberFor('bullet', false));
+        }
+        if (id) properties += `<w:numPr><w:ilvl w:val="${Math.min(8, Math.round(para.level ?? 0))}"/><w:numId w:val="${id}"/></w:numPr>`;
+      }
+      out.push(`<w:p>${paragraphProperties(para, index, properties)}${index ? '' : (note?.lead ?? '')}${content(from, from + line.length)}</w:p>`);
+    });
+    if (endsWithTable) out.push('<w:p/>');
+    return out;
+
+    function paragraphProperties(para: Para, index: number, properties: string): string {
+      const indented = para.style === 'body' && !para.list && startsWithIndent(paras, (i) => lines[i].length, index, paragraphs);
+      let xml = para.rest ?? '';
+      let styleIndent = false;
+      if (para.styleId && styles.has(para.styleId)) {
+        if (!styles.get(para.styleId)!.isDefault) xml += `<w:pStyle w:val="${encode(para.styleId)}"/>`;
+        styleIndent = styleFirstLine(para.styleId) > 0;
+      } else if (para.style !== 'body' && para.style !== 'block') {
+        xml += `<w:pStyle w:val="${idOf(WORD_NAME[para.style])}"/>`;
+      } else if (para.list) {
+        xml += `<w:pStyle w:val="${idOf('List Paragraph')}"/>`;
+      } else if (note) {
+        if (note.style) xml += `<w:pStyle w:val="${encode(note.style)}"/>`;
+        styleIndent = !!note.style && styleFirstLine(note.style) > 0;
+      } else {
+        const normal = [...styles.values()].find((s) => s.isDefault && s.type === 'paragraph');
+        styleIndent = !!normal && styleFirstLine(normal.id) > 0;
+        if (indented && !styleIndent && (ours || [...styles.values()].some((s) => s.name === FIRST_INDENT))) {
+          xml += `<w:pStyle w:val="${idOf('Body Text First Indent')}"/>`;
+          styleIndent = true;
+        }
+      }
+      xml += properties;
+      if (para.align) xml += `<w:jc w:val="${{ left: 'left', center: 'center', right: 'right', justify: 'both' }[para.align]}"/>`;
+      if (!para.list) {
+        const left = para.level ? ` w:left="${Math.round(para.level * STEP)}"` : '';
+        const first = para.style === 'body' && indented !== styleIndent ? ` w:firstLine="${indented ? (meta.firstLine ?? FIRST_LINE) : 0}"` : '';
+        if (left || first) xml += `<w:ind${left}${first}/>`;
+      }
+      return ordered(xml, PARA_ORDER, 'w:pPr');
+    }
+
+    function content(from: number, to: number): string {
+      const here = spans.filter((s) => (s.mark === 'anchor' ? s.from >= from && s.from <= to && usable.has(s) : s.from < to && s.to > from));
+      const anchors = here.filter((s) => s.mark === 'anchor');
+      const cuts = new Set([from, to, ...here.flatMap((s) => [Math.max(from, s.from), Math.min(to, s.to)])]);
+      const points = [...cuts].sort((a, b) => a - b);
+
+      let xml = '';
+      let open: Partial<Record<'link' | 'ins', string>> = {};
+      const change = (next: typeof open) => {
+        if (next.ins === open.ins && next.link === open.link) return;
+        if (open.ins) xml += `</${/^<([^\s>]+)/.exec(open.ins)![1]}>`;
+        if (open.link) xml += '</w:hyperlink>';
+        if (next.link) {
+          const [address, place] = next.link.startsWith('#') ? ['', next.link.slice(1)] : [next.link, ''];
+          xml += address ? `<w:hyperlink r:id="${relate('hyperlink', address, true)}">` : `<w:hyperlink w:anchor="${encode(place)}">`;
+        }
+        if (next.ins) xml += next.ins;
+        open = next;
+      };
+      points.forEach((point, i) => {
+        for (const { value } of anchors.filter((a) => a.from === point)) {
+          // Range markers may stand inside a link, but a deletion may not stand inside an insertion.
+          if (open.ins) change({ link: open.link });
+          xml += objects[value]?.xml ?? '';
+        }
+        const end = points[i + 1];
+        if (end === undefined) return;
+        const marks = here.filter((s) => s.mark !== 'anchor' && s.from <= point && s.to >= end);
+        const value = (mark: Mark) => marks.find((m) => m.mark === mark)?.value;
+        change({ link: value('link'), ins: value('ins') });
+        const object = marks.find((m) => m.mark === 'object');
+        const it = object && objects[object.value];
+        if (object) xml += it?.kind === 'note' ? (note ? '' : noteMark(it)) : (it?.xml ?? '');
+        else xml += run(all.slice(point, end), marks);
+      });
+      change({});
+      return xml;
+    }
+
+    function run(value: string, marks: Span[]): string {
+      let properties = '';
+      for (const { mark, value: v } of marks) {
+        if (mark === 'rest') properties = v + properties;
+        else if (mark === 'bold') properties += '<w:b/><w:bCs/>';
+        else if (mark === 'italic') properties += '<w:i/><w:iCs/>';
+        else if (mark === 'strike') properties += '<w:strike/>';
+        else if (mark === 'underline') properties += `<w:u w:val="${v || 'single'}"/>`;
+        else if (mark === 'highlight') properties += `<w:highlight w:val="${v || 'yellow'}"/>`;
+        else if (mark === 'sup' || mark === 'sub') properties += `<w:vertAlign w:val="${mark === 'sup' ? 'superscript' : 'subscript'}"/>`;
+        else if (mark === 'color') properties += `<w:color w:val="${v}"/>`;
+        else if (mark === 'size') properties += `<w:sz w:val="${Math.round(Number(v) * 2)}"/><w:szCs w:val="${Math.round(Number(v) * 2)}"/>`;
+        else if (mark === 'font') properties += `<w:rFonts w:ascii="${encode(v)}" w:hAnsi="${encode(v)}" w:cs="${encode(v)}"/>`;
+        else if (mark === 'code') properties += `<w:rStyle w:val="${idOf(INLINE_CODE, 'character')}"/>`;
+        else if (mark === 'link') properties += `<w:rStyle w:val="${idOf('Hyperlink', 'character')}"/>`;
+      }
+      const pieces = value.split(new RegExp(`([\\t${SOFT_BREAK}${PAGE_BREAK}\u2011\u00ad])`)).filter(Boolean).map((piece) => {
+        switch (piece) {
+          case '\t': return '<w:tab/>';
+          case SOFT_BREAK: return '<w:br/>';
+          case PAGE_BREAK: return '<w:br w:type="page"/>';
+          case '\u2011': return '<w:noBreakHyphen/>';
+          case '\u00ad': return '<w:softHyphen/>';
+          default: {
+            const clean = encode(piece.replaceAll(OBJECT, ''));
+            return clean && `<w:t${/^\s|\s$|\s\s/.test(clean) ? ' xml:space="preserve"' : ''}>${clean}</w:t>`;
+          }
+        }
+      }).join('');
+      return pieces && `<w:r>${ordered(properties, RUN_ORDER, 'w:rPr')}${pieces}</w:r>`;
+    }
+  }
+
+  // ---- notes
+  const noteFiles: Partial<Record<NoteKind, NoteFile>> = {};
+  const noteFile = (kind: NoteKind): NoteFile => (noteFiles[kind] ??= openNotes(kind, parts, folder));
+  /** The mark of a note. What it says goes into the file for the notes, if it is new or has been changed, or if there are two marks for one and the same. */
+  function noteMark(object: DocObject): string {
+    const kind = noteKind(object);
+    const file = noteFile(kind);
+    const id = /Reference\b[^>]*\bw:id="([^"]*)"/.exec(object.xml)?.[1];
+    const old = id === undefined ? undefined : file.notes.get(id);
+    const own = !!old && !file.used.has(id!);
+    const number = own ? id! : String(file.next++);
+    file.used.add(number);
+    const was = old ? file.source.slice(old.start, old.end) : '';
+    // Our own lists are made anew each time, so what is in one has to be written again.
+    if (object.note || !old || (ours && /<w:numPr\b/.test(was))) file.written.set(number, noteXml(kind, number, noteOf(meta, object), file, old));
+    else if (!own) file.written.set(number, was.replace(/(\bw:id=")[^"]*/, `$1${number}`));
+    if (id !== undefined) return object.xml.replace(/(Reference\b[^>]*\bw:id=")[^"]*/, `$1${number}`);
+    return `<w:r><w:rPr><w:rStyle w:val="${idOf(`${kind} reference`, 'character')}"/></w:rPr><w:${kind}Reference w:id="${number}"/></w:r>`;
+  }
+  function noteXml(kind: NoteKind, id: string, told: NoteText, file: NoteFile, old?: XmlElement): string {
+    const { source, relate } = file;
+    // The number that stands before it looks as it did, and so does the text.
+    const first = child(old, 'w:p');
+    const mark = first && [...descend(first)].find((e) => e.name === 'w:r' && child(e, `w:${kind}Ref`));
+    const space = first ? /^[ \t\u00a0]*/.exec(started(first))![0] : ' ';
+    const lead = mark || !old ? (mark ? source.slice(mark.start, mark.end) : `<w:r><w:rPr><w:rStyle w:val="${idOf(`${kind} reference`, 'character')}"/></w:rPr><w:${kind}Ref/></w:r>`)
+      + (space && `<w:r>${space.includes('\t') ? '<w:tab/>' : `<w:t xml:space="preserve">${space}</w:t>`}</w:r>`) : '';
+    const style = old ? child(child(first, 'w:pPr'), 'w:pStyle')?.attrs['w:val'] : idOf(`${kind} text`);
+    const opening = old ? source.slice(old.start, old.contentStart).replace(/\/>$/, '>').replace(/(\bw:id=")[^"]*/, `$1${id}`) : `<w:${kind} w:id="${id}">`;
+    return `${opening}${tell(told, relate, 'space', { lead, style }).join('')}</${/^<([^\s/>]+)/.exec(opening)![1]}>`;
   }
 
   // ---- put the document together again
+  const out = tell({ ...document, objects: meta.objects }, addRel, meta.paragraphs);
+  const before = existing ? text(parts[main]) : '';
   if (existing) {
     const source = text(parts[main]);
     const root = parseXml(source).children[0];
@@ -254,6 +294,19 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     parts[main] = bytes(opening + out.join('') + (last ? source.slice(last.start, last.end) : '') + source.slice(body.contentEnd));
   } else {
     parts[main] = bytes(`${HEAD}<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${out.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  }
+
+  for (const kind of ['footnote', 'endnote'] as const) {
+    const marks = (source: string) => new Set([...source.matchAll(new RegExp(`${kind}Reference\\b[^<>]*:id="([^"]*)"`, 'g'))].map((found) => found[1]));
+    const [had, has] = [marks(before), marks(text(parts[main]))];
+    // A note goes when its mark goes, and nobody can read it any more.
+    const gone = had.size > has.size || noteFiles[kind] ? [...noteFile(kind).notes.keys()].filter((id) => had.has(id) && !has.has(id)) : [];
+    const file = noteFiles[kind];
+    if (!file || !(file.written.size || gone.length)) continue;
+    for (const id of gone) file.written.set(id, '');
+    parts[file.part] = bytes(file.finish());
+    if (file.rels.length) parts[relsOf(file.part)] = bytes(mergeRels(text(parts[relsOf(file.part)]), file.rels));
+    addRel(`${kind}s`, file.part.slice(folder.length));
   }
 
   if (missing.length) {
@@ -274,20 +327,18 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
   }
 
   if (ours) {
-    const used = [meta.font, ...new Set(spans.filter((s) => s.mark === 'font').map((s) => s.value))].filter((name) => fonts[name]);
+    const used = [...new Set(fontsIn(document))].filter((name) => fonts[name]);
     const embedded = embedFonts(parts, folder, used, fonts);
     addRel('fontTable', 'fontTable.xml');
     addRel('settings', 'settings.xml');
-    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${tongue}"/></w:settings>`);
+    parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/>${(['footnote', 'endnote'] as const).filter((kind) => parts[`${folder}${kind}s.xml`]).map((kind) => `<w:${kind}Pr><w:${kind} w:id="-1"/><w:${kind} w:id="0"/></w:${kind}Pr>`).join('')}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${tongue}"/></w:settings>`);
     parts['docProps/app.xml'] = bytes(`${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${APP}</Application></Properties>`);
     const now = new Date().toISOString().replace(/\.\d+/, '');
     const created = /<dcterms:created[^>]*>([^<]+)</.exec(text(parts['docProps/core.xml']))?.[1] ?? now;
     parts['docProps/core.xml'] = bytes(`${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
     parts['_rels/.rels'] = bytes(`${HEAD}<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="${main}"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="${R}/extended-properties" Target="docProps/app.xml"/></Relationships>`);
   }
-  const slash = main.lastIndexOf('/') + 1;
-  const relsPart = `${main.slice(0, slash)}_rels/${main.slice(slash)}.rels`;
-  parts[relsPart] = bytes(mergeRels(text(parts[relsPart]), rels));
+  parts[relsOf(main)] = bytes(mergeRels(text(parts[relsOf(main)]), rels));
   parts['[Content_Types].xml'] = bytes(contentTypes(text(parts['[Content_Types].xml']), parts, { main, stylesPart, numberingPart, folder }));
   return parts;
 }
@@ -300,12 +351,12 @@ function pack(parts: Record<string, Uint8Array>): Uint8Array {
 }
 
 /** Leaves out halves of things that belong in pairs, when the other half has been deleted. */
-function soundAnchors(spans: readonly Span[], meta: DocMeta): Set<Span> {
+function soundAnchors(spans: readonly Span[], objects: DocMeta['objects']): Set<Span> {
   const good = new Set<Span>();
   const pairs = new Map<string, Span>();
   const fields: Span[][] = [];
   for (const span of spans.filter((s) => s.mark === 'anchor').sort((a, b) => a.from - b.from)) {
-    const xml = meta.objects[span.value]?.xml ?? '';
+    const xml = objects[span.value]?.xml ?? '';
     const range = /^<w:(\w+?)(Range)?(Start|End)\b[^>]*w:id="([^"]*)"/.exec(xml);
     const field = /<w:fldChar\b[^>]*w:fldCharType="(\w+)"/.exec(xml)?.[1];
     if (range) {
@@ -314,7 +365,7 @@ function soundAnchors(spans: readonly Span[], meta: DocMeta): Set<Span> {
       else if (pairs.has(key)) good.add(pairs.get(key)!).add(span);
       // Some programs write one half only. That is how the file was, so that is how it stays.
       const partner = new RegExp(`^<w:${range[1]}${range[2] ?? ''}${range[3] === 'Start' ? 'End' : 'Start'}\\b[^>]*w:id="${range[4]}"`);
-      if (!Object.values(meta.objects).some((o) => partner.test(o.xml))) good.add(span);
+      if (!Object.values(objects).some((o) => partner.test(o.xml))) good.add(span);
     } else if (field === 'begin') fields.push([span]);
     else if (field || /<w:(del)?instrText\b/i.test(xml)) {
       fields[fields.length - 1]?.push(span);
@@ -324,7 +375,73 @@ function soundAnchors(spans: readonly Span[], meta: DocMeta): Set<Span> {
   return good;
 }
 
+// ---------------------------------------------------------------- notes
+
+/** The part of the file where the notes of one kind are, and what is to become of it. */
+interface NoteFile {
+  part: string;
+  source: string;
+  notes: Map<string, XmlElement>;
+  /** Those that have a mark already. */
+  used: Set<string>;
+  /** What is new or different. Nothing at all is what is left of a note that is gone. */
+  written: Map<string, string>;
+  next: number;
+  rels: Relationship[];
+  relate: (type: string, target: string, external?: boolean) => string;
+  finish(): string;
+}
+function openNotes(kind: NoteKind, parts: Readonly<Record<string, Uint8Array>>, folder: string): NoteFile {
+  const known = Object.keys(parts).length ? notePart(parts, kind) : undefined;
+  const line = (id: number, type: string) => `<w:${kind} w:type="${type}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:${type}/></w:r></w:p></w:${kind}>`;
+  const source = known ? text(parts[known]) : `${HEAD}<w:${kind}s xmlns:w="${W}" xmlns:r="${R}">${line(-1, 'separator')}${line(0, 'continuationSeparator')}</w:${kind}s>`;
+  const root = parseXml(source).children[0];
+  const notes = new Map(all(root, `w:${kind}`).filter(({ attrs }) => !/separator|notice/i.test(attrs['w:type'] ?? '')).map((element) => [element.attrs['w:id'], element]));
+  const rels = known ? relationships(parts, known) : [];
+  const written: NoteFile['written'] = new Map();
+  return {
+    part: known ?? `${folder}${kind}s.xml`, source, notes, written, rels, used: new Set(), relate: relating(rels),
+    next: Math.max(0, ...all(root, `w:${kind}`).map(({ attrs }) => Number(attrs['w:id']) || 0)) + 1,
+    finish() {
+      let [out, at] = ['', 0];
+      for (const [id, { start, end }] of notes) {
+        const now = written.get(id);
+        if (now === undefined) continue;
+        out += source.slice(at, start) + now;
+        at = end;
+      }
+      out += source.slice(at, root.contentEnd) + [...written].filter(([id]) => !notes.has(id)).map(([, xml]) => xml).join('') + source.slice(root.contentEnd);
+      for (const [prefix, address] of [['w', W], ['r', R]]) if (!out.includes(`xmlns:${prefix}="`)) out = out.replace(new RegExp(`(<[^\\s?!>/]*${kind}s\\b)`), `$1 xmlns:${prefix}="${address}"`);
+      return out;
+    },
+  };
+}
+/** The spaces that an element begins with, and the first word. */
+function started(element: XmlElement): string {
+  let out = '';
+  for (const each of descend(element)) {
+    if (each.name === 'w:t') out += each.text;
+    else if (each.name === 'w:tab' && !each.attrs['w:val']) out += '\t';
+    if (/\S/.test(out)) break;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- package
+
+/** Gives everything outside a part that it refers to a name, once. */
+const relating = (rels: Relationship[]) => (type: string, target: string, external = false): string => {
+  const found = rels.find((r) => r.type === type && r.target === target && r.external === external);
+  if (found) return found.id;
+  let n = rels.length + 1;
+  while (rels.some((r) => r.id === `rId${n}`)) n++;
+  rels.push({ id: `rId${n}`, type, target, external });
+  return `rId${n}`;
+};
+const relsOf = (part: string): string => {
+  const slash = part.lastIndexOf('/') + 1;
+  return `${part.slice(0, slash)}_rels/${part.slice(slash)}.rels`;
+};
 
 function mergeRels(source: string, rels: { id: string; type: string; target: string; external: boolean }[]): string {
   const known = source ? all(parseXml(source).children[0], 'Relationship') : [];
@@ -343,6 +460,7 @@ function contentTypes(source: string, parts: Record<string, Uint8Array>, where: 
   override(where.main, `${CONTENT}.document.main+xml`);
   override(where.stylesPart, `${CONTENT}.styles+xml`);
   override(where.numberingPart, `${CONTENT}.numbering+xml`);
+  for (const kind of ['footnotes', 'endnotes']) override(`${where.folder}${kind}.xml`, `${CONTENT}.${kind}+xml`);
   override(`${where.folder}settings.xml`, `${CONTENT}.settings+xml`);
   override(`${where.folder}fontTable.xml`, `${CONTENT}.fontTable+xml`);
   override('docProps/core.xml', 'application/vnd.openxmlformats-package.core-properties+xml');
@@ -419,6 +537,8 @@ function ourStyle(name: string, meta: DocMeta): string {
     case 'HTML Preformatted': return paragraphStyle('HTMLPreformatted', 'HTML Preformatted', '<w:spacing w:after="0" w:line="252" w:lineRule="auto"/>', `${mono}${size(base * 0.88)}`, '<w:uiPriority w:val="99"/>', 'HTMLPreformatted');
     case 'List Paragraph': return paragraphStyle('ListParagraph', 'List Paragraph', '<w:contextualSpacing/>', '', '<w:uiPriority w:val="34"/><w:qFormat/>', 'ListParagraph');
     case 'Body Text First Indent': return paragraphStyle('BodyTextFirstIndent', 'Body Text First Indent', `<w:ind w:firstLine="${meta.firstLine ?? FIRST_LINE}"/>`, '', '<w:uiPriority w:val="99"/><w:qFormat/>', 'BodyTextFirstIndent');
+    case 'footnote text': case 'endnote text': return paragraphStyle(name === 'footnote text' ? 'FootnoteText' : 'EndnoteText', name, '<w:spacing w:after="0" w:line="252" w:lineRule="auto"/>', size(Math.max(8, Math.round(base * 0.84))), '<w:uiPriority w:val="99"/>', name === 'footnote text' ? 'FootnoteText' : 'EndnoteText');
+    case 'footnote reference': case 'endnote reference': return `<w:style w:type="character" w:styleId="${name === 'footnote reference' ? 'FootnoteReference' : 'EndnoteReference'}"><w:name w:val="${name}"/><w:uiPriority w:val="99"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`;
     case 'Hyperlink': return '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:uiPriority w:val="99"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>';
     case INLINE_CODE: return `<w:style w:type="character" w:customStyle="1" w:styleId="InlineCode"><w:name w:val="${INLINE_CODE}"/><w:rPr>${mono}</w:rPr></w:style>`;
     default: throw new Error(`No template for ${name}`);
@@ -430,7 +550,7 @@ const normalSpacing = (meta: DocMeta): string => `<w:spacing w:after="${meta.par
 function ourStyles(meta: DocMeta, tongue: string): string {
   const font = encode(meta.font);
   const size = Math.round(meta.size * 2);
-  const names = ['Title', 'Subtitle', 'heading 1', 'heading 2', 'heading 3', 'heading 4', 'heading 5', 'heading 6', 'Quote', 'HTML Preformatted', 'List Paragraph', 'Body Text First Indent', 'Hyperlink', INLINE_CODE];
+  const names = ['Title', 'Subtitle', 'heading 1', 'heading 2', 'heading 3', 'heading 4', 'heading 5', 'heading 6', 'Quote', 'HTML Preformatted', 'List Paragraph', 'Body Text First Indent', 'footnote text', 'footnote reference', 'endnote text', 'endnote reference', 'Hyperlink', INLINE_CODE];
   return `${HEAD}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:lang w:val="${tongue}" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing(meta)}</w:pPr></w:style><w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/></w:style>${names.map((name) => ourStyle(name, meta)).join('')}</w:styles>`;
 }
 

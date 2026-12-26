@@ -120,3 +120,56 @@ describe('moving a paragraph in DOC', () => {
     view.destroy();
   });
 });
+
+describe('moving a heading', () => {
+  const essay = '# Title\n\nIntro.\n\n## One\n\nText one.\n\n### Detail\n\nMore.\n\n## Two\n\nText two.\n\n[^1]: A note.\n';
+  it('takes everything under it along', () => {
+    expect(moved(essay.replace('## One', '## O|ne'), 1)).toBe('# Title\n\nIntro.\n\n## Two\n\nText two.\n\n## O|ne\n\nText one.\n\n### Detail\n\nMore.\n\n[^1]: A note.\n');
+    expect(moved(essay.replace('## Two', '|## Two'), -1)).toBe('# Title\n\nIntro.\n\n|## Two\n\nText two.\n\n## One\n\nText one.\n\n### Detail\n\nMore.\n\n[^1]: A note.\n');
+  });
+  it('stays below what it belongs to, and above what comes last', () => {
+    expect(moved(essay.replace('## One', '## O|ne'), -1)).toBe('nowhere');
+    expect(moved(essay.replace('## Two', '## T|wo'), 1)).toBe('nowhere');
+    expect(moved(essay.replace('# Title', '# T|itle'), 1)).toBe('nowhere');
+  });
+  it('goes into the next chapter, and back out of it', () => {
+    const chapters = '# A\n\n## a1\n\n1\n\n## a2\n\n2\n\n# B\n\nIntro.\n\n## b1\n\n3\n';
+    const into = '# A\n\n## a1\n\n1\n\n# B\n\nIntro.\n\n## a|2\n\n2\n\n## b1\n\n3\n';
+    expect(moved(chapters.replace('a2', 'a|2'), 1)).toBe(into);
+    expect(moved(into, -1)).toBe(chapters.replace('a2', 'a|2'));
+    expect(moved(chapters.replace('## a1', '|## a1'), -1)).toBe('nowhere');
+    expect(moved(chapters.replace('## a1', '|## a1'), 2)).toBe('# A\n\n## a2\n\n2\n\n# B\n\nIntro.\n\n|## a1\n\n1\n\n## b1\n\n3\n');
+  });
+  it('has empty lines around it where it needs them', () => {
+    expect(moved('## On|e\na\n## Two\nb', 1)).toBe('## Two\nb\n## On|e\na');
+    expect(moved('On|e\n---\na\n## Two\nb\n', 1)).toBe('## Two\nb\n\nOn|e\n---\na\n');
+  });
+  it('leaves the notes at the end, as other paragraphs do', () => {
+    expect(moved('a\n\nb|[^1]\n\n[^1]: c\n\n[^2]: d\n', 1)).toBe('nowhere');
+    expect(moved('a\n\nb[^1]\n\n[^1]: c|\n\n[^2]: d\n', 1)).toBe('a\n\nb[^1]\n\n[^2]: d\n\n[^1]: c|\n');
+    expect(moved('a\n\nb[^1]\n\n[^1]: c|\n\n[^2]: d\n', -1)).toBe('nowhere');
+    // Where they are among the text, they are a part of it.
+    expect(moved('a|[^1]\n\n[^1]: c\n\nb\n', 2)).toBe('[^1]: c\n\nb\n\na|[^1]\n');
+  });
+  it('is one line when it is marked, as everything that is marked', () => {
+    expect(moved('|## One|\n\na\n\n## Two\n', 1)).toBe('a\n\n|## One|\n\n## Two\n');
+  });
+  it('does the same in LaTeX, and never leaves the document', () => {
+    const tex = '\\begin{document}\n\n\\section{One}\n\na\n\n\\section{Two}\n\nb\n\n\\end{document}\n';
+    expect(moved(tex.replace('{One}', '{O|ne}'), 1, latexMode())).toBe('\\begin{document}\n\n\\section{Two}\n\nb\n\n\\section{O|ne}\n\na\n\n\\end{document}\n');
+    expect(moved(tex.replace('{Two}', '{T|wo}'), 1, latexMode())).toBe('nowhere');
+  });
+  it('keeps the form of every paragraph in DOC', () => {
+    const lines: Para[] = [{ style: 'h1' }, { style: 'h2' }, { style: 'body' }, { style: 'body', list: 'bullet' }, { style: 'h2' }, { style: 'quote' }];
+    const rich: Rich = { lines, spans: [{ from: 10, to: 11, mark: 'bold', value: '' }] };
+    const doc = 'Titel\nEtt\nb\nc\nTvå\nd';
+    const view = new EditorView({ state: EditorState.create({ doc, selection: { anchor: 6 }, extensions: [history(), richText(rich, newMeta('ET Book', 'indent'))] }) });
+    expect(movePast(view, 1)).toBe(true);
+    expect(view.state.doc.toString()).toBe('Titel\nTvå\nd\nEtt\nb\nc');
+    expect(view.state.field(richField).lines.map(({ style, list }) => list ?? style)).toEqual(['h1', 'h2', 'quote', 'h2', 'body', 'bullet']);
+    expect(view.state.field(richField).spans).toEqual([{ from: 16, to: 17, mark: 'bold', value: '' }]);
+    undo(view);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.state.field(richField).lines.map(({ style, list }) => list ?? style)).toEqual(['h1', 'h2', 'body', 'bullet', 'h2', 'quote']);
+  });
+});

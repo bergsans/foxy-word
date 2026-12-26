@@ -53,7 +53,43 @@ ol { list-style: none; }
 .is-framed .strip { height: 30px; background: var(--tag); }
 .middle { grid-area: middle; position: relative; display: flex; flex-direction: column; min-width: 0; container: middle / inline-size; }
 .page { position: relative; flex: 1; min-height: 0; display: flex; }
+.half { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.half-text { position: relative; flex: 1; min-height: 0; display: flex; }
 .editor { flex: 1; min-width: 0; height: 100%; }
+
+/* Two texts beside each other. Each has its name above it, as the windows in Acme have. */
+.half-tag, .half-edge { display: none; }
+.is-split > .half:first-child { flex-grow: var(--half); }
+.is-split > .half + .half { flex-grow: calc(1 - var(--half)); border-left: 1px solid var(--edge); }
+.is-split > .half + .half > .half-edge { display: block; position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; z-index: 5; }
+.is-split .half-tag { position: relative; display: flex; align-items: center; gap: 9px; height: 30px; flex: none; padding: 0 30px 1px 13px; background: var(--tag); border-bottom: 1px solid var(--edge); color: var(--soft); white-space: nowrap; cursor: pointer; }
+.half-box { flex: none; width: 10px; height: 10px; border: 1px solid var(--edge); }
+.is-current > .half-tag .half-box { background: var(--accent); border-color: var(--accent); }
+.half-name { overflow: hidden; text-overflow: ellipsis; }
+.is-current > .half-tag .half-name { color: var(--ink); font-weight: 700; }
+.half-name .tab-folder { font-weight: 400; }
+.half-close { position: absolute; right: 0; top: 0; bottom: 0; width: 26px; padding: 0 0 2px 4px; font-size: 17px; }
+.half-close:hover { color: var(--accent); }
+/* There is less room, so the margins give way before the text does. */
+.is-split .cm-scroller::after { flex-basis: 1.6em; }
+.is-split .cm-content { max-width: calc(100% - 6.6em); }
+/* Only the one that somebody is in has a line that they are on. */
+.is-split > .half:not(.is-current) .fw-band { visibility: hidden; }
+.is-split ~ .companion { display: none; }
+
+/* What a note says, at the foot of the page. */
+.foot { --text-size: calc(var(--size, 19px) * .88); flex: none; display: flex; flex-direction: column; max-height: 45%; border-top: 1px solid var(--edge); background: var(--paper); }
+.foot-tag { display: flex; align-items: baseline; background: var(--tag); border-bottom: 1px solid var(--edge); padding: 4px 10px 5px 16px; }
+.foot-name { font-weight: 700; flex: 1; }
+.foot .editor { height: auto; min-height: 0; display: flex; flex-direction: column; padding-left: 13px; }
+.foot .cm-editor { height: auto; min-height: 0; }
+/* Right below the text, whatever size it has. The text has a scroll bar beside it. */
+.foot .cm-content { padding: 15px 0 20px !important; min-height: calc(var(--text-size) * var(--leading) + 35px) !important; max-width: calc(100% - 9.5 * var(--size)); }
+.foot .cm-scroller::before { content: ''; flex: 0 0 calc(4.5 * 13px); }
+.foot .cm-scroller::after { flex-basis: calc(4.5 * var(--size)); }
+.is-split .foot .cm-content { max-width: calc(100% - 6.6 * var(--size)); }
+.is-split .foot .cm-scroller::after { flex-basis: calc(1.6 * var(--size)); }
+.page:has(.foot:not([hidden])) ~ .companion { display: none; }
 
 .scroll { width: 13px; background: var(--edge); position: relative; flex: none; touch-action: none; }
 .scroll-thumb { position: absolute; left: 0; right: 1px; background: var(--paper); }
@@ -71,14 +107,15 @@ ol { list-style: none; }
 .has-tabs ~ .start { top: 43px; }
 .tabs { display: flex; min-width: 0; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; }
 .tab { position: relative; display: flex; flex: 0 1 auto; min-width: 112px; border: solid transparent; border-width: 0 1px; }
-.tab.is-current { flex-shrink: 0; max-width: min(420px, 100%); background: var(--paper); border-color: var(--edge); }
+.tab:is(.is-current, .is-shown) { background: var(--paper); border-color: var(--edge); }
+.tab.is-current { flex-shrink: 0; max-width: min(420px, 100%); }
 .tab-name { display: flex; align-items: center; flex: 1; gap: 8px; min-width: 0; padding: 0 19px 2px 13px; color: var(--soft); white-space: nowrap; }
 .tab-words { overflow: hidden; text-overflow: ellipsis; }
 .tab-folder { margin-left: 9px; font-size: 13.5px; color: var(--faint); }
 .tab-dirty { color: var(--accent); margin-left: 3px; }
 /* It lies over the end of the name, so that it takes no room until somebody comes near. */
 .tab-close { position: absolute; top: 0; bottom: 1px; right: 0; width: 19px; padding: 0 0 3px 3px; background: var(--tag); font-size: 17px; color: var(--soft); visibility: hidden; }
-.tab.is-current .tab-close { background: var(--paper); }
+.tab:is(.is-current, .is-shown) .tab-close { background: var(--paper); }
 .tab.is-current .tab-name, .tab-name:hover { color: var(--ink); }
 .tab:hover .tab-close { visibility: visible; }
 .tab-close:hover { color: var(--accent); }
@@ -96,7 +133,7 @@ body:not(.has-document) .corner { display: none; }
 
 .bar { grid-area: bar; position: relative; display: flex; justify-content: space-between; align-items: center; height: 31px; padding: 0 14px 0 0; background: var(--tag); font: 13px/1 var(--mono); }
 /* On the first page it is there only when it has something to say. */
-body:not(.has-document) .bar:not(.has-message), body:not(.has-document) :is(.bar-mode, .bar-name, .bar-pending, .bar-right) { display: none; }
+body:not(.has-document) .bar:not(.has-message, :has(.bar-command > *)), body:not(.has-document) :is(.bar-mode, .bar-name, .bar-pending, .bar-right) { display: none; }
 body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .bar-left, .bar-right { display: flex; align-items: center; gap: 14px; min-width: 0; height: 100%; white-space: nowrap; }
 .bar-left > :not(.bar-message), .bar-right { flex: none; }
@@ -113,11 +150,15 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .bar-command { position: absolute; inset: 0; background: var(--paper); border-top: 1px solid var(--edge); display: flex; align-items: center; padding: 0 14px; font-size: 14.5px; }
 .bar-command > div, .bar-command span { display: flex; flex: 1; align-items: center; font-family: var(--mono) !important; }
 .bar-command input { flex: 1; font-family: var(--mono) !important; border: 0 !important; }
+/* What Tab has to offer. */
+.bar-wild { position: absolute; z-index: 6; left: 0; right: 0; bottom: 100%; display: flex; gap: 4px; padding: 5px 10px 6px; background: var(--tag); border-top: 1px solid var(--edge); font: 13.5px/1.4 var(--mono); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.wild { flex: none; padding: 1px 6px; }
+.wild.is-at { background: var(--select); }
 
 /* When you write, there is only the text. */
 .gone { opacity: 0; }
-.top, .bar, .scroll, .cm-gutters { transition: opacity .45s ease; }
-.is-quiet .top, .is-quiet .bar, .is-quiet .scroll, .is-quiet .cm-gutters { opacity: 0 !important; }
+.top, .bar, .scroll, .cm-gutters, .half-tag, .foot-tag { transition: opacity .45s ease; }
+.is-quiet :is(.top, .bar, .scroll, .cm-gutters, .half-tag, .foot-tag) { opacity: 0 !important; }
 .is-quiet .editor { cursor: none; }
 .is-quiet .cm-content { cursor: none; }
 
@@ -205,9 +246,10 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .p-rule { position: relative; }
 .p-rule::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--edge); }
 .fw-pagebreak { display: block; border-top: 1px dashed var(--edge); margin: 1em 0; height: 0; }
-.fw-object { display: inline-block; vertical-align: bottom; max-width: 100%; }
+.fw-object { display: inline-block; vertical-align: bottom; max-width: 100%; text-indent: 0; }
 .fw-object img { max-width: 100%; display: block; }
 .fw-object-note, .fw-object-other, .fw-object-formula { color: var(--accent); }
+.fw-object-note { display: inline; cursor: pointer; }
 .fw-object-note, .md-note { font-size: .7em; vertical-align: super; line-height: 0; }
 .md-note, .md-note .r-link { color: var(--accent); text-decoration: none; }
 .fw-object table { border-collapse: collapse; font-size: .9em; }
@@ -474,6 +516,9 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
   #paper code { font-family: var(--mono); font-size: .88em; }
   #paper ul, #paper ol { margin: .5em 0; padding-left: 1.6em; list-style: revert; }
   #paper a { color: inherit; }
+  #paper sup { font-size: .68em; line-height: 0; }
+  #paper hr { width: 30%; margin: 2.2em auto .8em 0; border: 0; border-top: .5pt solid; }
+  #paper p.note { font-size: .84em; margin-bottom: .3em; }
   #paper img { max-width: 100%; }
   #paper table { border-collapse: collapse; margin: .8em 0; }
   #paper td { border: 0 solid #999; border-width: .5pt 0; padding: 2pt 8pt 2pt 0; }

@@ -34,7 +34,7 @@ export function kindOf(bytes: Uint8Array, name: string): FileKind {
 /** What a file with this name should be written as. */
 export const kindFor = (name: string): FileKind => (/\.(docx|doc|rtf)$/i.exec(name)?.[1].toLowerCase() as FileKind | undefined) ?? 'text';
 
-/** Something from a Word file that is shown but not edited: a picture, a table, a footnote mark… */
+/** Something that stands in the text as one character: a picture, a table, the mark of a footnote… */
 export interface DocObject {
   kind: 'image' | 'table' | 'note' | 'break' | 'formula' | 'other';
   /** The original XML, written back word for word. */
@@ -48,6 +48,13 @@ export interface DocObject {
   height?: number;
   /** Tables: the text of the cells, for the preview. */
   rows?: string[][];
+  /** Notes: what they say, when that has been written here. Otherwise it is in the file that the document came from. */
+  note?: NoteText;
+}
+/** What a footnote or an endnote says. It is a small document, without a look of its own. */
+export interface NoteText extends Rich {
+  text: string;
+  objects: Readonly<Record<string, DocObject>>;
 }
 
 /** The parts of a Word document that are not text. */

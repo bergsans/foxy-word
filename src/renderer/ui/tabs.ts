@@ -25,11 +25,11 @@ export class Tabs {
     new ResizeObserver(() => this.reveal()).observe(this.dom);
   }
 
-  /** `at` is the one on the page. */
-  show(tabs: Tab[], at: number): void {
+  /** `at` is the one that somebody is in, and `shown` those that can be seen. */
+  show(tabs: Tab[], at: number, shown: number[] = [at]): void {
     const still = (event: Event) => event.preventDefault(); // The keyboard stays with the text, and on Linux the middle button pastes nothing into it.
     this.dom.replaceChildren(...tabs.map(({ name, folder, path, dirty }, i) =>
-      h('div.tab', { class: i === at && 'is-current', onmouseup: still, onauxclick: (event: MouseEvent) => event.button === 1 && this.host.close(i) },
+      h('div.tab', { class: i === at ? 'is-current' : shown.includes(i) && 'is-shown', onmouseup: still, onauxclick: (event: MouseEvent) => event.button === 1 && this.host.close(i) },
         h('button.tab-name', { role: 'tab', tabIndex: -1, 'aria-selected': String(i === at), title: path ?? name, onmousedown: still, onclick: () => this.host.go(i) },
           h('kbd', null, String(i + 1)),
           h('span.tab-words', null, name, dirty && h('span.tab-dirty', null, '*'), folder && h('span.tab-folder', null, folder))),

@@ -160,10 +160,10 @@ const send = (window: BrowserWindow, event: string, ...values: unknown[]): void 
 const toAll = (event: string, ...values: unknown[]): void => windows.forEach(({ window }) => send(window, event, ...values));
 const front = (): BrowserWindow | undefined => BrowserWindow.getFocusedWindow() ?? [...windows.values()].at(-1)?.window;
 const openLink = (url: string): void => {
-  if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+  if (/^(https?|mailto|dict):/i.test(url)) void shell.openExternal(url).catch(() => {}); // There may be nothing here that opens it.
 };
 
-function contextMenu(window: BrowserWindow, { selected, wrong }: Parameters<FoxyApi['contextMenu']>[0]): void {
+function contextMenu(window: BrowserWindow, { selected, wrong, word }: Parameters<FoxyApi['contextMenu']>[0]): void {
   const items: MenuItemConstructorOptions[] = [];
   const act = (id: string) => () => send(window, 'command', id);
   if (wrong) {
@@ -171,6 +171,7 @@ function contextMenu(window: BrowserWindow, { selected, wrong }: Parameters<Foxy
     if (!wrong.suggestions.length) items.push({ label: t('spell.none'), enabled: false });
     items.push({ type: 'separator' }, { label: t('dialog.addWord', { word: wrong.word }), click: act('learn') }, { type: 'separator' });
   }
+  if (word) items.push({ label: t('dialog.lookUp', { word: word.length > 30 ? `${word.slice(0, 28)}…` : word }), click: act('look-up-there') }, { type: 'separator' });
   if (selected) items.push({ label: t('bar.cut'), click: act('cut') }, { label: t('bar.copy'), click: act('copy') });
   items.push({ label: t('bar.paste'), click: act('paste') });
   if (selected) items.push({ type: 'separator' }, { label: t('menu.items.bold'), click: act('bold') }, { label: t('menu.items.italic'), click: act('italic') }, { label: t('bar.script'), click: act('scripts') });
@@ -360,8 +361,8 @@ function listen(): void {
   obey('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => void clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]).catch(() => {}));
   obey('openLink', (_open, url: string) => openLink(url));
   obey('capsOff', () => capsOff());
-  obey('contextMenu', ({ window }, { selected, wrong }: Parameters<FoxyApi['contextMenu']>[0]) =>
-    contextMenu(window, { selected: !!selected, wrong: wrong && { word: String(wrong.word), suggestions: wrong.suggestions.slice(0, 9).map(String) } }));
+  obey('contextMenu', ({ window }, { selected, wrong, word }: Parameters<FoxyApi['contextMenu']>[0]) =>
+    contextMenu(window, { selected: !!selected, wrong: wrong && { word: String(wrong.word), suggestions: wrong.suggestions.slice(0, 9).map(String) }, word: word && String(word) }));
 
   // The fox
   answer('foxState', (_open, model: string) => fox.state(String(model)));

@@ -1,6 +1,10 @@
 // Formatted text as HTML: for the clipboard, and for making PDFs.
-import type { DocMeta } from '../../shared/document';
+import type { DocMeta, NoteText } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Slice, type Span } from '../../shared/rich';
+import { noteNumbers, noteOf } from './notes';
+
+/** The notes come after the text, each with the number that it has there. */
+type Notes = { number: string; said: NoteText }[];
 
 const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -25,11 +29,12 @@ const BLOCKS: Record<ParaStyle, string> = {
   body: 'p', title: 'h1', subtitle: 'h2', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', h5: 'h5', h6: 'h6', quote: 'blockquote', code: 'pre', block: 'div',
 };
 
-function inlineHtml(slice: Slice, from: number, to: number, meta?: DocMeta): string {
+function inlineHtml(slice: Slice, from: number, to: number, objects?: DocMeta['objects'], numbers?: Map<string, string>): string {
   return runs(slice, from, to).map(({ text, marks }) => {
     const object = marks.find((m) => m.mark === 'object');
     if (object) {
-      const it = meta?.objects[object.value];
+      const it = objects?.[object.value];
+      if (it?.kind === 'note') return numbers?.has(object.value) ? `<sup>${numbers.get(object.value)}</sup>` : '';
       if (it?.kind === 'image' && it.src) return `<img src="${it.src}"${it.width ? ` style="width:${it.width}pt"` : ''} alt="${escape(it.label ?? '')}">`;
       if (it?.rows) return `<table>${it.rows.map((row) => `<tr>${row.map((cell) => `<td>${escape(cell)}</td>`).join('')}</tr>`).join('')}</table>`;
       return escape(it?.label ?? '');
@@ -52,6 +57,14 @@ function inlineHtml(slice: Slice, from: number, to: number, meta?: DocMeta): str
 }
 
 export function toHtml(slice: Slice, meta?: DocMeta, paragraph?: (index: number) => string | undefined): string {
+  const numbers = meta && noteNumbers(slice.spans, meta.objects);
+  const out = blocksHtml(slice, meta?.objects, paragraph, numbers);
+  const notes: Notes = [...(numbers ?? [])].map(([id, number]) => ({ number, said: noteOf(meta!, meta!.objects[id]) }));
+  if (notes.length) out.push('<hr>', ...notes.map(({ number, said }) => blocksHtml(said, said.objects, () => 'note').join('').replace(/(<\w+[^>]*>)/, `$1<sup>${number}</sup> `)));
+  return out.join('');
+}
+
+function blocksHtml(slice: Slice, objects?: DocMeta['objects'], paragraph?: (index: number) => string | undefined, numbers?: Map<string, string>): string[] {
   const out: string[] = [];
   const open: { tag: string }[] = [];
   let pos = 0;
@@ -60,7 +73,7 @@ export function toHtml(slice: Slice, meta?: DocMeta, paragraph?: (index: number)
   };
   slice.text.split('\n').forEach((line, index) => {
     const para = slice.lines[index] ?? BODY;
-    const body = inlineHtml(slice, pos, pos + line.length, meta);
+    const body = inlineHtml(slice, pos, pos + line.length, objects, numbers);
     pos += line.length + 1;
     if (para.list) {
       const depth = (para.level ?? 0) + 1;
@@ -83,7 +96,7 @@ export function toHtml(slice: Slice, meta?: DocMeta, paragraph?: (index: number)
     out.push(`<${tag}${name ? ` class="${name}"` : ''}${styles.length ? ` style="${styles.join(';')}"` : ''}>${body || '<br>'}</${tag}>`);
   });
   closeTo(0);
-  return out.join('');
+  return out;
 }
 
 // ---------------------------------------------------------------- reading

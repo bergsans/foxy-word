@@ -39,6 +39,7 @@ export interface Settings {
   preload: boolean;
   shell: string;
   formatprg: string;
+  keywordprg: string;
   aftersave: string;
 }
 
@@ -97,6 +98,7 @@ export const OPTIONS: OptionDef[] = [
   { name: 'model', type: 'text', default: 'gemma-4-e2b', group: 'fox', placeholder: 'gemma-4-e2b' },
   { name: 'preload', type: 'bool', default: true, group: 'fox' },
   { name: 'formatprg', aliases: ['fp'], type: 'text', default: '', group: 'scripts', placeholder: 'prettier --parser markdown' },
+  { name: 'keywordprg', aliases: ['kp'], type: 'text', default: '', group: 'scripts', placeholder: 'https://svenska.se/?q=%s' },
   { name: 'aftersave', type: 'text', default: '', group: 'scripts' },
   { name: 'shell', aliases: ['sh'], type: 'text', default: '', group: 'scripts' },
 ];

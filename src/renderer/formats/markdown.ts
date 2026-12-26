@@ -3,12 +3,13 @@ import { markdownLanguage } from '@codemirror/lang-markdown';
 import type { SyntaxNode } from '@lezer/common';
 import type { MarkdownConfig, MarkdownParser } from '@lezer/markdown';
 import { t } from '../../shared/i18n';
-import type { DocMeta, DocObject, RichDocument } from '../../shared/document';
+import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
 import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
-import { frontmatter } from '../editor/markdown';
+import { footnotes, frontmatter } from '../editor/markdown';
+import { objectId } from './docx-read';
 import { formulaAt } from './formula';
 import { runs } from './html';
-import { noteNumbers, noteText } from './notes';
+import { newNote, noteNumbers, noteOf } from './notes';
 import { encode } from './xml';
 
 // ---------------------------------------------------------------- Markdown → formatted text
@@ -24,7 +25,7 @@ const formulas: MarkdownConfig = {
     },
   }],
 };
-const parser = (markdownLanguage.parser as MarkdownParser).configure([frontmatter, formulas]);
+const parser = (markdownLanguage.parser as MarkdownParser).configure([frontmatter, footnotes, formulas]);
 const INLINE: Record<string, Mark> = { Emphasis: 'italic', StrongEmphasis: 'bold', Strikethrough: 'strike', Superscript: 'sup', Subscript: 'sub' };
 const TAGS: Record<string, Mark> = { u: 'underline', ins: 'underline', mark: 'highlight', sup: 'sup', sub: 'sub', b: 'bold', strong: 'bold', i: 'italic', em: 'italic', s: 'strike', del: 'strike', code: 'code' };
 /** What stands for a scene break in a printed book. */
@@ -37,11 +38,12 @@ function entity(source: string): string {
 export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
   const tree = parser.parse(source);
   let text = '';
-  const lines: Para[] = [];
-  const spans: Span[] = [];
-  const objects: Record<string, DocObject> = { ...meta.objects };
-  const opened: { mark: Mark; from: number }[] = [];
+  let lines: Para[] = [];
+  let spans: Span[] = [];
+  let objects: Record<string, DocObject> = { ...meta.objects };
+  let opened: { mark: Mark; from: number }[] = [];
   const slice = (node: { from: number; to: number }) => source.slice(node.from, node.to);
+  const nameOf = (definition: SyntaxNode) => slice(definition.getChild('NoteLabel')!).slice(2, -2);
   const nodes = (node: SyntaxNode): SyntaxNode[] => {
     const out: SyntaxNode[] = [];
     for (let child = node.firstChild; child; child = child.nextSibling) out.push(child);
@@ -49,14 +51,32 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
   };
 
   const references = new Map<string, string>();
+  /** What the notes say, by their names. */
+  const notes = new Map<string, SyntaxNode>();
+  const wanted = new Set<string>();
+  let inNote = false;
   tree.iterate({
     enter(node) {
+      if (node.name === 'NoteReference') wanted.add(slice(node).slice(2, -1));
+      if (node.name === 'NoteDefinition' && !notes.has(nameOf(node.node))) notes.set(nameOf(node.node), node.node);
       if (node.name !== 'LinkReference') return;
       const label = node.node.getChild('LinkLabel');
       const url = node.node.getChild('URL');
       if (label && url) references.set(slice(label).slice(1, -1).toLowerCase(), slice(url));
     },
   });
+
+  /** What a note says is a text of its own. */
+  const noteIn = (definition: SyntaxNode): NoteText => {
+    const outer = { text, lines, spans, objects, opened };
+    [text, lines, spans, objects, opened, inNote] = ['', [], [], {}, [], true];
+    for (const child of nodes(definition)) if (child.name !== 'NoteLabel') block(child, 'body');
+    if (!lines.length) lines.push(BODY);
+    const said = { text, lines, spans: tidySpans(spans), objects };
+    ({ text, lines, spans, objects, opened } = outer);
+    inNote = false;
+    return said;
+  };
 
   const start = (para: Parameters<typeof tidyPara>[0]) => {
     if (lines.length) text += '\n';
@@ -104,6 +124,11 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         const url = name === 'URL' ? node : node.getChild('URL')!;
         text += slice(url);
         span('link', began, slice(url));
+      } else if (name === 'NoteReference' && !inNote && notes.has(slice(node).slice(2, -1))) {
+        const id = objectId();
+        objects[id] = newNote(noteIn(notes.get(slice(node).slice(2, -1))!));
+        text += OBJECT;
+        span('object', began, id);
       } else if (name === 'Formula') text += slice(node).replace(/\s*\n\s*/g, ' ');
       else if (name === 'Escape') text += source[node.from + 1];
       else if (name === 'Entity') text += entity(slice(node));
@@ -194,7 +219,7 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         }
         return cells;
       });
-      const id = `table${Object.keys(objects).length + 1}`;
+      const id = objectId();
       objects[id] = { kind: 'table', block: true, label: t('word.tableName'), rows, xml: tableXml(rows) };
       start(BLOCK);
       text += OBJECT;
@@ -209,6 +234,8 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
       }
       return;
     }
+    // One that nothing in the text leads to stays where it is, as it is written.
+    if (name === 'NoteDefinition' && wanted.has(nameOf(node)) && notes.get(nameOf(node))?.from === node.from) return;
     if (/^(LinkReference|CommentBlock|ProcessingInstructionBlock)$/.test(name)) return;
     for (const line of slice(node).split('\n')) {
       start({ style });
@@ -266,7 +293,7 @@ export function escapeMarkdown(text: string, atStart: boolean): string {
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '\\_')
     .replace(/~(?=\S)|(?<=\S)~/g, '\\~')
     .replace(/\^(?=[^\s^]+\^)/g, '\\^')
-    .replace(/\[(?=[^\]]*\]\()/g, '\\[')
+    .replace(/\[(?=[^\]]*\]\(|\^[^\]\s]+\])/g, '\\[')
     .replace(/<(?=[a-z/!?])/gi, '\\<')
     .replace(/&(?=#?\w+;)/g, '\\&');
   if (atStart) out = out.replace(/^(\s*)(?=(?:#{1,6}|[-+*])(?:\s|$)|>|-{3,}|={3,}|~{3,})/, '$1\\').replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2');
@@ -302,7 +329,11 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     }
     if (object.kind === 'note') {
       const name = noteNames.get(id)!;
-      notes.set(name, escapeMarkdown(noteText(meta, object), false));
+      const { objects, ...note } = noteOf(meta, object);
+      const said = toMarkdown({ ...note, meta: { ...meta, objects } }, picture);
+      said.lost.forEach((what) => lost.add(what));
+      // The rest of its paragraphs stand further in.
+      notes.set(name, said.text.trim().replace(/\n(?=[^\n])/g, '\n    '));
       return `[^${name}]`;
     }
     return object.kind === 'break' ? '' : escapeMarkdown(object.label ?? '', false);

@@ -1,6 +1,7 @@
 // Vim. The engine is @replit/codemirror-vim; this file teaches it about writing:
 // formatting operators, paragraphs, Swedish keys, scripts, and our own commands.
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
+import { redo, undo } from '@codemirror/commands';
 import { EditorSelection, findClusterBreak, Prec, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Mapping } from '../../shared/foxyrc';
@@ -14,7 +15,8 @@ import { formatterFor, type InlineStyle } from './format';
 import { isTex, nextItem } from './latex';
 import { insertNewlineContinueMarkup } from './markdown';
 import { headingsOf } from './outline';
-import { isRich, registerFlag, remember, richField, takeDeleted } from './richtext';
+import { isRich, metaField, registerFlag, remember, richField, takeDeleted } from './richtext';
+import { ownerOf } from './twins';
 import { nextWrong } from './spelling';
 import { useInsertCheck } from './typing';
 
@@ -40,6 +42,10 @@ export interface VimHost {
     list(): void;
     close(name: string, force: boolean): void;
     closeOthers(force: boolean): void;
+    /** Another text beside this one. Without a name it is the same one once more, and `fresh` is one that is new. */
+    split(name: string, fresh?: boolean): void;
+    /** What is beside the text goes away, and if there is nothing there, the other files that are open. */
+    only(force: boolean): void;
     /** To a place in another text. */
     jump(view: EditorView, at: number): void;
     read(name: string): void;
@@ -65,6 +71,8 @@ export interface VimHost {
     /** The word at the cursor is right, wrong, or up to the lists again. */
     learn(as: 'right' | 'wrong', back: boolean): void;
   };
+  /** Tab on the command line, or Shift+Tab, and nothing when somebody has done something else. */
+  complete(input: HTMLInputElement, by?: 1 | -1): void;
   /** Copied or cut. `kept` is false for what was only taken away. */
   copied(slice: { text: string } & Partial<Slice>, kept: boolean): void;
   changed(): void;
@@ -467,10 +475,10 @@ export function leap(view: EditorView, at: number, y: 'center' | 'start' = 'cent
   if (!cm || !from) return;
   if (!further || !jumps.goFurther(cm, from, cm.getCursor())) jumps.add(cm, from, cm.getCursor());
 }
-/** Another text has come to the page. */
-export function turnVim(view: EditorView): void {
+/** Another text has come to the page, or another place where the engine is wanted. `aside`: that is not a place to come back to. */
+export function turnVim(view: EditorView, aside = false): void {
   const [from, to] = [current && getCM(current), getCM(view)];
-  if (from && to && from !== to && !walking) jumps.add(from, from.getCursor(), to.getCursor(), to);
+  if (from && to && from !== to && !walking && !aside) jumps.add(from, from.getCursor(), to.getCursor(), to);
   current = view;
   (to?.state.vimPlugin as { updateStatus?: () => void } | undefined)?.updateStatus?.(); // There may be a command at the bottom that nobody finished.
 }
@@ -537,7 +545,7 @@ function registers(): void {
       } else {
         slice = takeDeleted(text);
       }
-      if (slice && slice.text.replace(/\n$/, '') === text.replace(/\n$/, '')) remember(slice);
+      if (slice && slice.text.replace(/\n$/, '') === text.replace(/\n$/, '')) remember(slice, view.state.field(metaField));
       else slice = undefined;
     }
     original.call(this, name, operator, text, linewise, blockwise);
@@ -564,7 +572,7 @@ export interface MenuKey {
 function menu(keys: MenuKey[]): void {
   Vim.unmap('<Space>', undefined as never); // The space bar would otherwise be `l`.
   for (const { id, key } of keys) {
-    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar|headings|grep|changes)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
+    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar|headings|grep|changes|note|split)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
     Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
   }
   // What is marked can be made bold with B and italic with I, and stays marked for the next
@@ -598,6 +606,8 @@ function menu(keys: MenuKey[]): void {
     Vim.defineAction(`fox-scroll-${y}`, (cm) => viewOf(cm).dispatch({ effects: EditorView.scrollIntoView(viewOf(cm).state.selection.main.head, { y }) }));
     Vim.mapCommand(`z${key}`, 'action', `fox-scroll-${y}`, {}, {});
   }
+  Vim.defineAction('fox-look-up', () => afterwards(() => host.act('look-up')));
+  Vim.mapCommand('K', 'action', 'fox-look-up', {}, {});
   Vim.defineAction('fox-correct', (_cm, args) => host.command.correct(args.repeatIsExplicit ? args.repeat : undefined));
   Vim.mapCommand('z=', 'action', 'fox-correct', {}, {});
   for (const [keys, as, back] of [['zg', 'right', false], ['zug', 'right', true], ['zw', 'wrong', false], ['zuw', 'wrong', true]] as const) {
@@ -609,12 +619,16 @@ function menu(keys: MenuKey[]): void {
   Vim.defineAction('fox-quit', () => host.command.quit(true));
   Vim.mapCommand('ZQ', 'action', 'fox-quit', {}, {});
   Vim.defineAction('fox-nothing', () => {});
-  // As between windows in Vim. The engine has put Ctrl-W aside.
+  // As with windows in Vim. The engine has put Ctrl-W aside.
   Vim.unmap('<C-w>', 'normal' as never);
-  Vim.defineAction('fox-to-left', () => host.act('to-left'));
-  Vim.defineAction('fox-to-right', () => host.act('to-right'));
-  for (const key of ['h', '<C-h>', '<Left>']) Vim.mapCommand(`<C-w>${key}`, 'action', 'fox-to-left', {}, { context: 'normal' });
-  for (const key of ['l', 'w', '<C-l>', '<C-w>', '<Right>']) Vim.mapCommand(`<C-w>${key}`, 'action', 'fox-to-right', {}, { context: 'normal' });
+  const windows: [string, string[]][] = [
+    ['to-left', ['h', '<C-h>', '<Left>']], ['to-right', ['l', '<C-l>', '<Right>']], ['to-next', ['w', 'p', '<C-w>', '<C-p>']], ['to-above', ['k', '<C-k>', '<Up>']],
+    ['double', ['v', '<C-v>']], ['quit', ['c', 'q', '<C-c>', '<C-q>']], ['one-half', ['o', '<C-o>']],
+  ];
+  for (const [id, keys] of windows) {
+    Vim.defineAction(`fox-window-${id}`, () => afterwards(() => host.act(id)));
+    for (const key of keys) Vim.mapCommand(`<C-w>${key}`, 'action', `fox-window-${id}`, {}, { context: 'normal' });
+  }
 }
 
 function commands(): void {
@@ -667,11 +681,15 @@ function commands(): void {
   for (let n = 1; n < 100; n++) define(`b${n}`, `b${n}`, () => buffer(String(n))); // The engine takes the number for a part of the name.
   for (const name of ['ls', 'buffers', 'files', 'tabs']) define(name, name, () => afterwards(() => command.list()));
   for (const [name, short] of [['bdelete', 'bd'], ['bwipeout', 'bw'], ['tabclose', 'tabc']]) define(name, short, (_cm, params) => afterwards(() => command.close(read(params).rest, read(params).force)));
-  for (const [name, short] of [['only', 'on'], ['tabonly', 'tabo']]) define(name, short, (_cm, params) => afterwards(() => command.closeOthers(read(params).force)));
+  define('only', 'on', (_cm, params) => afterwards(() => command.only(read(params).force)));
+  define('tabonly', 'tabo', (_cm, params) => afterwards(() => command.closeOthers(read(params).force)));
+  define('vsplit', 'vs', (_cm, params) => afterwards(() => command.split(read(params).rest)));
+  define('vnew', 'vne', (_cm, params) => afterwards(() => command.split(read(params).rest, true)));
   for (const [name, short] of [['tabedit', 'tabe'], ['tabnew', 'tabnew']]) define(name, short, (_cm, params) => (read(params).rest ? edit(read(params).rest, false) : afterwards(() => command.fresh())));
   define('wall', 'wa', () => void command.writeAll());
   for (const [name, short] of [['wqall', 'wqa'], ['xall', 'xa']]) define(name, short, () => void command.writeAll().then((ok) => ok && command.quit(false, true)));
   for (const [name, short] of [['qall', 'qa'], ['quitall', 'quita']]) define(name, short, (_cm, params) => afterwards(() => command.quit(read(params).force, true)));
+  define('note', 'note', () => afterwards(() => host.act('note')));
   define('read', 'r', (cm, params) => {
     const { doc, selection } = viewOf(cm).state;
     const at = lines(params, cm)?.last ?? doc.lineAt(selection.main.head).number;
@@ -741,6 +759,15 @@ export function setUpVim(theHost: VimHost, keys: MenuKey[]): void {
     const listed = !isRich(view.state) && (isTex(view.state) ? nextItem(view) : insertNewlineContinueMarkup(view));
     if (!listed) CodeMirror.commands.newlineAndIndent(cm);
   };
+  // What can be undone belongs to the text, and not to each of the places where it shows.
+  const through = (run: typeof undo) => (cm: Cm) => {
+    const operation = () => cm.curOp as { $changeStart?: number } | null;
+    if (operation()) operation()!.$changeStart = undefined;
+    run(ownerOf(cm.cm6));
+    const at = operation()?.$changeStart;
+    if (at !== undefined) cm.cm6.dispatch({ selection: { anchor: at } });
+  };
+  Object.assign(CodeMirror.commands, { undo: through(undo), redo: through(redo) });
   useInsertCheck((view) => getCM(view)?.state.vim?.insertMode ?? true);
 }
 
@@ -781,15 +808,17 @@ export function vimMode(): Extension {
   return [Prec.highest([vim(), nothing]), registerFlag.of(() => pasting > 0)];
 }
 
-/** Connects a new editor: messages, the command line and changes of mode go to the host. */
-export function attachVim(view: EditorView, bar: HTMLElement, say: (message: string, lasting: boolean) => void): void {
+/** Connects a new editor: messages, the command line and changes of mode go to the host. `closed`: the command line has gone. */
+export function attachVim(view: EditorView, bar: HTMLElement, say: (message: string, lasting: boolean) => void, closed?: () => void): void {
   const cm = getCM(view)! as Cm & { openNotification: unknown };
   cm.state.statusbar = bar;
   (cm.state.vimPlugin as { updateStatus: () => void }).updateStatus = () => {
     if (current !== view) return; // The line at the bottom belongs to the text on the page.
     const { dialog } = cm.state;
     // Putting it in again would take the focus from it, and then it would close.
-    if (dialog ? dialog.parentElement !== bar : bar.firstChild) bar.replaceChildren(...(dialog ? [dialog] : []));
+    const had = !!bar.firstChild;
+    if (dialog ? dialog.parentElement !== bar : had) bar.replaceChildren(...(dialog ? [dialog] : []));
+    if (had && !dialog) closed?.();
     host.changed();
   };
   cm.openNotification = (node: Node, options?: { duration?: number }) => {
@@ -821,9 +850,17 @@ const lenient = (query: RegExp): RegExp => new RegExp(anyQuotes(query.source).re
   (all, sign?: string, bracket?: string) => sign ?? (bracket ? `\\${bracket}` : all),
 ), query.flags);
 
-/** What it asks on the command line. Its note about regular expressions is left out, and Tab does not leave it. */
+/** What it asks on the command line. Its note about regular expressions is left out, and Tab does not leave it: there it fills in what a command wants. */
 function asked(prompt: Element): Element {
-  prompt.addEventListener('keydown', (event) => (event as KeyboardEvent).key === 'Tab' && event.preventDefault());
+  const input = prompt.querySelector('input');
+  const command = prompt.textContent?.trimStart().startsWith(':');
+  prompt.addEventListener('keydown', (event) => {
+    const { key, shiftKey } = event as KeyboardEvent;
+    if (key !== 'Tab') return;
+    event.preventDefault();
+    if (command && input) host.complete(input, shiftKey ? -1 : 1);
+  });
+  for (const event of ['input', 'blur']) input?.addEventListener(event, () => host.complete(input));
   prompt.querySelectorAll(':scope > span + span').forEach((note) => note.remove());
   const word = prompt.querySelector('strong');
   if (word) word.parentElement!.textContent = `${t('vim.replaceWith', { new: word.textContent ?? '' })} `;

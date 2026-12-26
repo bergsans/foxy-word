@@ -221,8 +221,8 @@ export interface FoxyApi {
 
   /** Turns off Caps Lock when the window is left, if it was used as Esc. */
   capsOff(): void;
-  /** The system's own menu, where the pointer is. `wrong`: a misspelt word, and what it may have been. */
-  contextMenu(about: { selected: boolean; wrong?: { word: string; suggestions: string[] } }): void;
+  /** The system's own menu, where the pointer is. `wrong`: a misspelt word, and what it may have been. `word`: something to look up. */
+  contextMenu(about: { selected: boolean; wrong?: { word: string; suggestions: string[] }; word?: string }): void;
 
   on(event: 'fullscreen', listener: (on: boolean) => void): () => void;
   on(event: 'command', listener: (id: string) => void): () => void;

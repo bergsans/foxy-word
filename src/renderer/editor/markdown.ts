@@ -32,6 +32,42 @@ export const frontmatter: MarkdownConfig = {
   ],
 };
 
+/** `[^1]` in the text, and further down `[^1]:` with what the note says. What stands further in under it belongs to it too. */
+const NOTE = /^\[\^([^\]\s]+)\]/;
+export const footnotes: MarkdownConfig = {
+  defineNodes: [
+    {
+      name: 'NoteDefinition', block: true,
+      composite(_cx, line) {
+        if (line.next >= 0 && line.indent < line.baseIndent + 4) return false;
+        line.moveBaseColumn(line.baseIndent + 4);
+        return true;
+      },
+    },
+    'NoteLabel', 'NoteReference',
+  ],
+  parseBlock: [{
+    name: 'NoteDefinition', before: 'LinkReference',
+    parse(cx, line) {
+      const label = line.indent < line.baseIndent + 4 && NOTE.exec(line.text.slice(line.pos));
+      const end = label ? line.pos + label[0].length : 0;
+      if (!label || line.text[end] !== ':') return false;
+      cx.startComposite('NoteDefinition', line.pos);
+      cx.addElement(cx.elt('NoteLabel', cx.lineStart + line.pos, cx.lineStart + end + 1));
+      line.moveBase(line.skipSpace(end + 1));
+      return null;
+    },
+    endLeaf: (_cx, line) => /^\[\^[^\]\s]+\]:/.test(line.text.slice(line.pos)),
+  }],
+  parseInline: [{
+    name: 'NoteReference', before: 'Link',
+    parse(cx, next, pos) {
+      const label = next === 91 && NOTE.exec(cx.slice(pos, cx.end));
+      return label ? cx.addElement(cx.elt('NoteReference', pos, pos + label[0].length)) : -1;
+    },
+  }],
+};
+
 const looks = HighlightStyle.define([
   { tag: t.strong, class: 'r-bold' },
   { tag: t.emphasis, class: 'r-italic' },
@@ -53,7 +89,7 @@ const QUOTE = lineClass('p-quote');
 const CODE = lineClass('p-code');
 const RULE = lineClass('p-rule');
 const META = lineClass('p-meta');
-const NOTE = Decoration.mark({ class: 'md-note' });
+const NOTE_MARK = Decoration.mark({ class: 'md-note' });
 
 function build(view: EditorView, conceal: boolean): DecorationSet {
   const { state } = view;
@@ -95,12 +131,10 @@ function build(view: EditorView, conceal: boolean): DecorationSet {
           out.push(Decoration.line({ class: 'p-item md-item', attributes: { style: `--level:${depth}` } }).range(line.from));
           if (line.from + prefix.length > line.from + lead)
             out.push(Decoration.mark({ class: 'md-bullet' }).range(line.from, line.from + prefix.length));
-        } else if ((name === 'Link' || name === 'LinkReference') && doc.sliceString(from, from + 2) === '[^') {
-          // A note, or what it says further down. Only its number is there to see.
-          const end = from + doc.sliceString(from, to).indexOf(']');
-          if (!conceal || end <= from + 2 || active.has(doc.lineAt(from).number)) return false;
-          out.push(hide.range(from, from + 2), NOTE.range(from + 2, end), hide.range(end, end + (doc.sliceString(end + 1, end + 2) === ':' && doc.lineAt(from).from === from ? 2 : 1)));
-          return false;
+        } else if (name === 'NoteReference' || name === 'NoteLabel') {
+          // Of a note, only its number is there to see.
+          const end = name === 'NoteLabel' ? to - 2 : to - 1;
+          if (conceal && !active.has(doc.lineAt(from).number)) out.push(hide.range(from, from + 2), NOTE_MARK.range(from + 2, end), hide.range(end, to));
         } else if (HIDDEN.has(name) && conceal) {
           const line = doc.lineAt(from);
           if (active.has(line.number)) return;
@@ -150,7 +184,7 @@ export const setConceal = (view: EditorView, on: boolean): void => {
 
 export function markdownMode(conceal: boolean): Extension {
   return [
-    markdown({ base: markdownLanguage, extensions: frontmatter, addKeymap: false, completeHTMLTags: false, pasteURLAsLink: true }),
+    markdown({ base: markdownLanguage, extensions: [frontmatter, footnotes], addKeymap: false, completeHTMLTags: false, pasteURLAsLink: true }),
     syntaxHighlighting(looks),
     concealing.of(drawing(conceal)),
   ];

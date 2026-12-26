@@ -1,5 +1,5 @@
 // The window: the documents that are open in it, one of them on the page, and everything around it.
-import { redo, selectAll, undo } from '@codemirror/commands';
+import { isolateHistory, selectAll } from '@codemirror/commands';
 import { Transaction, type StateEffect, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { FoxyApi, OpenedFile, OpenTexts, StartInfo } from '../shared/api';
@@ -8,6 +8,7 @@ import { formatOf, isLatex, kindFor, kindOf, newMeta, type DocMeta, type FileKin
 import { parseRc, updateRc, type Rc } from '../shared/foxyrc';
 import { language, languageOf, locale, t } from '../shared/i18n';
 import { VIM_NEEDS } from '../shared/help';
+import { asLookedUp, lookUp } from '../shared/lookup';
 import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
 import { findPlace, placeIn, type Place as InText } from '../shared/place';
 import { cut, isPlain, PAGE_BREAK, type Align, type Rich, type Slice } from '../shared/rich';
@@ -19,18 +20,22 @@ import { applySettings, createEditor, type Content } from './editor/editor';
 import { margins } from './editor/focus';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
 import { isTex, latexFormatter } from './editor/latex';
-import { movePast } from './editor/move';
+import { isOnHeading, movePast } from './editor/move';
+import { insertNote, noteAt, noteStep, type Here } from './editor/notes';
 import { headingsOf, partOf } from './editor/outline';
 import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, setParas, withSlice } from './editor/richtext';
 import { allWrong, around, mainTongue, putRight, respell, wordAt } from './editor/spelling';
+import { join, part, undoIn } from './editor/twins';
 import {
   applyMappings, applyVimSettings, attachVim, commandLine, dropVim, enterInsert, fillRegister, leap, leaveInsert, modeOf, pendingKeys, pendingOperator, press,
   registerText, rest, setEngineOption, setUpVim, turnVim, type VimHost,
 } from './editor/vim';
+import { complete } from './complete';
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
 import { fromHtml, toHtml } from './formats/html';
 import { beginningOf, isWhole, newLatex } from './formats/latex';
 import { latexToMarkdown } from './formats/latex-read';
+import { sameNotes } from './formats/notes';
 import { installCapsLock } from './keys';
 import { openPdf, type Pdf } from './pdfjs';
 import { Proof } from './grammar';
@@ -38,18 +43,20 @@ import { Search } from './grep';
 import { Checker, type Tongue } from './spelling';
 import { Clips, type Clip } from './ui/clips';
 import { h, ICONS } from './ui/dom';
+import { Foot } from './ui/foot';
 import { Companion, FoxWindow } from './ui/fox';
+import { Half, lastShare } from './ui/half';
 import { MENU_KEYS, TagLine } from './ui/menu';
 import { openModal, picker } from './ui/modal';
 import { Output } from './ui/output';
 import type { View } from './ui/pdf';
-import { scrollBar } from './ui/scroll';
 import { settingsWindow } from './ui/settings';
 import { StartPage, type Choice } from './ui/start';
 import { Rhythm, StatusBar } from './ui/status';
 import { Suggestions, type Place, type Row } from './ui/suggest';
 import { Tabs, toTell } from './ui/tabs';
 import { Tree } from './ui/tree';
+import { Wild } from './ui/wild';
 
 interface OpenDocument {
   id: string;
@@ -82,6 +89,8 @@ interface OpenDocument {
   beside?: View;
   /** It was opened behind another one, and nobody has looked for its PDF yet. */
   waits?: boolean;
+  /** Another editor with the same text, when it is in both halves of the page. */
+  twin?: { view: EditorView; frame: HTMLElement };
 }
 /** Where a document goes that is being opened: in the place of another one, behind the one on the page, or beside it. */
 interface Where {
@@ -120,8 +129,10 @@ export class App {
   private rcPath = '';
   /** The language of the computer. */
   private system = '';
-  /** The one on the page. */
-  private doc: OpenDocument | undefined;
+  /** The page, or two halves of it, from the left. */
+  private readonly halves: Half<OpenDocument>[] = [];
+  /** The one that one is in. */
+  private half: Half<OpenDocument>;
   /** All that are open, in the order that their names have at the top. */
   private docs: OpenDocument[] = [];
   /** The one that was on the page before this one, for whoever goes back and forth between two. */
@@ -131,57 +142,92 @@ export class App {
 
   private readonly root = document.getElementById('app')!;
   private readonly page = h('div.page');
-  private readonly scroll = scrollBar();
-  private readonly status = new StatusBar((id) => this.act(id));
-  private readonly menu = new TagLine((id) => this.act(id), () => ({ format: this.doc?.format, active: this.active(), several: this.docs.length > 1 }), () => this.focus());
+  private readonly wild = new Wild((line) => complete(line, {
+    list: async (folder) => this.api.list(await this.where(folder || '.')), open: () => this.docs.map(({ name }) => name),
+    scripts: async () => (await this.api.scripts()).map(({ file }) => file),
+  }));
+  private readonly status = new StatusBar((id) => this.act(id), this.wild.dom);
+  private readonly menu = new TagLine((id) => this.act(id), () => ({ format: this.doc?.format, active: this.active(), several: this.docs.length > 1 || (!this.doc && this.docs.length > 0), empty: !this.doc }), () => this.focus());
   private readonly tabs = new Tabs({ go: (at) => this.turnTo(this.docs[at]), close: (at) => void this.leave(this.docs[at]) });
   private readonly top: HTMLElement;
   private readonly output: Output;
   private readonly companion = new Companion(() => this.act('fox'));
   private readonly start: StartPage;
   private readonly tree: Tree;
-  private readonly clips = new Clips({ choose: (clip) => this.useClip(clip), current: () => registerText(), leave: () => this.focus(), paste: () => this.doc && press(this.doc.view, 'p') });
+  private readonly clips = new Clips({ choose: (clip) => this.useClip(clip), current: () => registerText(), leave: () => this.focus(), paste: () => this.view && press(this.view, 'p') });
   private readonly fox: FoxWindow;
   private readonly beside: Beside;
-  private readonly checker = new Checker(() => this.docs.forEach(({ view }) => view.dispatch({ effects: respell.of(null) })));
+  private readonly checker = new Checker(() => [...this.docs.flatMap(({ view, twin }) => (twin ? [view, twin.view] : [view])), ...(this.foot.view ? [this.foot.view] : [])].forEach((view) => view.dispatch({ effects: respell.of(null) })));
   private readonly suggestions = new Suggestions(() => this.focus());
   private readonly proof: Proof;
   private readonly grep: Search;
+  private readonly foot: Foot;
+  private readonly vim: VimHost;
+
+  /** The text that one is in. */
+  private get doc(): OpenDocument | undefined {
+    return this.half.doc;
+  }
+  /** The editor that has the keyboard, or gets it back: that of the text, or that of a note at its foot. */
+  private get view(): EditorView | undefined {
+    return this.foot.view ?? this.half.view;
+  }
 
   constructor(private readonly api: FoxyApi) {
     this.mac = api.platform === 'mac';
+    this.half = this.newHalf();
+    this.halves.push(this.half);
     this.output = new Output((text) => this.insertAfter(text), (text) => this.api.writeClipboard({ text }), () => this.focus());
     this.start = new StartPage({
       fresh: (format, byMouse) => this.fresh(format, { byMouse }), open: (path) => void this.open(path), recover: (id) => void this.recover(id).then((doc) => void (doc || this.showStart())),
-      forget: (id) => void this.api.removeDraft(id).then(() => this.showStart()), act: (id) => this.act(id), back: () => this.turnTo(this.before ?? this.docs[0]),
+      forget: (id) => void this.api.removeDraft(id).then(() => this.showStart()), act: (id) => this.act(id), command: () => this.commandHere(), back: () => this.turnTo(this.before ?? this.docs[0]),
     });
     this.tree = new Tree({
-      api, open: (path) => void this.open(path), current: () => ({ path: this.doc?.path ?? this.doc?.original?.path, dirty: !!this.doc?.dirty }), say: (message) => this.status.say(message),
+      api, open: (path) => void this.open(path), beside: (path) => void this.open(path, { beside: true }), current: () => ({ path: this.doc?.path ?? this.doc?.original?.path, dirty: !!this.doc?.dirty }), say: (message) => this.status.say(message),
       leave: () => this.focus(), renamed: (from, to) => this.renamed(from, to),
     });
     this.fox = new FoxWindow({ api, mac: this.mac, format: () => this.doc?.format, model: () => this.settings.model, closed: () => this.focus() });
     this.proof = new Proof({
-      api, checker: this.checker, model: () => this.settings.model, current: () => this.doc?.view, tongueOf: (view) => this.tongueOf(view), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting),
+      api, checker: this.checker, model: () => this.settings.model, current: () => this.view, tongueOf: (view) => this.tongueOf(view), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting),
       ask: (rows, at, left) => this.offerBox(t('menu.items.grammar'), rows, at, { left }),
     });
     this.grep = new Search({
-      api, folder: () => this.tree.folder(), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting), open: async (path) => (await this.open(path))?.view,
+      api, folder: () => this.tree.folder(), leave: () => this.focus(), say: (message, lasting) => this.status.say(message, lasting), open: async (path) => {
+        const doc = await this.open(path);
+        return doc && this.viewOf(doc);
+      },
       about: () => ({
         capitals: !this.settings.ignorecase ? 'same' : this.settings.smartcase ? 'smart' : 'any',
         unsaved: this.docs.filter(({ dirty, path }) => dirty && path).map(({ path, view }) => ({ path: path!, text: view.state.doc.toString() })),
       }),
       waiting: () => {
-        const { doc } = this;
-        const head = doc?.view.state.selection.main.head;
-        return () => this.doc === doc && !openModal() && (!doc || (modeOf(doc.view) === 'normal' && doc.view.state.selection.main.head === head && document.activeElement === doc.view.contentDOM));
+        const { view } = this;
+        const head = view?.state.selection.main.head;
+        return () => this.view === view && !openModal() && (!view || (modeOf(view) === 'normal' && view.state.selection.main.head === head && document.activeElement === view.contentDOM));
       },
     });
-    this.beside = new Beside({ api, settings: () => this.settings, current: () => this.doc, say: (message, lasting) => this.status.say(message, lasting), leave: () => this.focus(), moved: () => this.doc?.view.requestMeasure() });
+    this.beside = new Beside({ api, settings: () => this.settings, current: () => this.doc, say: (message, lasting) => this.status.say(message, lasting), leave: () => this.focus(), alone: () => this.unsplit(this.half, true), moved: () => this.half.view?.requestMeasure() });
+    this.foot = new Foot({
+      settings: () => this.settings, checker: this.checker, key: (event) => this.shortcut(event), changed: () => this.refresh(),
+      equip: (view) => {
+        this.half.dom.append(this.foot.dom);
+        this.equip(view);
+        turnVim(view, true);
+        view.focus();
+      },
+      drop: (view) => {
+        this.proof.forget(view);
+        dropVim(view);
+        if (this.half.view) turnVim(this.half.view, true);
+      },
+      back: (view, at, writing) => this.backTo(view, at, writing),
+    });
 
     const corner = (id: string, icon: string, key: string, title: string) =>
       h('button.corner-key', { tabIndex: -1, title, 'aria-label': title, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.act(id) }, h('span', { html: icon }), h('kbd', null, t('keys.Space')), key && h('kbd', null, key));
     this.top = h('div.top', null, h('nav.corner', null, corner('files', ICONS.panel, 'e', t('menu.cornerFiles')), corner('menu', ICONS.menu, '', t('menu.cornerMenu'))), this.tabs.dom);
-    this.page.append(this.scroll.dom, this.suggestions.dom);
+    this.page.style.setProperty('--half', lastShare());
+    this.page.append(this.half.dom, this.suggestions.dom);
     this.root.append(
       h('div.strip'),
       this.tree.dom,
@@ -189,7 +235,8 @@ export class App {
       this.beside.pane.dom,
       this.clips.dom,
       this.status.dom);
-    setUpVim(this.vimHost(), MENU_KEYS);
+    this.vim = this.vimHost();
+    setUpVim(this.vim, MENU_KEYS);
     installCapsLock(this.mac, () => this.settings.capslock === 'escape', () => this.api.capsOff());
     this.listen();
   }
@@ -256,7 +303,7 @@ export class App {
     clearTimeout(doc.placeTimer);
     doc.placeTimer = undefined;
     const path = doc.path ?? doc.original?.path;
-    const { state } = doc.view;
+    const { state } = this.viewOf(doc);
     if (path && state.doc.length) this.api.keepPlace(path, placeIn(state.doc, state.selection.main.head));
   }
   /** To where somebody was the last time, in the middle of the page. */
@@ -264,8 +311,9 @@ export class App {
     const { view } = doc;
     const at = findPlace(view.state.doc.toString(), place);
     const there = EditorView.scrollIntoView(at, { y: 'center' });
-    view.dispatch({ selection: { anchor: at }, ...(this.doc === doc && { effects: there }) });
-    if (this.doc !== doc) doc.place = there;
+    const shows = this.halves.some((half) => half.doc === doc);
+    view.dispatch({ selection: { anchor: at }, ...(shows && { effects: there }) });
+    if (!shows) doc.place = there;
   }
 
   // -------------------------------------------------------------- settings
@@ -293,7 +341,7 @@ export class App {
     applyVimSettings(settings);
     if (settings.spell) void this.checker.wake();
     this.measure();
-    if (this.doc) applySettings(this.doc.view, settings, this.checker);
+    for (const { view } of this.halves) if (view) applySettings(view, settings, this.checker);
     const style = getComputedStyle(document.documentElement);
     this.api.frame(true, { paper: style.getPropertyValue('--tag').trim(), ink: style.getPropertyValue('--ink').trim() });
     this.refresh();
@@ -301,18 +349,23 @@ export class App {
 
   /** The width of the column follows from the number of characters that should fit. */
   private measure(): void {
-    const { settings, doc } = this;
-    const rich = doc && isRich(doc.view.state);
-    const font = rich ? doc.view.state.field(metaField).font : doc?.code ? 'Go Mono' : settings.mdfont;
+    const { settings } = this;
     const pen = document.createElement('canvas').getContext('2d')!;
-    pen.font = `${settings.fontsize}px ${fontStack(font)}`;
-    const width = pen.measureText(SAMPLE).width / SAMPLE.length;
-    const { style } = this.page;
-    style.setProperty('--text-size', `${settings.fontsize}px`);
-    style.setProperty('--leading', String(settings.lineheight));
-    style.setProperty('--column', `${Math.round(width * settings.linewidth)}px`);
-    style.setProperty('--font', fontStack(font));
-    doc?.view.requestMeasure();
+    for (const { doc, view, dom } of this.halves) {
+      const font = doc && isRich(doc.view.state) ? doc.view.state.field(metaField).font : doc?.code ? 'Go Mono' : settings.mdfont;
+      pen.font = `${settings.fontsize}px ${fontStack(font)}`;
+      const width = pen.measureText(SAMPLE).width / SAMPLE.length;
+      // What lies over the page looks like the text that it is about.
+      for (const { style } of dom === this.half.dom ? [dom, this.page] : [dom]) {
+        style.setProperty('--text-size', `${settings.fontsize}px`);
+        style.setProperty('--size', `${settings.fontsize}px`);
+        style.setProperty('--leading', String(settings.lineheight));
+        style.setProperty('--column', `${Math.round(width * settings.linewidth)}px`);
+        style.setProperty('--font', fontStack(font));
+      }
+      view?.requestMeasure();
+    }
+    this.foot.view?.requestMeasure();
   }
 
   /** From the menu, the dialog and the zoom keys: changed now, and remembered in foxyrc. */
@@ -349,12 +402,13 @@ export class App {
   /** Opens a document. */
   private use(content: Content, about: Partial<OpenDocument> & { name: string; dirty?: boolean }, extra: Pick<Loaded, 'crlf' | 'urls'> = { crlf: false, urls: [] }, where: Where = {}): OpenDocument {
     const instead = where.instead ?? (where.behind ? undefined : this.unused());
+    if (instead?.twin) this.unsplit();
     const next = instead ?? this.doc ?? this.before;
-    // What takes the place of one that is not on the page stays off the page as well.
-    const behind = where.behind || (!!instead && !!this.doc && this.doc !== instead);
-    if (this.doc && !instead && !behind) this.putAside(this.doc);
+    // What takes the place of another one is where that was: in one of the halves, or off the page.
+    const half = this.halves.find((each) => instead && each.doc === instead) ?? (where.behind || (instead && this.doc) ? undefined : this.half);
+    if (this.doc && !instead && half) this.putAside();
     const frame = h('div.editor', { class: content.format === 'docx' ? 'is-docx' : content.code ? 'is-code' : content.tex ? 'is-md is-tex' : 'is-md' });
-    if (!behind) this.page.append(frame);
+    if (half) half.place.append(frame);
     let doc: OpenDocument | undefined;
     const view = createEditor(frame, { ...content, hint: content.hint ?? (content.text ? undefined : t('say.write')) }, {
       settings: () => this.settings,
@@ -367,42 +421,69 @@ export class App {
       id: crypto.randomUUID(), format: content.format, kind: content.format === 'docx' ? 'docx' : 'text', lost: [], code: !!content.code, view, frame, dirty: false, crlf: extra.crlf, urls: extra.urls, words: countWords(readable(state)), ...about,
       saved: { text: state.doc, rich: state.field(richField, false), meta: state.field(metaField, false) },
     };
-    attachVim(view, this.status.command, (message, lasting) => this.status.say(message, lasting));
-    view.scrollDOM.addEventListener('mousemove', () => this.stir(), { passive: true });
-    view.scrollDOM.addEventListener('scroll', () => this.follow(), { passive: true });
-    new ResizeObserver(() => this.doc === doc && this.follow()).observe(view.scrollDOM);
-    view.dom.addEventListener('contextmenu', (event) => this.contextMenu(event));
-    // Cmd+C and Cmd+X go through the browser. Vim should know about them too.
-    for (const event of ['copy', 'cut'] as const) view.contentDOM.addEventListener(event, () => {
-      const slice = selectedSlice(view);
-      if (!slice.text) return;
-      if (!isPlain(slice)) remember(slice);
-      fillRegister(slice.text);
-      this.clips.add(slice);
-    }, true);
+    this.equip(view);
     const at = next ? this.docs.indexOf(next) : -1;
     if (!instead) this.docs.splice(at < 0 ? this.docs.length : at + 1, 0, doc);
     else {
       this.docs[at] = doc;
-      if (this.before === instead) this.before = behind ? doc : undefined;
+      if (this.before === instead) this.before = half ? undefined : doc;
       this.drop(instead);
     }
-    if (behind) return doc;
+    if (!half) return doc;
+    half.show(doc, view, frame);
+    if (half !== this.half) {
+      this.measure();
+      return doc;
+    }
     this.start.hide();
     this.companion.greet(!content.text && !content.hint);
     this.settled(doc);
     return doc;
   }
-  /** Another document is on the page now, and everything around it follows. */
+  /** What an editor needs besides its text: Vim, and that the rest of the page knows what happens in it. */
+  private equip(view: EditorView): void {
+    attachVim(view, this.status.command, (message, lasting) => this.status.say(message, lasting));
+    view.scrollDOM.addEventListener('mousemove', () => this.stir(), { passive: true });
+    view.scrollDOM.addEventListener('scroll', () => this.follow(), { passive: true });
+    new ResizeObserver(() => this.view === view && this.follow()).observe(view.scrollDOM);
+    view.dom.addEventListener('contextmenu', (event) => this.contextMenu(event));
+    // The mark of a note leads to what it says.
+    view.contentDOM.addEventListener('mousedown', (event) => {
+      const mark = event.button === 0 && !event.shiftKey ? (event.target as Element).closest('.fw-object-note') : null;
+      if (!mark || view === this.foot.view) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const at = view.posAtDOM(mark);
+      const writing = /insert|replace/.test(modeOf(view));
+      rest(view);
+      view.focus();
+      view.dispatch({ selection: { anchor: at } });
+      const id = noteAt(view.state, { head: at, onLetter: true });
+      if (id) this.foot.show(view, id, { writing });
+    }, true);
+    // Cmd+C and Cmd+X go through the browser. Vim should know about them too.
+    for (const event of ['copy', 'cut'] as const) view.contentDOM.addEventListener(event, () => {
+      const slice = selectedSlice(view);
+      if (!slice.text) return;
+      if (!isPlain(slice)) remember(slice, view.state.field(metaField));
+      fillRegister(slice.text);
+      this.clips.add(slice);
+    }, true);
+  }
+  /** Another document is on the page now, or the same one in another half, and everything around it follows. */
   private settled(doc: OpenDocument): void {
-    this.doc = doc;
-    turnVim(doc.view);
-    this.scroll.attach(doc.view.scrollDOM);
+    const view = this.half.view ?? doc.view;
+    if (this.half.doc !== doc) this.half.show(doc, view, doc.frame);
+    turnVim(view);
     this.rhythm.reset(doc.words);
     this.stir(true);
     this.settle();
     this.describe();
-    doc.view.focus();
+    view.focus();
+  }
+  /** The editor that somebody uses for a document, if it shows in one of the halves. */
+  private viewOf(doc: OpenDocument): EditorView {
+    return (this.doc === doc ? this.half : this.halves.find((half) => half.doc === doc))?.view ?? doc.view;
   }
 
   /** What one has begun with but not written anything in. Another document may take its place. */
@@ -416,16 +497,18 @@ export class App {
     return this.api.platform === 'linux' ? path === there : sameFile(path, there);
   }
 
-  /** To another one of the documents that are open. */
+  /** To another one of the documents that are open: where it is, if it shows already, and otherwise here. */
   private turnTo(doc: OpenDocument | undefined): void {
     if (!doc) return;
     if (doc === this.doc) return this.focus();
+    const there = this.halves.find((half) => half.doc === doc);
+    if (there) return this.goOver(there);
     // One is in the same mode in all of them, as in Vim.
-    const writing = !!this.doc && /insert|replace/.test(modeOf(this.doc.view));
-    if (this.doc) this.putAside(this.doc);
+    const writing = !!this.half.view && /insert|replace/.test(modeOf(this.half.view));
+    if (this.doc) this.putAside();
     if (this.before === doc) this.before = undefined;
     this.start.hide();
-    this.page.append(doc.frame);
+    this.half.show(doc, doc.view, doc.frame);
     this.companion.greet(false);
     this.settled(doc);
     const { view, place, wrote } = doc;
@@ -434,39 +517,183 @@ export class App {
       enterInsert(view);
       if (wrote !== undefined) view.dispatch({ selection: { anchor: Math.min(wrote, view.state.doc.length) } });
     }
-    if (doc.waits) void this.withPdf(doc);
-    else if (doc.beside) void this.beside.show(doc.beside);
+    this.besideAgain(doc);
     this.proof.comeBack(view);
   }
   /** Makes room for another one. The text stays as it is behind it, with the place in it and what can be undone. */
-  private putAside(doc: OpenDocument): void {
-    const { view } = doc;
+  private putAside(half = this.half): void {
+    const { doc, view } = half;
+    if (!doc || !view) return;
+    if (half === this.half) this.foot.close(true);
     this.proof.putAside(view);
-    const writing = /insert|replace/.test(modeOf(view));
-    doc.wrote = writing ? view.state.selection.main.head : undefined;
-    doc.place = view.scrollSnapshot();
-    rest(view);
-    doc.beside = this.beside.isOpen ? this.beside.pane.showing : undefined;
-    if (doc.placeTimer) this.keepPlace(doc);
-    if (doc.draftTimer) void this.keepDraft(doc);
-    this.before = doc;
-    this.away();
-    doc.frame.remove();
+    const here = half === this.half;
+    if (doc.twin) this.oneOf(this.halves.find((each) => each !== half)!);
+    else {
+      const writing = /insert|replace/.test(modeOf(view));
+      doc.wrote = writing ? view.state.selection.main.head : undefined;
+      doc.place = view.scrollSnapshot();
+      rest(view);
+      if (here) doc.beside = this.beside.isOpen ? this.beside.pane.showing : doc.beside;
+      if (doc.placeTimer) this.keepPlace(doc);
+      if (doc.draftTimer) void this.keepDraft(doc);
+      doc.frame.remove();
+    }
+    if (here) {
+      this.before = doc;
+      this.away();
+    }
+    half.clear();
   }
   /** There is nothing on the page, and what was around the text goes with it. */
   private away(): void {
-    this.doc = undefined;
+    this.half.clear();
     this.offered = undefined;
     this.beside.putAway();
     this.output.hide();
     this.suggestions.hide();
     this.status.say('');
   }
+  /** What lay beside a text when somebody left it comes back with it. There is room for one thing beside a text, so another text goes before that. */
+  private besideAgain(doc: OpenDocument): void {
+    if (this.halves.length > 1) return;
+    if (doc.waits) void this.withPdf(doc);
+    else if (doc.beside) void this.beside.show(doc.beside);
+  }
+
+  // -------------------------------------------------------------- two texts beside each other
+
+  private newHalf(): Half<OpenDocument> {
+    const half: Half<OpenDocument> = new Half({
+      close: () => this.unsplit(this.halves.find((each) => each !== half)),
+      go: (into) => {
+        if (half !== this.half) this.goOver(half, !!into);
+        else if (into && this.foot.isOpen && !this.foot.dom.contains(into)) setTimeout(() => this.foot.close(true)); // Somebody has clicked in the text.
+        else if (!into) this.focus();
+      },
+    });
+    return half;
+  }
+  /** `:vs`: another text to the right of this one, or the same once more. */
+  private split(other: OpenDocument | undefined = this.doc): void {
+    const { half, doc } = this;
+    if (!doc || !half.view || !other) return;
+    this.foot.close(true);
+    this.suggestions.hide();
+    rest(half.view);
+    const there = this.halves.find((each) => each !== half);
+    if (there) {
+      // There are two of them already, so it takes the place of the other one.
+      if (there.doc === other) return this.goOver(there);
+      this.putAside(there);
+      this.half = there;
+    } else {
+      if (this.beside.isOpen) {
+        doc.beside = this.beside.pane.showing;
+        this.beside.putAway();
+      }
+      const place = half.view.scrollSnapshot();
+      this.half = this.newHalf();
+      this.halves.push(this.half);
+      half.dom.after(this.half.dom);
+      this.page.classList.add('is-split');
+      half.view.dispatch({ effects: place });
+    }
+    this.output.hide();
+    this.before = doc;
+    if (other === doc) this.doubled(doc, half.view);
+    else this.half.show(other, other.view, other.frame);
+    this.settled(other);
+    const { view } = this.half;
+    view!.dispatch(other !== doc && other.place ? { effects: other.place } : { scrollIntoView: true });
+    this.proof.comeBack(view!);
+  }
+  /** One more editor for the same text, at the same place in it. */
+  private doubled(doc: OpenDocument, from: EditorView): void {
+    const { state } = doc.view;
+    const frame = h('div.editor', { class: doc.frame.className });
+    this.half.place.append(frame);
+    const view = createEditor(frame, { format: doc.format, code: doc.code, tex: isTex(state), text: state.doc.toString(), rich: state.field(richField, false), meta: state.field(metaField, false), hint: state.doc.length ? undefined : t('say.write') }, {
+      settings: () => this.settings, checker: this.checker, key: (event) => this.shortcut(event), changed: () => this.refresh(), twin: true,
+    });
+    join(doc.view, view);
+    doc.twin = { view, frame };
+    this.equip(view);
+    this.half.show(doc, view, frame);
+    view.dispatch({ selection: from.state.selection, effects: from.scrollSnapshot() });
+  }
+  /** A text that was in both halves is only in this one from now on. The editor that it belongs to is the one that stays. */
+  private oneOf(half: Half<OpenDocument>): void {
+    const { doc } = half;
+    if (!doc?.twin) return;
+    const { view, frame } = doc.twin;
+    doc.twin = undefined;
+    const [here, there] = [view.state.selection, view.scrollSnapshot()];
+    part(view);
+    this.proof.forget(view);
+    if (half.view === view) {
+      const writing = /insert|replace/.test(modeOf(view));
+      rest(doc.view);
+      half.show(doc, doc.view, doc.frame);
+      doc.view.dispatch({ selection: here, effects: there });
+      if (half === this.half) {
+        turnVim(doc.view, true);
+        if (writing) {
+          enterInsert(doc.view);
+          doc.view.dispatch({ selection: here });
+        }
+      }
+    }
+    dropVim(view);
+    view.destroy();
+    frame.remove();
+  }
+  /** Only this half is left, and fills the page. What was in the other one is still open, with a tab. `alone`: nothing else comes in its place. */
+  private unsplit(keep: Half<OpenDocument> | undefined = this.half, alone = false): void {
+    const other = this.halves.find((half) => half !== keep);
+    if (!keep || !other) return;
+    this.foot.close(true);
+    if (other === this.half) this.half = keep;
+    const { doc } = other;
+    if (doc?.twin) this.oneOf(keep);
+    else if (doc) {
+      this.putAside(other);
+      if (doc !== keep.doc) this.before = doc;
+    }
+    other.dom.remove();
+    this.halves.splice(this.halves.indexOf(other), 1);
+    this.page.classList.remove('is-split');
+    if (!keep.doc) return;
+    this.settled(keep.doc);
+    if (!alone) this.besideAgain(keep.doc);
+  }
+  /** To the other half. `already`: the keyboard is there, since somebody has clicked in it. */
+  private goOver(half: Half<OpenDocument> | undefined, already = false): void {
+    if (!half?.doc || !half.view || half === this.half) return;
+    const { doc, view } = this.half;
+    this.foot.close(true);
+    this.suggestions.hide();
+    this.offered = undefined;
+    if (view) {
+      this.proof.putAside(view);
+      rest(view);
+    }
+    if (doc !== half.doc) this.before = doc;
+    this.half = half;
+    turnVim(half.view);
+    this.rhythm.reset(half.doc.words);
+    this.stir(true);
+    this.measure();
+    this.refresh();
+    this.describe();
+    if (!already) half.view.focus();
+    this.proof.comeBack(half.view);
+  }
+
   /** `gt` and `gT`. After the last one comes the first. */
   private step(by: number): void {
     const { docs } = this;
     const at = docs.indexOf(this.doc!);
-    if (docs.length < 2 && at === 0) return this.status.say(t('tabs.only'));
+    if (docs.length < 2 && (at === 0 || !docs.length)) return this.status.say(this.fewer());
     this.turnTo(docs[at < 0 ? (by > 0 ? 0 : docs.length - 1) : (((at + by) % docs.length) + docs.length) % docs.length]);
   }
 
@@ -474,7 +701,11 @@ export class App {
   private drop(doc: OpenDocument): void {
     this.keepPlace(doc);
     clearTimeout(doc.draftTimer);
-    if (doc === this.doc) this.away();
+    if (doc === this.doc) {
+      this.foot.close(true);
+      this.away();
+    }
+    for (const half of this.halves) if (half.doc === doc) half.clear();
     if (doc === this.before) this.before = undefined;
     this.beside.drop(doc.id);
     this.proof.forget(doc.view);
@@ -489,6 +720,8 @@ export class App {
     if (!doc || place < 0 || !(await this.mayLeave([doc], force))) return false;
     // It may have become a document of another kind when it was saved.
     if (!this.docs.includes(doc)) doc = this.docs[place];
+    // The half that it is in goes with it.
+    if (this.halves.length > 1 && this.halves.some((half) => half.doc === doc)) this.unsplit(this.halves.find((half) => half.doc !== doc) ?? this.half);
     const at = this.docs.indexOf(doc);
     this.docs.splice(at, 1);
     const next = this.doc === doc ? (this.before ?? this.docs[at] ?? this.docs[at - 1]) : this.doc;
@@ -519,9 +752,9 @@ export class App {
     return doc;
   }
   /** As in Vim, `:e` with a new name begins a text that has it. The file is made when it is saved. */
-  private freshAt(path: string): OpenDocument {
+  private freshAt(path: string, behind = false): OpenDocument {
     const kind = kindFor(path);
-    const doc = this.fresh(formatOf(kind) === 'docx' ? 'docx' : isLatex(path) ? 'pdf' : 'md', { about: { name: fileName(path), path, kind, code: isCode(path) } });
+    const doc = this.fresh(formatOf(kind) === 'docx' ? 'docx' : isLatex(path) ? 'pdf' : 'md', { behind, about: { name: fileName(path), path, kind, code: isCode(path) } });
     this.status.say(t('say.new', { name: doc.name }));
     return doc;
   }
@@ -560,6 +793,7 @@ export class App {
   /** A LaTeX file comes with its PDF, if there is room for both and nobody has put it away. */
   private async withPdf(doc: OpenDocument): Promise<void> {
     doc.waits = this.doc !== doc;
+    if (this.halves.length > 1) return void (doc.waits = true);
     if (doc.waits || !isTex(doc.view.state) || !this.beside.isWanted || this.page.clientWidth < 900 || !isWhole(doc.view.state.doc.toString())) return;
     // What was made from it the last time will do, if nothing has been written since.
     const last = doc.path && !doc.dirty ? await this.api.find(pdfOf(doc.path)) : undefined;
@@ -641,12 +875,14 @@ export class App {
    * A file that is open already is only gone to. `again`: as it is on the disk, whatever has been
    * written here since. `fresh`: somebody has typed the name, and may mean a new one, or a folder.
    * `behind` is only for what was open the last time. If one of those is gone, that is not a problem.
+   * `beside`: in the other half of the page.
    */
-  private async open(path: string, { again = false, fresh = false, behind }: { again?: boolean; fresh?: boolean; behind?: boolean } = {}): Promise<OpenDocument | undefined> {
+  private async open(path: string, { again = false, fresh = false, behind, beside = false }: { again?: boolean; fresh?: boolean; behind?: boolean; beside?: boolean } = {}): Promise<OpenDocument | undefined> {
+    if (!this.doc) beside = false;
     const there = () => (again ? undefined : this.docs.find((doc) => this.isAt(path, doc)));
-    const turn = () => {
-      const doc = there();
-      if (!behind) this.turnTo(doc);
+    const turn = (doc = there()) => {
+      if (beside) this.split(doc);
+      else if (!behind) this.turnTo(doc);
       return doc;
     };
     if (there()) return turn();
@@ -654,15 +890,23 @@ export class App {
     if (!behind) this.status.say('');
     try {
       let what = fresh ? await this.api.look(path) : 'file';
-      if (!what && !/\.[^./\\]+$/.test(path)) {
-        path += { docx: '.docx', pdf: '.tex', md: '.md' }[this.choice()];
-        what = await this.api.look(path);
+      if (!what) {
+        // The ending can be left out, also when there is a dot in the name.
+        const whole = path + { docx: '.docx', pdf: '.tex', md: '.md' }[this.choice()];
+        what = await this.api.look(whole);
+        if (what || !/\.[^./\\]+$/.test(path)) path = whole;
       }
       if (what === 'folder') return void (await this.tree.show(path));
-      if (!what && !/\.pdf$/i.test(path)) return there() ? turn() : this.freshAt(path);
+      if (!what && !/\.pdf$/i.test(path)) {
+        if (there()) return turn();
+        const doc = this.freshAt(path, beside);
+        return beside ? turn(doc) : doc;
+      }
       const file = await this.api.read(path);
       // Somebody may have asked for it twice.
-      return there() ? turn() : await this.receive(file, { behind, instead: again ? this.docs.find((doc) => this.isAt(path, doc)) : undefined });
+      if (there()) return turn();
+      const doc = await this.receive(file, { behind: behind || beside, instead: again ? this.docs.find((each) => this.isAt(path, each)) : undefined });
+      return beside && doc ? turn(doc) : doc;
     } catch (error) {
       if (behind === undefined) this.complain((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
       return undefined;
@@ -698,11 +942,35 @@ export class App {
   /** The first page. What is open stays open behind it. */
   private async showStart(problem?: string): Promise<void> {
     const info = await this.api.start();
-    if (this.doc) this.putAside(this.doc);
+    this.unsplit(this.half, true);
+    if (this.doc) this.putAside();
     this.companion.visible = false;
     this.start.show(info.recent, info.drafts.filter(({ id }) => !this.docs.some((doc) => doc.id === id)), problem, this.docs.length > 0);
     this.refresh();
     this.describe();
+  }
+
+  /** Vim's command line belongs to a text, so on the first page there is an empty one that nobody sees. */
+  private nobody: EditorView | undefined;
+  private commandHere(text = ''): void {
+    if (!this.nobody) {
+      const frame = h('div', { hidden: true });
+      this.root.append(frame);
+      this.nobody = createEditor(frame, { format: 'md', code: true, text: '' }, { settings: () => this.settings, checker: this.checker, key: () => false, changed: () => {} });
+      attachVim(this.nobody, this.status.command, (message, lasting) => this.status.say(message, lasting), () => this.focus());
+    }
+    turnVim(this.nobody, true);
+    commandLine(this.nobody, text);
+  }
+  /**
+   * Where a name leads that somebody has typed: from the folder of their text, or from the one
+   * that they were in last, if the text has no place of its own yet.
+   */
+  private async where(name: string, doc = this.doc): Promise<string> {
+    const near = doc?.path ?? doc?.original?.path;
+    if (near || /^\s*["']?(?:[~/\\]|[a-z]:)/i.test(name)) return this.api.resolve(name, near);
+    const folder = await this.tree.here();
+    return this.api.resolve(name, folder && `${folder}/.`);
   }
 
   /** Before documents are closed. Nothing is thrown away until every question has been answered. */
@@ -733,7 +1001,10 @@ export class App {
 
   /** Saves. A new name on a document that has one makes a copy, as `:w name` does in Vim. */
   private async write(name: string, force: boolean, moveThere = false, doc = this.doc): Promise<boolean> {
-    if (!doc) return false;
+    if (!doc) {
+      this.status.say(t('start.noText'));
+      return false;
+    }
     let { state } = doc.view;
     const near = doc.path ?? doc.original?.path;
     const extension = doc.format === 'docx' ? '.docx' : isTex(state) ? '.tex' : '.md';
@@ -745,7 +1016,7 @@ export class App {
       this.focus();
       if (!path) return false;
     } else if (name) {
-      path = this.api.resolve(name, near);
+      path = await this.where(name, doc);
       if (!/\.[^./\\]+$/.test(path)) path += extension;
     }
     const target = path!;
@@ -785,7 +1056,9 @@ export class App {
       if (same) doc.lost = [];
       if (!isCode(target)) this.api.note(target, aboutText(readable(state)));
       doc.words = countWords(readable(state)); // The count may be a moment behind.
-      const says = t('say.saved', { name: fileName(target), count: doc.words }) + lost;
+      // Whoever only wrote a name may wonder where it went.
+      const into = !doc.path && name && !/[\\/]/.test(name) ? fileName(this.api.above(target) ?? '') : '';
+      const says = (into ? t('say.savedIn', { name: fileName(target), folder: into, count: doc.words }) : t('say.saved', { name: fileName(target), count: doc.words })) + lost;
       let now = doc;
       if (moves) {
         await this.api.removeDraft(doc.id);
@@ -837,6 +1110,9 @@ export class App {
 
   /** `:q` closes the document that one is in, and the window with the last one. `:qa` closes all of them. */
   private async quit(force: boolean, all = false): Promise<void> {
+    if (!all && this.foot.isOpen) return this.foot.close();
+    // As with windows in Vim, a text that somebody no longer looks at is still open.
+    if (!all && this.halves.length > 1) return this.unsplit(this.halves.find((half) => half !== this.half));
     const { doc, docs } = this;
     if (!doc && !all && docs.length) return this.turnTo(this.before ?? docs[0]); // From the first page.
     const going = all ? docs : doc ? [doc] : [];
@@ -884,7 +1160,7 @@ export class App {
     const { state } = doc.view;
     const { saved } = doc;
     const rich = state.field(richField, false);
-    const dirty = !(state.doc.eq(saved.text) && (!rich || (!!saved.rich && sameRich(rich, saved.rich) && sameLook(state.field(metaField), saved.meta))));
+    const dirty = !(state.doc.eq(saved.text) && (!rich || (!!saved.rich && sameRich(rich, saved.rich) && sameLook(state.field(metaField), saved.meta, rich))));
     doc.placeTimer ??= setTimeout(() => this.keepPlace(doc), 1000);
     if (dirty !== doc.dirty) {
       doc.dirty = dirty;
@@ -901,7 +1177,7 @@ export class App {
     }
     if (byHand) {
       this.companion.greet(false);
-      if (/insert|replace/.test(modeOf(doc.view))) this.hush();
+      if (this.view && /insert|replace/.test(modeOf(this.view))) this.hush();
       clearTimeout(this.countTimer);
       this.countTimer = setTimeout(() => {
         doc.words = countWords(readable(doc.view.state));
@@ -921,7 +1197,7 @@ export class App {
     if (this.settings.autosave && doc.path && !doc.code) return void this.write('', false, false, doc);
     const { bytes } = await writeDocument(doc.view.state, doc.format === 'docx' ? 'docx' : 'text', this.settings, { bare: true });
     const { id, path, format, original } = doc;
-    await this.api.writeDraft({ id, title: path || original ? doc.name : suggestName(doc.view.state), format, path, saved: Date.now(), data: bytes, at: doc.view.state.selection.main.head, ...(isTex(doc.view.state) && { tex: true }), ...(original && { name: doc.name, original: original.path }) });
+    await this.api.writeDraft({ id, title: path || original ? doc.name : suggestName(doc.view.state), format, path, saved: Date.now(), data: bytes, at: this.viewOf(doc).state.selection.main.head, ...(isTex(doc.view.state) && { tex: true }), ...(original && { name: doc.name, original: original.path }) });
   }
 
   private peek: ReturnType<typeof setTimeout> | undefined;
@@ -929,8 +1205,8 @@ export class App {
   private refresh(): void {
     const { doc } = this;
     document.body.classList.toggle('has-document', !!doc);
-    if (!doc) return;
-    const { view } = doc;
+    const { view } = this;
+    if (!doc || !view) return;
     const mode = modeOf(view);
     const pending = pendingKeys(view);
     const writing = mode === 'insert' || mode === 'replace';
@@ -939,13 +1215,13 @@ export class App {
     const { main } = view.state.selection;
     const selected = !main.empty && mode.startsWith('visual') ? countWords(readable(view.state, main.from, main.to)) : undefined;
     this.status.update({ mode, name: doc.name, dirty: doc.dirty, pending, words: doc.words, selected }, this.rhythm);
-    this.scroll.update();
+    this.halves.forEach((half) => half.update());
     this.beside.moved();
 
     // The menu shows itself when you hesitate after the space bar.
     const operator = pendingOperator(view);
     if (operator && INLINE.includes(operator as InlineStyle) && !/iw|is|ip|ap/.test(pending)) this.menu.showTargets(operator);
-    else if (pending === '<Space>') this.peek ??= setTimeout(() => this.doc && pendingKeys(this.doc.view) === '<Space>' && this.menu.show('peek'), 250);
+    else if (pending === '<Space>') this.peek ??= setTimeout(() => this.view && pendingKeys(this.view) === '<Space>' && this.menu.show('peek'), 250);
     else {
       clearTimeout(this.peek);
       this.peek = undefined;
@@ -976,20 +1252,25 @@ export class App {
     // When there is only one, its name is at the bottom, and that is enough.
     const several = docs.length > 1 || (!doc && docs.length > 0 && !this.unused());
     this.top.classList.toggle('has-tabs', several);
-    this.tabs.show(several ? toTell(docs) : [], docs.indexOf(doc!));
+    const told = toTell(docs);
+    this.tabs.show(several ? told : [], docs.indexOf(doc!), this.halves.map((half) => docs.indexOf(half.doc!)));
+    for (const half of this.halves) {
+      const it = told[docs.indexOf(half.doc!)];
+      if (it) half.call(it.name, it.folder, it.dirty, half === this.half);
+    }
   }
 
   private focus(): void {
     if (openModal()?.dom.open) return;
     if (this.start.isOpen) this.start.dom.focus();
-    else this.doc?.view.focus();
+    else this.view?.focus();
   }
 
   private active(): Set<string> {
-    const { doc } = this;
-    if (!doc || doc.code) return new Set();
-    const formatter = formatterFor(doc.view.state);
-    return new Set<string>([...formatter.activeInline(doc.view.state), formatter.activeBlock(doc.view.state)]);
+    const { doc, view } = this;
+    if (!doc || !view || doc.code) return new Set();
+    const formatter = formatterFor(view.state);
+    return new Set<string>([...formatter.activeInline(view.state), formatter.activeBlock(view.state)]);
   }
 
   // -------------------------------------------------------------- what the menu, the keys and the system's own menu do
@@ -1001,8 +1282,7 @@ export class App {
     if (from === 'system' && this.lastAct.id === id && now - this.lastAct.at < 150) return;
     this.lastAct = { id, at: now };
 
-    const { doc } = this;
-    const view = doc?.view;
+    const { doc, view } = this;
     switch (id) {
       case 'menu': return this.menu.isOpen ? this.menu.hide() : this.menu.show('open');
       case 'new': return void this.showStart();
@@ -1037,15 +1317,21 @@ export class App {
         return void (doc?.path && !doc.dirty && isTex(doc.view.state) && this.savePdf(doc, made));
       }
       // From the text to what is on either side of it.
-      case 'to-left': return this.tree.isOpen ? this.tree.focus() : undefined;
-      case 'to-right': return this.beside.isOpen ? this.beside.pane.focus() : undefined;
+      case 'to-left': return this.half !== this.halves[0] ? this.goOver(this.halves[0]) : this.tree.isOpen ? this.tree.focus() : undefined;
+      case 'to-right': return this.halves[1] && this.half !== this.halves[1] ? this.goOver(this.halves[1]) : this.beside.isOpen ? this.beside.pane.focus() : undefined;
+      case 'to-next': return this.halves.length > 1 ? this.goOver(this.halves.find((half) => half !== this.half)) : this.beside.isOpen ? this.beside.pane.focus() : undefined;
+      case 'to-above': return this.foot.close();
+      // The text from last time beside this one, or the same once more when there is no other.
+      case 'split': return this.halves.length > 1 ? this.unsplit() : this.split(this.before);
+      case 'double': return this.split();
+      case 'one-half': return this.unsplit();
       case 'zoom-in': return this.zoom(1);
       case 'zoom-out': return this.zoom(-1);
       case 'zoom-reset': return this.change('fontsize', findOption('fontsize')!.default);
       case 'quit': return void this.quit(false);
       case 'font': return void this.chooseFont();
     }
-    if (!doc || !view) return;
+    if (!doc || !view) return id === 'grep' ? this.commandHere('grep ') : this.start.isOpen ? this.status.say(t('start.noText')) : undefined;
     const ranges = targetRanges(view.state, modeOf(view) === 'normal');
     if (INLINE.includes(id as InlineStyle) || BLOCK.includes(id as BlockStyle)) {
       if (doc.code) return this.status.say(t('say.plainText'));
@@ -1066,8 +1352,8 @@ export class App {
       case 'save': return void this.write('', false);
       case 'save-as': return void this.write('?', false, true);
       case 'write-quit': return void (doc.dirty ? this.write('', false) : Promise.resolve(true)).then((ok) => void (ok && this.quit(false)));
-      case 'undo': return void undo(view);
-      case 'redo': return void redo(view);
+      case 'undo': return void undoIn(view);
+      case 'redo': return void undoIn(view, true);
       case 'select-all':
         leaveInsert(view);
         return void selectAll(view);
@@ -1088,7 +1374,7 @@ export class App {
         if (onlyDoc()) view.dispatch(view.state.replaceSelection(PAGE_BREAK), { scrollIntoView: true, userEvent: 'input' });
         return;
       case 'scripts': return void this.chooseScript();
-      case 'headings': return this.chooseHeading(view);
+      case 'headings': return this.chooseHeading(this.half.view!);
       case 'changes': return void this.showChanges(doc);
       case 'no-changes':
         compareWith(view, null);
@@ -1099,7 +1385,10 @@ export class App {
         const marked = modeOf(view).startsWith('visual') && to - from < 80 ? view.state.sliceDoc(from, to).trim() : '';
         return commandLine(view, `grep ${marked.includes('\n') ? '' : marked}`);
       }
-      case 'move-up': case 'move-down': return void movePast(view, id === 'move-up' ? -1 : 1);
+      case 'note': return this.toNote();
+      case 'move-up': case 'move-down': return this.move(id === 'move-up' ? -1 : 1);
+      case 'look-up': return void this.lookUp(this.wordFor());
+      case 'look-up-there': return void this.lookUp(this.wanted);
       case 'learn': return this.learn('right');
       case 'grammar': {
         if (doc.code) return this.status.say(t('say.plainText'));
@@ -1130,10 +1419,10 @@ export class App {
     this.change('spell', !this.settings.spell);
     if (!this.settings.spell) return this.status.say(t('spell.off'));
     void this.checker.wake().then(() => {
-      const { doc } = this;
-      if (!doc || doc.code) return;
-      const count = allWrong(doc.view).length;
-      const main = mainTongue(doc.view);
+      const { doc, view } = this;
+      if (!doc || !view || doc.code) return;
+      const count = allWrong(view).length;
+      const main = mainTongue(view);
       this.status.say(main ? t('spell.on', { language: t(`spell.languages.${main}`), found: t(count ? 'spell.found' : 'spell.nothing', { count }) }) : t('spell.other'));
     });
   }
@@ -1145,13 +1434,13 @@ export class App {
   /** Why nothing is marked, if that is not because everything is right. */
   private notSpelt(): string | undefined {
     if (!this.settings.spell) return t('spell.off');
-    return mainTongue(this.doc!.view) ? undefined : t('spell.other');
+    return mainTongue(this.view!) ? undefined : t('spell.other');
   }
 
   /** The word that there are suggestions for. */
   private offered: { word: NonNullable<ReturnType<typeof wordAt>>; words: string[] } | undefined;
   private offer(at: number): typeof this.offered {
-    const { view } = this.doc!;
+    const view = this.view!;
     const word = wordAt(view, at);
     const main = mainTongue(view);
     if (!word || !main) return (this.offered = undefined);
@@ -1160,7 +1449,7 @@ export class App {
     return (this.offered = { word, words: this.settings.typography && !isTex(view.state) ? words.map((each) => each.replaceAll("'", '’')) : words });
   }
   private correct(which?: number): void {
-    const { view } = this.doc!;
+    const view = this.view!;
     const offered = this.offer(view.state.selection.main.from);
     if (!offered) return this.status.say(this.notSpelt() ?? t('vim.noWord'));
     const { word, words } = offered;
@@ -1185,22 +1474,22 @@ export class App {
   }
   /** Where something in the text is on the page. */
   private placeOf(at = -1): Place | undefined {
-    const coords = at < 0 ? null : this.doc?.view.coordsAtPos(at);
+    const coords = at < 0 ? null : this.view?.coordsAtPos(at);
     const { left, top } = this.page.getBoundingClientRect();
     return coords ? { left: coords.left - left, top: coords.top - top, bottom: coords.bottom - top } : undefined;
   }
   private putRight(right?: string): void {
-    const { doc, offered } = this;
-    if (!doc || !offered || !right) return;
+    const { view, offered } = this;
+    if (!view || !offered || !right) return;
     this.offered = undefined;
-    if (modeOf(doc.view).startsWith('visual')) press(doc.view, '<Esc>');
-    if (doc.view.state.sliceDoc(offered.word.from, offered.word.to) === offered.word.word) putRight(doc.view, offered.word, right);
+    if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
+    if (view.state.sliceDoc(offered.word.from, offered.word.to) === offered.word.word) putRight(view, offered.word, right);
     this.focus();
   }
 
   /** `zg` and `zw`. `back` takes it back. */
   private learn(as: 'right' | 'wrong', back = false): void {
-    const { view } = this.doc!;
+    const view = this.view!;
     const found = this.offered?.word ?? wordAt(view, view.state.selection.main.from);
     this.offered = undefined;
     this.focus();
@@ -1215,18 +1504,48 @@ export class App {
     this.status.say(t(back ? 'spell.forgotten' : as === 'right' ? 'spell.added' : 'spell.marked', { word }));
   }
 
-  /** A click with the other button: what the word may have been, and what can be done with what is marked. */
+  /** A click with the other button: what the word may have been, and what can be done with it and with what is marked. */
   private contextMenu(event: MouseEvent): void {
-    const { view } = this.doc!;
+    const view = this.view!;
     event.preventDefault();
     const wrong = (event.target as Element).closest('.fw-wrong');
     const offered = wrong ? this.offer(view.posAtDOM(wrong)) : (this.offered = undefined);
-    this.api.contextMenu({ selected: !view.state.selection.main.empty, ...(offered && { wrong: { word: offered.word.word, suggestions: offered.words } }) });
+    const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    this.wanted = at === null ? undefined : this.wordFor(at);
+    this.api.contextMenu({ selected: !view.state.selection.main.empty, ...(offered && { wrong: { word: offered.word.word, suggestions: offered.words } }), word: this.wanted?.word });
+  }
+
+  /** The word that was under the pointer when somebody asked for the menu there. */
+  private wanted: { word: string; near: string } | undefined;
+  /** What there is to look up: what is marked, or the word at the cursor, or the one under the pointer when that is where `at` is. */
+  private wordFor(at?: number): typeof this.wanted {
+    const view = this.view!;
+    const { main } = view.state.selection;
+    if (!main.empty && (at === undefined || (at >= main.from && at <= main.to))) {
+      const marked = view.state.sliceDoc(main.from, main.to).trim();
+      return marked && marked.length <= 80 && !marked.includes('\n') ? { word: asLookedUp(marked, true), near: marked } : undefined;
+    }
+    const found = wordAt(view, at ?? main.from);
+    return found && (at === undefined || found.from <= at) ? { word: asLookedUp(found.word, found.name), near: around(view, found) } : undefined;
+  }
+  /** `K`: in a dictionary for the language that the word is in. */
+  private async lookUp(wanted: typeof this.wanted): Promise<void> {
+    const view = this.view!;
+    if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
+    if (!wanted) return this.status.say(t('vim.noWord'));
+    const { word, near } = wanted;
+    await this.checker.wake();
+    const main = this.tongueOf(view);
+    const tongue = main && this.checker.tongueOfWord(word, this.checker.leaning(near) ?? main);
+    const found = lookUp(word, tongue, this.settings.keywordprg, this.mac, (each) => quote(each, this.api.platform));
+    if ('command' in found) return this.shell(found.command, 'show');
+    this.api.openLink(found.address);
+    this.status.say(/^dict:/i.test(found.address) ? t('say.lookUpHere', { word }) : t('say.lookUp', { word, where: new URL(found.address).host.replace(/^www\./, '') }));
   }
 
   private zoom(by: number): void {
     const option = findOption('fontsize') as { min: number; max: number };
-    const view = this.doc?.view;
+    const { view } = this.half;
     const row = view?.coordsAtPos(view.state.selection.main.head)?.top;
     const { top, bottom } = view?.scrollDOM.getBoundingClientRect() ?? { top: 0, bottom: 0 };
     this.change('fontsize', Math.max(option.min, Math.min(option.max, this.settings.fontsize + by)));
@@ -1235,7 +1554,7 @@ export class App {
   }
   /** `+` and `-`: marked text in DOC gets another size, and otherwise it is only what you see. */
   private resize(by: 1 | -1): void {
-    const view = this.doc?.view;
+    const { view } = this;
     const main = view?.state.selection.main;
     if (!view || !main || main.empty || !isRich(view.state) || !modeOf(view).startsWith('visual')) return this.zoom(by);
     const { size } = view.state.field(metaField);
@@ -1260,10 +1579,10 @@ export class App {
   }
   /** Everything that is copied and cut goes to the computer's own clipboard, whichever way it was done. */
   private copied(slice: Clip, kept = true): void {
-    const { doc } = this;
-    const rich = doc && slice.lines && slice.spans && !isPlain(slice as Slice);
-    if (rich) remember(slice as Slice);
-    this.api.writeClipboard({ text: slice.text, html: rich ? toHtml(slice as Slice, doc.view.state.field(metaField, false)) : undefined });
+    const rich = this.view && slice.lines && slice.spans && !isPlain(slice as Slice);
+    const meta = this.view?.state.field(metaField, false);
+    if (rich) remember(slice as Slice, meta);
+    this.api.writeClipboard({ text: slice.text, html: rich ? toHtml(slice as Slice, meta) : undefined });
     this.clips.add(slice, kept);
   }
   /** Something from the box of copies becomes what `p` puts in, here and in other programs. */
@@ -1297,19 +1616,18 @@ export class App {
       this.turnTo(this.docs[Number(event.key) - 1]);
       return true;
     }
-    if (event.key === 'Escape' && this.output.isOpen && this.doc && modeOf(this.doc.view) === 'normal' && !pendingKeys(this.doc.view)) {
-      this.output.hide();
-      return true;
-    }
-    if (event.key === 'Escape' && this.doc && changesIn(this.doc.view.state) && modeOf(this.doc.view) === 'normal' && !pendingKeys(this.doc.view)) {
-      this.act('no-changes');
-      return true;
-    }
-    if (event.key === 'Escape' && this.doc && this.proof.isReading(this.doc.view) && modeOf(this.doc.view) === 'normal' && !pendingKeys(this.doc.view)) {
-      this.proof.stop();
+    const { view } = this;
+    if (event.key === 'Escape' && view && modeOf(view) === 'normal' && !pendingKeys(view)) {
+      if (this.output.isOpen) this.output.hide();
+      else if (this.foot.isOpen) this.foot.close();
+      else if (changesIn(view.state)) this.act('no-changes');
+      else if (this.proof.isReading(view)) this.proof.stop();
+      else return false;
       return true;
     }
     if (/^Arrow(?:Up|Down)$/.test(event.key) && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && this.doc && !this.doc.code) return run(event.key === 'ArrowUp' ? 'move-up' : 'move-down');
+    // The same as in Word, for whoever is in the middle of a sentence.
+    if (mod && event.altKey && event.code === 'KeyF' && !event.getModifierState('AltGraph')) return run('note');
     if (!mod || event.altKey) return false;
     if (event.key === 'Enter') return run('page-break');
     if (/^[+=]$/.test(event.key)) return run('zoom-in');
@@ -1326,7 +1644,7 @@ export class App {
     if (!id) return false;
     if (!mac && !event.shiftKey && VIM_NEEDS.has(key)) {
       // Without Shift these belong to Vim, except the ones that a writer expects while writing.
-      const writing = this.doc && /insert|replace/.test(modeOf(this.doc.view));
+      const writing = view && /insert|replace/.test(modeOf(view));
       if (!writing || !/^[biufva]$/.test(key)) return false;
     }
     // Copying and pasting is left to the browser on a Mac, which knows the formats.
@@ -1337,8 +1655,7 @@ export class App {
   // -------------------------------------------------------------- typefaces and scripts
 
   private async chooseFont(setting?: 'docfont' | 'mdfont'): Promise<void> {
-    const { doc } = this;
-    const view = doc?.view;
+    const { view } = this;
     const rich = !setting && view && isRich(view.state);
     const selection = view?.state.selection.main;
     const chosen = rich ? (activeMarks(view.state).find((m) => m.mark === 'font')?.value ?? view.state.field(metaField).font) : this.settings[setting ?? 'mdfont'];
@@ -1370,9 +1687,56 @@ export class App {
     return row;
   }
 
+  /**
+   * `space N`: a note where one is, and then it is time to write it. The same keys lead from a mark
+   * to its note, and from there back to the text.
+   */
+  private toNote(): void {
+    const { doc } = this;
+    const { view } = this.half;
+    if (!doc || !view) return;
+    if (this.foot.isOpen) return this.foot.close();
+    if (doc.code) return this.status.say(t('say.plainText'));
+    const mode = modeOf(view);
+    const writing = /insert|replace/.test(mode);
+    const { main } = view.state.selection;
+    const here: Here = mode.startsWith('visual') ? { head: main.to, onLetter: false } : { head: main.head, onLetter: !writing };
+    rest(view);
+    if (isRich(view.state)) {
+      const known = noteAt(view.state, here);
+      const id = known ?? insertNote(view, here);
+      if (!id) return this.status.say(t('notes.nowhere'));
+      this.foot.show(view, id, { fresh: !known, writing });
+      if (!known || writing) enterInsert(this.foot.view!);
+      return;
+    }
+    const step = noteStep(view.state, here);
+    if (!step) return this.status.say(t('notes.noMark'));
+    // The place that one comes from is where the mark is, so that Ctrl-O leads back as well.
+    if (step.changes) view.dispatch({ changes: step.changes, annotations: isolateHistory.of('full'), userEvent: 'input.note' });
+    leap(view, step.to);
+    if (writing || step.write) {
+      enterInsert(view);
+      view.dispatch({ selection: { anchor: step.to } });
+    }
+  }
+  /** From a note, to the text that it belongs to. */
+  private backTo(view: EditorView, at: number | undefined, writing: boolean): void {
+    view.focus();
+    if (writing) enterInsert(view);
+    view.dispatch({ ...(at !== undefined && { selection: { anchor: writing ? at + 1 : at } }), scrollIntoView: true });
+    this.refresh();
+  }
+
+  /** The paragraph that one is in goes past others, and a heading with everything under it past other headings. */
+  private move(steps: number): void {
+    const { view } = this;
+    if (view && !movePast(view, steps) && isOnHeading(view.state)) this.status.say(t('headings.stays'));
+  }
+
   /** What has changed since the text was saved, or that it is time to put that away. */
   private async showChanges(doc: OpenDocument): Promise<void> {
-    const { view } = doc;
+    const view = this.viewOf(doc);
     if (changesIn(view.state)) return this.act('no-changes');
     if (!doc.path || doc.modified === undefined) return this.status.say(t('changes.never'));
     let before: string;
@@ -1409,6 +1773,7 @@ export class App {
   /** The files that are open, to choose from. */
   private chooseFile(): void {
     const { docs } = this;
+    if (!docs.length) return this.status.say(t('start.noText'));
     picker('open', t('tabs.title'), toTell(docs).map(({ name, folder, path, dirty }, i) => ({
       title: `${name}${dirty ? '*' : ''}`, about: `${folder ? `${folder}  ` : ''}${i + 1}gt`, words: path ?? name, current: docs[i] === this.doc, run: () => this.turnTo(docs[i]),
     })), { placeholder: t('files.filter'), onClose: () => this.focus() });
@@ -1426,21 +1791,20 @@ export class App {
     return found;
   }
   private fewer(): string {
-    return this.docs.length > 1 ? t('tabs.fewer', { count: this.docs.length }) : t('tabs.only');
+    return this.docs.length > 1 ? t('tabs.fewer', { count: this.docs.length }) : t(this.docs.length ? 'tabs.only' : 'start.noText');
   }
 
   private runs = 0;
   private lines(range?: { first: number; last: number }): { from: number; to: number } {
-    const { doc } = this.doc!.view.state;
+    const { doc } = this.view!.state;
     return range ? { from: doc.line(range.first).from, to: doc.line(Math.min(doc.lines, range.last)).to } : { from: 0, to: doc.length };
   }
 
   /** Runs a command with text from the document, and does with the answer what was asked. */
   private async shell(command: string, use: 'replace' | 'show' | 'insert', range?: { first: number; last: number }, script?: string): Promise<void> {
-    const { doc } = this;
-    if (!doc) return;
+    const { doc, view } = this;
+    if (!doc || !view) return;
     if (!command && !script) return this.status.say(t('shell.missing'));
-    const { view } = doc;
     const before = view.state.doc;
     const { from, to } = this.lines(range);
     // As in Vim, % is the name of the file.
@@ -1468,14 +1832,14 @@ export class App {
     this.status.say(result.stderr.trim() || t('shell.lines', { count: said.split('\n').length, command: script ?? command.split(/\s/)[0] }));
   }
 
-  private insertAfter(text: string, line?: number, view = this.doc?.view): void {
+  private insertAfter(text: string, line?: number, view = this.view): void {
     if (!view || !text) return;
     const at = view.state.doc.line(line ?? view.state.doc.lineAt(view.state.selection.main.head).number);
     view.dispatch({ changes: { from: at.to, insert: `\n${text}` }, selection: { anchor: at.to + 1 }, scrollIntoView: true, userEvent: 'input' });
   }
 
   private async chooseScript(): Promise<void> {
-    const view = this.doc!.view;
+    const view = this.view!;
     const { main } = view.state.selection;
     const range = main.empty ? undefined : { first: view.state.doc.lineAt(main.from).number, last: view.state.doc.lineAt(main.to).number };
     const scripts = await this.api.scripts();
@@ -1571,7 +1935,10 @@ export class App {
   // -------------------------------------------------------------- Vim's commands, and news from the computer
 
   private vimHost(): VimHost {
+    /** For what can only be done to a text. */
+    const withText = <A extends unknown[]>(run: (...args: A) => void) => (...args: A): void => (this.doc ? run(...args) : this.status.say(t('start.noText')));
     return {
+      complete: (input, by) => (by ? void this.wild.step(input, by) : this.wild.hide()),
       settings: () => this.settings,
       act: (id) => this.act(id),
       copied: (slice, kept) => this.copied(slice, kept),
@@ -1580,12 +1947,12 @@ export class App {
         write: (name, force) => this.write(name, force),
         quit: (force, all) => void this.quit(force, all),
         writeAll: () => this.writeAll(),
-        edit: (name, force) => {
+        edit: async (name, force) => {
           const { doc } = this;
-          const path = !name ? doc?.path : /^\$(FOXYRC|MYVIMRC)$/i.test(name) ? this.rcPath : this.api.resolve(name, doc?.path);
-          if (!doc || !path) return;
+          const path = !name ? doc?.path : /^\$(FOXYRC|MYVIMRC)$/i.test(name) ? this.rcPath : await this.where(name);
+          if (!path) return doc ? undefined : this.status.say(t('start.noText'));
           // The same file once more means as it is on the disk.
-          const again = this.isAt(path, doc) && (!name || force);
+          const again = !!doc && this.isAt(path, doc) && (!name || force);
           if (again && doc.dirty && !force) return this.status.say(t('say.unsavedOpen'), true);
           void this.open(path, { again, fresh: true });
         },
@@ -1603,20 +1970,30 @@ export class App {
         list: () => this.chooseFile(),
         close: (name, force) => {
           const doc = this.named(name);
+          if (!doc && !name) return this.status.say(t('start.noText'));
           if (doc?.dirty && !force) return this.status.say(t('say.unsavedClose', { name: doc.name }), true);
           void this.leave(doc, force);
         },
+        split: async (name, fresh = false) => {
+          if (name) return void this.open(await this.where(name), { fresh: true, beside: true });
+          if (!this.doc) return fresh ? void this.fresh(this.choice()) : this.status.say(t('start.noText'));
+          this.split(fresh ? this.fresh(this.choice(), { behind: true }) : undefined);
+        },
+        only: (force) => (this.halves.length > 1 ? this.unsplit() : void this.vim.command.closeOthers(force)),
         closeOthers: async (force) => {
           const { doc } = this;
           for (const other of this.docs.filter((each) => each !== doc)) if (!(await this.leave(other, force))) return;
           this.turnTo(doc);
         },
         jump: (view, at) => {
-          this.turnTo(this.docs.find((each) => each.view === view));
+          const half = this.halves.find((each) => each.view === view);
+          if (half && half !== this.half) this.goOver(half);
+          else if (half) this.foot.close();
+          else this.turnTo(this.docs.find((each) => each.view === view));
           view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) }, scrollIntoView: true });
         },
-        read: (name) => void this.api.read(this.api.resolve(name, this.doc?.path)).then(async (file) => {
-          const view = this.doc!.view;
+        read: withText((name) => void this.where(name).then((path) => this.api.read(path)).then(async (file) => {
+          const view = this.view!;
           if (kindOf(file.bytes, file.name) === 'pdf') {
             const pdf = await openPdf(file.bytes);
             const { latex } = await takeText(pdf, file.name, file.bytes).finally(() => pdf.close());
@@ -1628,27 +2005,27 @@ export class App {
             const text = `\n${content.text}`;
             view.dispatch({ changes: { from: at, insert: text }, annotations: withSlice.of({ text, lines: [view.state.field(richField).lines[view.state.doc.lineAt(at).number - 1], ...content.rich.lines], spans: content.rich.spans.filter((s) => s.mark !== 'object' && s.mark !== 'anchor').map((s) => ({ ...s, from: s.from + 1, to: s.to + 1 })) }), userEvent: 'input.paste' });
           } else this.insertAfter(content.text.replace(/\n$/, ''));
-        }).catch((error: Error) => this.status.say(error.message)),
+        }).catch((error: Error) => this.status.say(error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))),
         set: (args) => this.set(args),
-        shell: (command, use, lines) => void this.shell(command, use, lines),
-        script: (name, lines) => {
+        shell: withText((command, use, lines) => void this.shell(command, use, lines)),
+        script: withText((name, lines) => {
           if (!name) return this.act('scripts');
           void this.api.scripts().then((scripts) => {
             const script = scripts.find((s) => s.file === name || stemOf(s.file) === name);
             if (script) void this.shell('', 'replace', lines, script.file);
             else this.status.say(t('scripts.unknown', { name }));
           });
-        },
-        export: (name, force) => void this.exportPdf(name, force ? 'any' : 'last'),
-        make: () => this.act('make'),
+        }),
+        export: withText((name, force) => void this.exportPdf(name, force ? 'any' : 'last')),
+        make: withText(() => this.act('make')),
         ask: (question) => this.fox.open(question),
-        grammar: (lines, again) => {
-          const { doc } = this;
-          if (doc && !doc.code) void this.proof.start(doc.view, lines && this.lines(lines), again);
-        },
+        grammar: withText((lines, again) => {
+          const { doc, view } = this;
+          if (doc && view && !doc.code) void this.proof.start(view, lines && this.lines(lines), again);
+        }),
         grep: (line) => void this.grep.start(line),
         hits: { show: () => this.grep.show(), step: (by) => this.grep.step(by), go: (at) => void this.grep.go(at) },
-        move: (steps) => void (this.doc && movePast(this.doc.view, steps)),
+        move: (steps) => this.move(steps),
         nothingWrong: () => this.status.say(this.notSpelt() ?? t('spell.nothing')),
         correct: (which) => this.correct(which),
         learn: (as, back) => {
@@ -1720,9 +2097,10 @@ export class App {
 
   /** For `:` from the system's menu. */
   command(text: string): void {
-    if (this.doc) commandLine(this.doc.view, text);
+    if (this.view) commandLine(this.view, text);
+    else this.commandHere(text);
   }
 }
 
-const sameLook = (a: DocMeta, b: DocMeta | undefined): boolean => !!b && a.font === b.font && a.size === b.size && a.paragraphs === b.paragraphs && a.gap === b.gap;
-const quote = (path: string, platform: FoxyApi['platform']): string => (platform === 'windows' ? `"${path}"` : `'${path.replace(/'/g, `'\\''`)}'`);
+const sameLook = (a: DocMeta, b: DocMeta | undefined, { spans }: Rich): boolean => !!b && a.font === b.font && a.size === b.size && a.paragraphs === b.paragraphs && a.gap === b.gap && sameNotes(spans, a, b);
+const quote = (path: string, platform: FoxyApi['platform']): string => (platform === 'windows' ? `"${path.replace(/"/g, '')}"` : `'${path.replace(/'/g, `'\\''`)}'`);

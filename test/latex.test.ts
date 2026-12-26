@@ -136,9 +136,16 @@ describe('LaTeX as Markdown', () => {
     const markdown = '# The fox\n\nHe was *not* **there**, but `u` is. See [Vim](https://www.vim.org).\n\n## Later\n\n- a\n  - b\n- c\n\n1. d\n2. e\n\n> Slowly.\n\n| Key | Now |\n| --- | --- |\n| Esc | 0 |\n\n```\nb = 100 % c\n```\n\nThen $x^2 = \\alpha$.';
     expect(latexToMarkdown(write(markdown)).trim()).toBe(markdown);
   });
+  it('keeps the notes, there and back', () => {
+    const markdown = 'He had a hat.[^1] It was small.\n\n[^1]: Bought *at an auction*, for 5 %.\n\n    From a squirrel.\n';
+    const latex = write(markdown);
+    expect(latex).toContain('He had a hat.\\footnote{Bought \\emph{at an auction}, for 5 \\%.\n\nFrom a squirrel.} It was small.');
+    expect(latexToMarkdown(latex)).toBe(markdown);
+  });
   it('knows the signs, and what is left out', () => {
     expect(read("``Hello,'' it said --- and 5\\,\\% \\& more \\ldots{} % a remark\nof caf\\'e and r\\\"av")).toBe('“Hello,” it said — and 5\u202f% & more … of café and räv');
-    expect(read('A\\label{a} note.\\footnote{Below.} See~\\ref{a}.')).toBe('A note. (Below.) See\u00a0[a].');
+    expect(read('A\\label{a} note.\\footnote{Below.} See~\\ref{a}.')).toBe('A note.[^1] See\u00a0[a].\n\n[^1]: Below.');
+    expect(read('One.\\footnote{\\emph{First}.\n\nMore.} Two.\\footnote{Second.}')).toBe('One.[^1] Two.[^2]\n\n[^1]: *First*.\n\n    More.\n\n[^2]: Second.');
   });
   it('understands what others have written', () => {
     expect(read('\\section{One}\n\\begin{description}\n\\item[Fox] red\n\\item[Badger] grey\n\\end{description}')).toBe('# One\n\n- **Fox** red\n- **Badger** grey');

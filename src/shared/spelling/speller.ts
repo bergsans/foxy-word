@@ -92,6 +92,13 @@ export class Speller {
     return (is & WORD) > 0 && (is & COMMON) > 1;
   }
 
+  /** The language that a word is in: that of the text, unless it is a word only in the other one. */
+  tongueOf(written: string, main: Tongue): Tongue {
+    const word = plain(written);
+    const other = otherOf(main);
+    return !this.rightIn(word, main, true) && this.rightIn(word, other, false) ? other : main;
+  }
+
   /** `mine`: it is the language of the text, which is more generous with its own words. */
   private rightIn(word: string, tongue: Tongue, mine: boolean): boolean {
     const is = this.is(word, tongue);

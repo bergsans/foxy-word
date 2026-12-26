@@ -17,7 +17,8 @@
     "folder": "Folder",
     "settings": "Settings",
     "fox": "Ask the fox",
-    "back": "Back to the text"
+    "back": "Back to the text",
+    "noText": "No text is open."
   },
   "menu": {
     "title": "Menu",
@@ -30,6 +31,7 @@
       "save": "Save",
       "clips": "Clipboard",
       "pdf": "PDF",
+      "split": "Beside",
       "headings": "Headings",
       "grep": "Search all",
       "changes": "Changes",
@@ -47,6 +49,7 @@
       "quote": "Quote",
       "bullet": "List",
       "number": "Numbered",
+      "note": "Note",
       "indent-style": "Indent",
       "align-left": "Left",
       "align-center": "Centre",
@@ -94,6 +97,7 @@
       "folder": "new folder",
       "rename": "rename",
       "trash": "bin",
+      "beside": "beside",
       "filter": "filter",
       "text": "to the text"
     },
@@ -119,11 +123,23 @@
     "saved_other": "{{count}} files saved.",
     "unchanged": "Everything is saved already."
   },
+  "halves": {
+    "close": "Close this half, and keep the text (:q)"
+  },
+  "notes": {
+    "footnote": "Footnote {{number}}",
+    "endnote": "Endnote {{number}}",
+    "write": "Write the note here …",
+    "back": "to the text",
+    "noMark": "The note has no mark in the text.",
+    "nowhere": "There is no text here for a note to belong to."
+  },
   "headings": {
     "title": "Headings",
     "search": "Search the headings",
     "none": "There are no headings in this text.",
-    "last": "There is no other heading that way."
+    "last": "There is no other heading that way.",
+    "stays": "There is no section to go past in that direction."
   },
   "grep": {
     "title_one": "{{count}} place with “{{pattern}}” in {{folder}}",
@@ -265,6 +281,8 @@
     "untitled": "Untitled",
     "saved_one": "{{name}} saved, {{count}} word.",
     "saved_other": "{{name}} saved, {{count}} words.",
+    "savedIn_one": "{{name}} saved in {{folder}}/, {{count}} word.",
+    "savedIn_other": "{{name}} saved in {{folder}}/, {{count}} words.",
     "notSaved": "Could not save: {{reason}}",
     "lost": "{{kind}} cannot carry {{what}}.",
     "unread": "This is in the file but cannot be shown here: {{what}}.",
@@ -293,6 +311,8 @@
     "indent": "New paragraphs are indented, as in a book.",
     "blankLine": "A blank line between the paragraphs, as in a letter.",
     "count": "{{words}}, {{characters}}, {{paragraphs}}. Takes {{minutes}} to read.",
+    "lookUp": "Looking up “{{word}}” at {{where}}.",
+    "lookUpHere": "Looking up “{{word}}” in the dictionary.",
     "characters_one": "{{count}} character",
     "characters_other": "{{count}} characters",
     "paragraphs_one": "{{count}} paragraph",
@@ -398,7 +418,8 @@
     "allFiles": "All files",
     "word": "Word document",
     "oldWord": "Word 97–2003",
-    "addWord": "Add “{{word}}” to the dictionary"
+    "addWord": "Add “{{word}}” to the dictionary",
+    "lookUp": "Look up “{{word}}”"
   },
   "bar": {
     "about": "About Foxy Word",
@@ -429,10 +450,12 @@
     "selectAll": "Select All",
     "find": "Find",
     "count": "Count Words",
+    "lookUp": "Look Up the Word",
     "grammar": "Check Grammar",
     "format": "Format",
     "bulletList": "Bulleted List",
     "numberedList": "Numbered List",
+    "note": "Footnote",
     "font": "Typeface …",
     "indentStyle": "Indent or Blank Line",
     "pageBreak": "Page Break",
@@ -442,6 +465,7 @@
     "smaller": "Smaller Text",
     "usualSize": "Usual Size",
     "beside": "PDF Beside the Text",
+    "split": "Two Texts Side by Side",
     "nextTheme": "Next Theme",
     "window": "Window",
     "nextTab": "Next Tab",
@@ -754,6 +778,10 @@
     "formatprg": {
       "label": "Command for gq",
       "help": "The text goes through this command when you format with gq. Empty means that gq rewraps the lines."
+    },
+    "keywordprg": {
+      "label": "Dictionary for K",
+      "help": "An address where %s is the word, or a command. Empty means svenska.se for Swedish words. For English it is the dictionary on a Mac, or Wiktionary on other computers."
     },
     "aftersave": {
       "label": "Run after I have saved",

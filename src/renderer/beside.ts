@@ -43,6 +43,8 @@ export interface BesideHost {
   say(message: string, lasting?: boolean): void;
   /** Hands the keyboard back to the text. */
   leave(): void;
+  /** There is only room for one thing beside a text, so another text has to go. */
+  alone(): void;
   /** The PDF has come or gone. */
   moved(): void;
 }
@@ -177,6 +179,7 @@ export class Beside {
     const subject = this.host.current();
     if (!subject) return undefined;
     if (subject.code) return void this.host.say(t('say.plainText'));
+    this.host.alone();
     const { original } = subject;
     const was = this.isOpen;
     if (known) this.last.set(subject.id, { text: subject.view.state.doc, made: Promise.resolve({ pdf: known }) });

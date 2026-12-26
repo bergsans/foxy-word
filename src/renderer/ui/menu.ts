@@ -18,10 +18,12 @@ export interface MenuItem {
   operator?: boolean;
   /** Only when more than one file is open. */
   several?: boolean;
+  /** On the first page as well, where there is no text to do anything to. */
+  always?: boolean;
 }
 
 export const MENU: MenuItem[][] = [
-  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e' }, { id: 'other', key: '<Space>', several: true }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'headings', key: 'O', extra: true }, { id: 'grep', key: '/', extra: true }, { id: 'changes', key: 'd', extra: true }, { id: 'clips', key: 'y' }],
+  [{ id: 'new', key: 'n' }, { id: 'files', key: 'e', always: true }, { id: 'other', key: '<Space>', several: true, always: true }, { id: 'save', key: 'w' }, { id: 'pdf', key: 'v' }, { id: 'split', key: 'V', extra: true }, { id: 'headings', key: 'O', extra: true }, { id: 'grep', key: '/', extra: true, always: true }, { id: 'changes', key: 'd', extra: true }, { id: 'clips', key: 'y' }],
   [
     { id: 'bold', key: 'b', operator: true }, { id: 'italic', key: 'i', operator: true },
     { id: 'underline', key: 'u', operator: true }, { id: 'strike', key: 's', operator: true, extra: true },
@@ -31,15 +33,15 @@ export const MENU: MenuItem[][] = [
   [
     { id: 'h1', key: '1' }, { id: 'h2', key: '2' }, { id: 'h3', key: '3', extra: true },
     { id: 'body', key: '0', extra: true }, { id: 'quote', key: 'q' }, { id: 'bullet', key: 'l' },
-    { id: 'number', key: 'o', extra: true }, { id: 'indent-style', key: 'p', only: 'docx' },
+    { id: 'number', key: 'o', extra: true }, { id: 'note', key: 'N', extra: true }, { id: 'indent-style', key: 'p', only: 'docx' },
     { id: 'align-left', key: 'al', extra: true, only: 'docx' }, { id: 'align-center', key: 'ac', extra: true, only: 'docx' },
     { id: 'align-right', key: 'ar', extra: true, only: 'docx' }, { id: 'align-justify', key: 'aj', extra: true, only: 'docx' },
   ],
   [
-    { id: 'font', key: 'f' }, { id: 'theme', key: 't', extra: true }, { id: 'focus', key: 'z', extra: true },
-    { id: 'spell', key: 'S', extra: true }, { id: 'grammar', key: 'g' }, { id: 'fullscreen', key: 'F', extra: true }, { id: 'scripts', key: 'x' },
+    { id: 'font', key: 'f' }, { id: 'theme', key: 't', extra: true, always: true }, { id: 'focus', key: 'z', extra: true },
+    { id: 'spell', key: 'S', extra: true }, { id: 'grammar', key: 'g' }, { id: 'fullscreen', key: 'F', extra: true, always: true }, { id: 'scripts', key: 'x' },
   ],
-  [{ id: 'settings', key: ',' }, { id: 'fox', key: '?' }],
+  [{ id: 'settings', key: ',', always: true }, { id: 'fox', key: '?', always: true }],
 ];
 const ITEMS = MENU.flat();
 /** The formatting operators are defined in vim.ts, since they wait for a motion. */
@@ -55,7 +57,7 @@ export class TagLine {
 
   constructor(
     private readonly act: (id: string) => void,
-    private readonly state: () => { format?: Format; active: Set<string>; several: boolean },
+    private readonly state: () => { format?: Format; active: Set<string>; several: boolean; empty: boolean },
     private readonly closed: () => void,
   ) {
     this.dom = h('div.tag', { role: 'toolbar', 'aria-label': t('menu.title'), hidden: true, onkeydown: (event: KeyboardEvent) => this.key(event) });
@@ -97,7 +99,7 @@ export class TagLine {
   }
 
   private draw(): void {
-    const { format, active, several } = this.state();
+    const { active, empty } = this.state();
     this.dom.hidden = false;
     if (this.pending) {
       const item = ITEMS.find((it) => it.id === this.pending)!;
@@ -107,15 +109,19 @@ export class TagLine {
       return;
     }
     const focused = this.dom.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
-    const groups = MENU.map((group) => group.filter((item) => (this.unfolded || !item.extra) && (!item.only || !format || item.only === format) && (!item.several || several))).filter((group) => group.length);
+    const groups = MENU.map((group) => group.filter((item) => (this.unfolded || !item.extra || empty) && this.fits(item))).filter((group) => group.length);
     this.dom.replaceChildren(
       ...groups.map((group) => h('div.tag-group', null, group.map((item) =>
         h('button.word', { 'data-id': item.id, class: active.has(item.id) && 'is-on', tabIndex: -1, onmousedown: (event: Event) => event.preventDefault(), onclick: () => this.run(item.id) }, h('kbd', null, item.key === '<Space>' ? t('keys.Space') : item.key), t(`menu.items.${item.id}`))))),
-      h('button.word.tag-more', { tabIndex: -1, onclick: () => { this.unfolded = !this.unfolded; this.draw(); } }, t(this.unfolded ? 'menu.fewer' : 'menu.more')),
+      ...(empty ? [] : [h('button.word.tag-more', { tabIndex: -1, onclick: () => { this.unfolded = !this.unfolded; this.draw(); } }, t(this.unfolded ? 'menu.fewer' : 'menu.more'))]),
     );
     if (focused) this.dom.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus();
   }
 
+  private fits({ only, several, always }: MenuItem): boolean {
+    const { format, several: more, empty } = this.state();
+    return (!only || !format || only === format) && (!several || more) && (!empty || !!always);
+  }
   private run(id: string): void {
     this.hide();
     this.act(id);
@@ -130,7 +136,7 @@ export class TagLine {
     else if (event.key === 'Escape') this.hide();
     else if (event.key.length === 1 && (event.key !== ' ' || this.state().several) && !event.metaKey && !event.ctrlKey) {
       this.typed += event.key === ' ' ? '<Space>' : event.key;
-      const hit = ITEMS.find((item) => item.key === this.typed);
+      const hit = ITEMS.find((item) => item.key === this.typed && this.fits(item));
       if (hit) this.run(hit.id);
       if (hit || !ITEMS.some((item) => item.key.startsWith(this.typed))) this.typed = '';
     } else return;

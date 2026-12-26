@@ -8,6 +8,8 @@ import { keep, kept } from './kept';
 export interface TreeHost {
   api: FoxyApi;
   open(path: string): void;
+  /** Beside the text that is on the page. */
+  beside(path: string): void;
   current(): { path?: string; dirty: boolean };
   say(message: string): void;
   /** Hands the keyboard back to the text. */
@@ -45,7 +47,7 @@ export class Tree {
     this.dom = h('aside.tree', { hidden: true },
       h('header.tree-tag', null, this.title, h('button.word', { tabIndex: -1, title: t('files.above'), onclick: () => void this.up() }, h('kbd', null, '-'), t('files.up'))),
       this.filter, this.list,
-      h('footer.tree-keys', null, key('a', t('files.keys.new')), key('A', t('files.keys.folder')), key('r', t('files.keys.rename')), key('d', t('files.keys.trash')), key('/', t('files.keys.filter')), key('esc', t('files.keys.text'))),
+      h('footer.tree-keys', null, key('a', t('files.keys.new')), key('A', t('files.keys.folder')), key('r', t('files.keys.rename')), key('d', t('files.keys.trash')), key('v', t('files.keys.beside')), key('/', t('files.keys.filter')), key('esc', t('files.keys.text'))),
       h('div.tree-edge', { onpointerdown: (event: PointerEvent) => this.resize(event) }));
     const width = Number(kept(WIDTH));
     if (width) this.dom.style.width = `${width}px`;
@@ -99,6 +101,12 @@ export class Tree {
   async folder(): Promise<string | undefined> {
     const { path } = this.host.current();
     return this.root && (!path || isIn(path, this.root)) ? this.root : this.startFolder();
+  }
+  /** Where somebody is who has no text open: in the folder that shows, or in the one with the text that they had last. */
+  async here(): Promise<string | undefined> {
+    if (this.isOpen && this.root) return this.root;
+    const last = (await this.host.api.recent())[0]?.path;
+    return (last && this.host.api.above(last)) ?? this.root ?? kept(ROOT) ?? undefined;
   }
   /** The folder from last time, or the one above the folder of the document, so that its neighbours show. */
   private async startFolder(): Promise<string | undefined> {
@@ -302,6 +310,7 @@ export class Tree {
       case 'G': move(this.rows.length - 1); break;
       case 'l': case 'ArrowRight': if (row && !(row.entry.folder && this.unfolded.has(row.entry.path))) void this.use(row.entry); break;
       case 'Enter': case 'o': if (row) void this.use(row.entry); break;
+      case 'v': if (row && !row.entry.folder) this.host.beside(row.entry.path); break;
       case 'h': case 'ArrowLeft':
         if (row?.entry.folder && this.unfolded.has(row.entry.path)) void this.use(row.entry);
         else if (row) this.select(this.host.api.above(row.entry.path) ?? '');

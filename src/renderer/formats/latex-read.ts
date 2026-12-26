@@ -90,6 +90,9 @@ export function latexToMarkdown(source: string): string {
   // Text that is to stand as it is written waits outside, so that nothing is done to it.
   const kept: string[] = [];
   const keep = (text: string) => `\u0001${kept.push(text) - 1}\u0002`;
+  /** What the notes say. In Markdown they are at the end. */
+  const notes: string[] = [];
+  const said = () => notes.map((note, i) => `\n\n${keep(`[^${i + 1}]:`)} ${note.replace(/\n(?=[^\n])/g, '\n    ')}`).join('');
 
   const body = (open < 0 ? source : source.slice(open + 16, close < 0 ? undefined : close))
     .replace(/\\begin\{(verbatim|lstlisting|minted)\*?\}(?:\[[^\]]*\])?(?:\{[^}]*\})?\n?([\s\S]*?)\n?[ \t]*\\end\{\1\*?\}/g, (_, _name: string, code: string) => `\n\n${keep(`\`\`\`\n${code}\n\`\`\``)}\n\n`)
@@ -193,7 +196,8 @@ export function latexToMarkdown(source: string): string {
         out += keep(`<${first.inside.replace(/\\([%#&_])/g, '$1')}>`);
         i = first.end;
       } else if (/^(footnote|thanks)$/.test(word) && first) {
-        out += ` (${convert(first.inside).trim()})`;
+        const note = convert(first.inside).trim();
+        if (note) out = out.trimEnd() + keep(`[^${notes.push(note)}]`);
         i = first.end;
       } else if (word === 'includegraphics' && first) {
         out += keep(`![](${/\s/.test(first.inside) ? `<${first.inside}>` : first.inside})`);
@@ -261,7 +265,8 @@ export function latexToMarkdown(source: string): string {
     return `\n\n${convert(text.replace(/^(\s*\{[^}]*\})?/, /^(minipage|multicols)$/.test(name) ? '' : '$1')).trim()}\n\n`;
   };
 
-  return `${convert(uncommented(body)).split('\n').map((line) => (/^\s*[>|-]/.test(line) ? line : line.replace(/^[ \t]+(?=\S)(?!\d+\. )/, (space) => (space.length > 1 && /^ {2,3}/.test(space) ? space : '')))).join('\n')
+  const text = convert(uncommented(body));
+  return `${(text + said()).split('\n').map((line) => (/^\s*[>|-]/.test(line) ? line : line.replace(/^[ \t]+(?=\S)(?!\d+\. )/, (space) => (space.length > 1 && /^ {2,3}/.test(space) ? space : '')))).join('\n')
     .replace(/\n{3,}/g, '\n\n').replace(/\u0001(\d+)\u0002/g, (_, n: string) => kept[Number(n)]).trim()}\n`;
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newMeta } from '../src/shared/document';
 import { OBJECT, SOFT_BREAK } from '../src/shared/rich';
+import { readDocx } from '../src/renderer/formats/docx-read';
+import { writeDocx } from '../src/renderer/formats/docx-write';
 import { fromMarkdown, toMarkdown } from '../src/renderer/formats/markdown';
 
 const meta = newMeta('Literata', 'indent');
@@ -48,6 +50,28 @@ describe('reading Markdown', () => {
     const { text, lines } = read('---\ntitle: "Räven"\ndate: 2026\n---\n\nHej');
     expect(text).toBe('Räven\nHej');
     expect(lines[0].style).toBe('title');
+  });
+  describe('notes', () => {
+    const notes = (source: string) => {
+      const { text, spans, meta: { objects } } = read(source);
+      return { text: text.replaceAll(OBJECT, '¤'), notes: spans.filter((s) => s.mark === 'object').map((s) => objects[s.value].note?.text) };
+    };
+    it('belong to their marks, wherever they are written', () => {
+      expect(notes('En hatt.[^1] Och en pipa[^pipa].\n\n[^1]: Köpt på auktion.\n[^pipa]: Ärvd.\n')).toEqual({ text: 'En hatt.¤ Och en pipa¤.', notes: ['Köpt på auktion.', 'Ärvd.'] });
+      expect(notes('Först.[^a]\n[^a]: Mitt i.\n\nSedan.[^a]')).toEqual({ text: 'Först.¤\nSedan.¤', notes: ['Mitt i.', 'Mitt i.'] });
+    });
+    it('may have several paragraphs, and lines that are divided', () => {
+      expect(notes('Hatt.[^1]\n\n[^1]: Ett\nstycke.\n\n    Ett till.\n\n    - en lista\n\nTexten igen.')).toEqual({ text: 'Hatt.¤\nTexten igen.', notes: ['Ett stycke.\nEtt till.\nen lista'] });
+      expect(back('Hatt.[^1]\n\n[^1]: *Ett* stycke.\n\n    Ett [till](https://a.se).\n')).toBe('Hatt.[^1]\n\n[^1]: *Ett* stycke.\n\n    Ett [till](https://a.se).\n');
+    });
+    it('are only that when there are two halves', () => {
+      expect(notes('Ingen.[^1] `[^2]`\n\n[^2]: Kvar.')).toEqual({ text: 'Ingen.[^1] [^2]\n[^2]: Kvar.', notes: [] });
+      expect(back('Ingen.\\[^1]\n\n[^1]: Kvar.\n')).toBe('Ingen.\\[^1]\n\n\\[^1]: Kvar.\n');
+    });
+    it('go into a Word file and come out of it', () => {
+      const source = '# Hatten\n\nDen var **liten**[^1] och *sned*.[^2]\n\n[^1]: Ett nummer.\n\n[^2]: Se *Räven och tangenten*.\n';
+      expect(toMarkdown(readDocx(writeDocx(read(source)))).text).toBe(source);
+    });
   });
   it('survives an empty file', () => {
     expect(read('')).toMatchObject({ text: '', spans: [] });

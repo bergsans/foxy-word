@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { docToParts } from '../src/renderer/formats/doc-read';
 import { readDocx, readParts } from '../src/renderer/formats/docx-read';
 import { writeDocx, writeParts } from '../src/renderer/formats/docx-write';
+import { fromMarkdown, toMarkdown } from '../src/renderer/formats/markdown';
+import { noteMarks, noteOf } from '../src/renderer/formats/notes';
 import { rtfToParts } from '../src/renderer/formats/rtf-read';
 import { escape, writeRtf } from '../src/renderer/formats/rtf-write';
 import { table, type Lost } from '../src/renderer/formats/wordml';
@@ -70,6 +72,13 @@ describe('RTF, which is what a new .doc holds', () => {
     for (const kind of ['table', 'note', 'image']) expect(objects(again, kind), kind).toBe(objects(doc, kind));
     // And once more changes nothing.
     expect(throughRtf(again).text).toBe(again.text);
+  });
+  it('has the same notes, paragraph for paragraph', () => {
+    const doc = fromMarkdown('En hatt.[^1] En pipa.[^2]\n\n[^1]: Köpt på *auktion*.\n\n    Av en ekorre.\n\n[^2]: Ärvd.\n', newMeta('ET Book', 'indent'));
+    const said = (it: RichDocument) => noteMarks(it.spans, it.meta.objects).map(({ value }) => noteOf(it.meta, it.meta.objects[value]).text);
+    expect(said(doc)).toEqual(['Köpt på auktion.\nAv en ekorre.', 'Ärvd.']);
+    expect(said(throughRtf(doc))).toEqual(said(doc));
+    expect(toMarkdown(throughRtf(doc)).text).toBe(toMarkdown(doc).text);
   });
   it('writes every character as ASCII', () => {
     expect(escape('Räv {1} \\ – 🦊\u00a0')).toBe("R\\'e4v \\{1\\} \\\\ \\u8211? \\u-10178?\\u-8822?\\~");

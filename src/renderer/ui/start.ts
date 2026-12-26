@@ -14,6 +14,8 @@ export interface StartActions {
   recover(id: string): void;
   forget(id: string): void;
   act(id: string): void;
+  /** `:`, and everything that Vim understands after it. */
+  command(): void;
   /** To what is open behind this page. */
   back(): void;
 }
@@ -92,12 +94,29 @@ export class StartPage {
     this.dom.hidden = true;
   }
 
-  private colon = false;
+  /** Up and down, and to the sides, among everything that there is to choose. */
+  private move(right: number, down: number): void {
+    const all = [...this.dom.querySelectorAll<HTMLElement>('.sheet, .start-list button:not(.start-forget), .start-keys button')].filter((each) => each.offsetParent);
+    const here = all.find((each) => each === document.activeElement);
+    // The texts come first, since they are what somebody comes back to.
+    if (!here) return (down > 0 ? (all.find((each) => each.closest('.start-list')) ?? all[0]) : all[0])?.focus();
+    const from = here.getBoundingClientRect();
+    const middle = ({ left, width }: DOMRect) => left + width / 2;
+    let best: { each: HTMLElement; away: number } | undefined;
+    for (const each of all) {
+      const to = each.getBoundingClientRect();
+      const [aside, above] = [middle(to) - middle(from), to.top - from.top];
+      const beside = to.top < from.bottom && to.bottom > from.top;
+      if (each === here || (down ? beside || above * down <= 0 : !beside || aside * right <= 0)) continue;
+      const away = down ? Math.abs(above) * 4 + Math.max(0, Math.abs(aside) - from.width / 2) : Math.abs(aside);
+      if (!best || away < best.away) best = { each, away };
+    }
+    best?.each.focus();
+  }
+
   private key(event: KeyboardEvent): void {
     if (event.metaKey || event.ctrlKey || event.altKey || event.key === 'Shift') return;
     const { key } = event;
-    const { colon } = this;
-    this.colon = key === ':';
     if (key === 'm') this.actions.fresh('md', false);
     else if (key === 'd') this.actions.fresh('docx', false);
     else if (key === 'p') this.actions.fresh('pdf', false);
@@ -107,7 +126,12 @@ export class StartPage {
     else if (key === ',') this.actions.act('settings');
     else if (key === '?') this.actions.act('fox');
     else if (key === 'Escape') this.actions.back();
-    else if (colon && key === 'q') this.actions.act('quit');
+    else if (key === ':') this.actions.command();
+    else if (key === ' ') this.actions.act('menu');
+    else if (key === 'j' || key === 'ArrowDown') this.move(0, 1);
+    else if (key === 'k' || key === 'ArrowUp') this.move(0, -1);
+    else if (key === 'l' || key === 'ArrowRight') this.move(1, 0);
+    else if (key === 'h' || key === 'ArrowLeft') this.move(-1, 0);
     else return;
     event.preventDefault();
   }

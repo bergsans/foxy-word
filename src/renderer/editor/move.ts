@@ -1,5 +1,6 @@
-// Moves a paragraph past the ones beside it. They change places, and what stands between them,
-// such as a blank line, stays between them.
+// Moves a paragraph past the ones beside it, or a heading with everything under it past other
+// headings. They change places, and what stands between them, such as a blank line, stays between
+// them.
 import { isolateHistory } from '@codemirror/commands';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import type { EditorState, StateEffect, Text } from '@codemirror/state';
@@ -7,6 +8,8 @@ import type { EditorView } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { swapped } from '../../shared/rich';
 import { isTex } from './latex';
+import { notesIn } from './notes';
+import { headingsOf } from './outline';
 import { isRich, resetRich, richField } from './richtext';
 
 interface Piece {
@@ -138,7 +141,14 @@ function inMarkdown(state: EditorState, from: number, to: number, times: number)
   const tree = ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state);
   let found: Pair | undefined;
   for (let node: SyntaxNode | undefined = tree.topNode, inside = false; node; inside = true) {
-    const all = children(node);
+    let all = children(node);
+    if (!inside) {
+      // What the notes at the end say belongs to the whole text, so the rest of it stays above them.
+      const notes = all.findLastIndex(({ name }) => name !== 'NoteDefinition') + 1;
+      const end = notes ? doc.lineAt(all[notes - 1].to).to : -1;
+      if (to <= end) all = all.slice(0, notes);
+      else if (from > end) all = all.slice(notes);
+    }
     const first = all.findIndex((child) => doc.lineAt(child.to).to >= from);
     const last = all.findLastIndex((child) => doc.lineAt(child.from).from <= to);
     if (first < 0 || last < first) break;
@@ -151,10 +161,72 @@ function inMarkdown(state: EditorState, from: number, to: number, times: number)
   return found;
 }
 
+// ---------------------------------------------------------------- a heading, and everything under it
+
+/** Where the last section ends. What is after that belongs to the whole text: notes, references, and the end of a LaTeX document. */
+function endOfSections(state: EditorState, last: number): number {
+  const { doc } = state;
+  if (isRich(state)) return doc.length;
+  if (isTex(state)) {
+    const at = doc.sliceString(last).search(/^[ \t]*\\(?:end\{document\}|appendix\b|bibliography\{|printbibliography\b|begin\{thebibliography\})/m);
+    return at < 0 ? doc.length : last + at;
+  }
+  let end = doc.length;
+  for (const { from, to } of notesIn(state).notes.reverse()) {
+    if (from < last || doc.sliceString(to, end).trim()) break;
+    end = from;
+  }
+  return end;
+}
+
+/** Nothing, when somebody is not on a heading. `null`, when there is nowhere for it to go. */
+function bySections(state: EditorState, at: number, times: number): Pair | null | undefined {
+  const { doc } = state;
+  const all = headingsOf(state);
+  const line = doc.lineAt(at);
+  // The line under a heading may be a part of it.
+  const own = all.findIndex(({ at: from }) => from === line.from || (/^\s*(?:=+|-+)\s*$/.test(line.text) && doc.lineAt(from).to + 1 === line.from));
+  if (own < 0) return undefined;
+  const { level } = all[own];
+  const start = (i: number) => all[i]?.at ?? endOfSections(state, all[all.length - 1].at);
+  /** The next heading that is as large as this one, or larger. */
+  const next = (i: number): number => {
+    let n = i + 1;
+    while (n < all.length && all[n].level > level) n++;
+    return n;
+  };
+  const before = (i: number): number => all.findLastIndex((heading, n) => n < i && heading.level <= level);
+  const piece = (from: number, to: number): Piece => ({ from, to: from + doc.sliceString(from, to).trimEnd().length });
+
+  const after = next(own);
+  let to = times > 0 ? after : own;
+  for (let i = 0; i < Math.abs(times); i++) {
+    if (times > 0) {
+      // Past one of the same size, or into the next chapter, where it comes first.
+      if (to < all.length) to = next(to);
+      continue;
+    }
+    const above = before(to);
+    if (above < 0) break;
+    // Out of the chapter that it is in, if there is another one before that to go to.
+    const chapter = all[above].level < level ? all[all.findLastIndex((heading, n) => n < above && heading.level < level)] : undefined;
+    if (all[above].level < level && !(chapter && chapter.level >= all[above].level)) break;
+    to = above;
+  }
+  if (to === (times > 0 ? after : own)) return null;
+  const section = piece(start(own), start(after));
+  return { own: section, other: times > 0 ? piece(start(after), start(to)) : piece(start(to), start(own)) };
+}
+
+// ----------------------------------------------------------------
+
 /** Whether there has to be an empty line between the two, or the second one would become a part of the first. */
 const runTogether = (above?: Piece, below?: Piece): boolean =>
   (/^(?:Paragraph|BulletList|OrderedList|Blockquote|Table|HTMLBlock|LinkReference)$/.test(above?.name ?? '') && below?.name === 'Paragraph')
   || (above?.name === 'Paragraph' && /^(?:CodeBlock|SetextHeading\d|OrderedList|HTMLBlock)$/.test(below?.name ?? ''));
+
+/** Whether somebody is on a heading, which takes everything under it along. */
+export const isOnHeading = (state: EditorState): boolean => state.selection.main.empty && bySections(state, state.selection.main.head, 1) !== undefined;
 
 /** So many steps down, or up when it is negative. False when there is nowhere to go. */
 export function movePast(view: EditorView, times: number): boolean {
@@ -164,7 +236,8 @@ export function movePast(view: EditorView, times: number): boolean {
   // A selection of whole lines may end where the next one begins.
   const to = end > from && doc.lineAt(end).from === end ? end - 1 : end;
   const find = isRich(state) ? inRich : isTex(state) ? inLatex : inMarkdown;
-  const found = find(state, from, to, times);
+  const section = end === from ? bySections(state, from, times) : undefined;
+  const found = section === undefined ? find(state, from, to, times) : section;
   if (!found) return false;
   const { own, other, above, below } = found;
   const [first, second] = times > 0 ? [own, other] : [other, own];
@@ -172,6 +245,8 @@ export function movePast(view: EditorView, times: number): boolean {
   let between = doc.sliceString(first.to, second.from);
   const joint = (from: number, to: number, one?: Piece, two?: Piece) => (runTogether(one, two) && !/\n[ \t>]*\n/.test(doc.sliceString(from, to)) ? '\n' : '');
   between = joint(first.to, second.from, second, first) + between;
+  // A heading that is underlined has to have an empty line above it.
+  if (section && !isRich(state) && !/^\s*[#\\]/.test(text(first)) && !/\n[ \t]*\n/.test(between)) between = `\n${between}`;
   const [before, after] = [above ? joint(above.to, first.from, above, second) : '', below ? joint(second.to, below.from, first, below) : ''];
   const effects: StateEffect<unknown>[] = isRich(state) ? [resetRich.of(swapped(state.field(richField), doc, first, second))] : [];
   const passed = `${before}${text(other)}${between}`;

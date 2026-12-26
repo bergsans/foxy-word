@@ -1,12 +1,11 @@
 // A document as LaTeX: to be saved, and to be set in type when a PDF is wanted.
-import type { DocObject, RichDocument } from '../../shared/document';
+import type { DocObject, NoteText, RichDocument } from '../../shared/document';
 import { t } from '../../shared/i18n';
 import { BODY, isHeading, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, type Para } from '../../shared/rich';
-import { plainText } from './docx-read';
 import { cutFormulas } from './formula';
 import { runs } from './html';
 import { address, columnsOf, escapeLatex, guarded, headOf } from './latex';
-import { descend, parseXml } from './xml';
+import { noteOf } from './notes';
 
 export interface Typeface {
   name: string;
@@ -41,18 +40,11 @@ export function documentToLatex(document: RichDocument, { fonts = {}, folder = '
   const needs = new Set<string>();
   const families = new Map<string, string>();
   const pictures: LatexText['pictures'] = [];
-  const notes = new Map<string, string>();
-  for (const [part, data] of Object.entries(meta.parts ?? {})) {
-    const kind = /(foot|end)notes\.xml$/.exec(part)?.[1];
-    if (!kind) continue;
-    for (const note of descend(parseXml(new TextDecoder().decode(data)))) if (/^w:(foot|end)note$/.test(note.name) && !note.attrs['w:type']) notes.set(`${kind}${note.attrs['w:id']}`, plainText(note).trim());
-  }
 
-  const objectLatex = (object: DocObject): string => {
+  const objectLatex = (object: DocObject, inNote: boolean): string => {
     if (object.kind === 'note') {
-      const [, kind] = /<w:(foot|end)noteReference/.exec(object.xml) ?? [];
-      const said = notes.get(`${kind}${/w:id="([^"]+)"/.exec(object.xml)?.[1]}`);
-      return said ? `\\footnote{${escapeLatex(said)}}` : '';
+      const said = inNote ? '' : noteLatex(noteOf(meta, object));
+      return said && `\\footnote{${said}}`;
     }
     if (object.kind === 'image') {
       const relation = /r:(?:embed|link|id)="([^"]+)"/.exec(object.xml)?.[1];
@@ -69,12 +61,24 @@ export function documentToLatex(document: RichDocument, { fonts = {}, folder = '
     return object.kind === 'break' || object.label === t('word.object') ? '' : escapeLatex(object.label ?? '');
   };
 
-  const inline = (from: number, to: number, plain = false): string => {
+  /** The paragraphs of a note, one after the other. */
+  const noteLatex = (note: NoteText): string => {
+    let at = 0;
+    return note.text.split('\n').map((line) => {
+      const [from, to] = [at, at + line.length];
+      at = to + 1;
+      return inline(from, to, false, note).trim();
+    }).filter(Boolean).join('\n\n');
+  };
+
+  /** `note`: it is not in the text, but in what a note says. */
+  const inline = (from: number, to: number, plain = false, note?: NoteText): string => {
     let out = '';
-    for (const { text, marks } of runs({ ...document, text: document.text }, from, to)) {
+    for (const { text, marks } of runs(note ?? document, from, to)) {
       const object = marks.find((m) => m.mark === 'object');
       if (object) {
-        out += meta.objects[object.value] ? objectLatex(meta.objects[object.value]) : '';
+        const it = (note ?? meta).objects[object.value];
+        out += it ? objectLatex(it, !!note) : '';
         continue;
       }
       const [, before, inside, after] = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(text.replaceAll(OBJECT, ''))!;

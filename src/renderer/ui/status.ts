@@ -67,12 +67,13 @@ export class StatusBar {
   private readonly clock = h('span.bar-clock');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(act: (id: string) => void) {
+  /** `over` is what lies over the line, when there is something to choose from. */
+  constructor(act: (id: string) => void, over: HTMLElement) {
     this.name.onclick = () => act('files');
     this.words.onclick = () => act('count');
     this.words.append(this.spark, this.count);
     const fox = h('button.bar-fox', { tabIndex: -1, title: t('status.fox'), onclick: () => act('fox') }, FOX_IN_TEXT);
-    this.dom = h('div.bar', null, h('div.bar-left', null, this.mode, this.name, this.pending, this.message), this.command, h('div.bar-right', null, this.words, fox, this.clock));
+    this.dom = h('div.bar', null, h('div.bar-left', null, this.mode, this.name, this.pending, this.message), this.command, over, h('div.bar-right', null, this.words, fox, this.clock));
     this.tick();
     setInterval(() => this.tick(), 5000);
   }

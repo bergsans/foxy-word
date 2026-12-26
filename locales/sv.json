@@ -17,7 +17,8 @@
     "folder": "Mapp",
     "settings": "Inställningar",
     "fox": "Fråga räven",
-    "back": "Tillbaka till texten"
+    "back": "Tillbaka till texten",
+    "noText": "Ingen text är öppen."
   },
   "menu": {
     "title": "Meny",
@@ -30,6 +31,7 @@
       "save": "Spara",
       "clips": "Urklipp",
       "pdf": "PDF",
+      "split": "Bredvid",
       "headings": "Rubriker",
       "grep": "Sök i alla",
       "changes": "Ändringar",
@@ -47,6 +49,7 @@
       "quote": "Citat",
       "bullet": "Lista",
       "number": "Numrerad",
+      "note": "Not",
       "indent-style": "Indrag",
       "align-left": "Vänster",
       "align-center": "Centrera",
@@ -94,6 +97,7 @@
       "folder": "ny mapp",
       "rename": "byt namn",
       "trash": "släng",
+      "beside": "bredvid",
       "filter": "filtrera",
       "text": "till texten"
     },
@@ -119,11 +123,23 @@
     "saved_other": "{{count}} filer sparade.",
     "unchanged": "Allt är redan sparat."
   },
+  "halves": {
+    "close": "Stäng halvan, texten är kvar (:q)"
+  },
+  "notes": {
+    "footnote": "Fotnot {{number}}",
+    "endnote": "Slutnot {{number}}",
+    "write": "Skriv noten här …",
+    "back": "till texten",
+    "noMark": "Noten har inget märke i texten.",
+    "nowhere": "Här finns ingen text som en not kan höra till."
+  },
   "headings": {
     "title": "Rubriker",
     "search": "Sök bland rubrikerna",
     "none": "Texten har inga rubriker.",
-    "last": "Det finns ingen rubrik till åt det hållet."
+    "last": "Det finns ingen rubrik till åt det hållet.",
+    "stays": "Det finns inget avsnitt att flytta förbi åt det hållet."
   },
   "grep": {
     "title_one": "{{count}} ställe med ”{{pattern}}” i {{folder}}",
@@ -265,6 +281,8 @@
     "untitled": "Utan namn",
     "saved_one": "{{name}} sparad, {{count}} ord.",
     "saved_other": "{{name}} sparad, {{count}} ord.",
+    "savedIn_one": "{{name}} sparad i {{folder}}/, {{count}} ord.",
+    "savedIn_other": "{{name}} sparad i {{folder}}/, {{count}} ord.",
     "notSaved": "Det gick inte att spara: {{reason}}",
     "lost": "{{kind}} kan inte bära med sig {{what}}.",
     "unread": "Det här finns i filen men går inte att visa här: {{what}}.",
@@ -293,6 +311,8 @@
     "indent": "Nya stycken börjar med indrag, som i en bok.",
     "blankLine": "Blankrad mellan styckena, som i ett brev.",
     "count": "{{words}}, {{characters}}, {{paragraphs}}. Tar {{minutes}} att läsa.",
+    "lookUp": "Slår upp ”{{word}}” på {{where}}.",
+    "lookUpHere": "Slår upp ”{{word}}” i ordboken.",
     "characters_one": "{{count}} tecken",
     "characters_other": "{{count}} tecken",
     "paragraphs_one": "{{count}} stycke",
@@ -398,7 +418,8 @@
     "allFiles": "Alla filer",
     "word": "Word-dokument",
     "oldWord": "Word 97–2003",
-    "addWord": "Lägg till ”{{word}}” i ordlistan"
+    "addWord": "Lägg till ”{{word}}” i ordlistan",
+    "lookUp": "Slå upp ”{{word}}”"
   },
   "bar": {
     "about": "Om Foxy Word",
@@ -429,10 +450,12 @@
     "selectAll": "Markera allt",
     "find": "Sök",
     "count": "Räkna ord",
+    "lookUp": "Slå upp ordet",
     "grammar": "Granska grammatiken",
     "format": "Format",
     "bulletList": "Punktlista",
     "numberedList": "Numrerad lista",
+    "note": "Fotnot",
     "font": "Typsnitt …",
     "indentStyle": "Indrag eller blankrad",
     "pageBreak": "Sidbrytning",
@@ -442,6 +465,7 @@
     "smaller": "Mindre text",
     "usualSize": "Vanlig storlek",
     "beside": "PDF bredvid texten",
+    "split": "Två texter bredvid varandra",
     "nextTheme": "Byt tema",
     "window": "Fönster",
     "nextTab": "Nästa flik",
@@ -754,6 +778,10 @@
     "formatprg": {
       "label": "Kommando för gq",
       "help": "Texten skickas genom det här kommandot när du formaterar med gq. Tomt betyder att gq bryter raderna."
+    },
+    "keywordprg": {
+      "label": "Ordbok för K",
+      "help": "En adress där %s är ordet, eller ett kommando. Tomt betyder svenska.se för svenska ord. För engelska är det Macens ordbok, eller Wiktionary på andra datorer."
     },
     "aftersave": {
       "label": "Kör efter att jag sparat",

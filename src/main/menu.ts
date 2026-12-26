@@ -31,14 +31,14 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       submenu: [
         item(t('bar.undo'), 'undo', 'CmdOrCtrl+Z'), item(t('bar.redo'), 'redo', 'CmdOrCtrl+Shift+Z'), line,
         { label: t('bar.cut'), role: 'cut' }, { label: t('bar.copy'), role: 'copy' }, { label: t('bar.paste'), role: 'paste' }, item(t('bar.selectAll'), 'select-all', 'CmdOrCtrl+A'), line,
-        item(t('bar.find'), 'search', 'CmdOrCtrl+F'), item(t('bar.count'), 'count'), line, item(t('bar.grammar'), 'grammar', 'CmdOrCtrl+Shift+G'),
+        item(t('bar.find'), 'search', 'CmdOrCtrl+F'), item(t('bar.count'), 'count'), line, item(t('bar.lookUp'), 'look-up'), item(t('bar.grammar'), 'grammar', 'CmdOrCtrl+Shift+G'),
       ],
     },
     {
       label: t('bar.format'),
       submenu: [
         item(t('menu.items.bold'), 'bold', 'CmdOrCtrl+B'), item(t('menu.items.italic'), 'italic', 'CmdOrCtrl+I'), item(t('menu.items.underline'), 'underline', 'CmdOrCtrl+U'), item(t('menu.items.strike'), 'strike'), item(t('menu.items.highlight'), 'highlight'), line,
-        item(t('menu.items.h1'), 'h1'), item(t('menu.items.h2'), 'h2'), item(t('menu.items.h3'), 'h3'), item(t('menu.items.body'), 'body'), item(t('menu.items.quote'), 'quote'), item(t('bar.bulletList'), 'bullet'), item(t('bar.numberedList'), 'number'), line,
+        item(t('menu.items.h1'), 'h1'), item(t('menu.items.h2'), 'h2'), item(t('menu.items.h3'), 'h3'), item(t('menu.items.body'), 'body'), item(t('menu.items.quote'), 'quote'), item(t('bar.bulletList'), 'bullet'), item(t('bar.numberedList'), 'number'), item(t('bar.note'), 'note', 'CmdOrCtrl+Alt+F'), line,
         item(t('bar.font'), 'font'), item(t('bar.indentStyle'), 'indent-style'), item(t('bar.pageBreak'), 'page-break', 'CmdOrCtrl+Enter'), line, item(t('bar.script'), 'scripts'),
       ],
     },
@@ -46,7 +46,7 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       label: t('bar.view'),
       submenu: [
         item(t('bar.larger'), 'zoom-in', 'CmdOrCtrl+Plus'), item(t('bar.smaller'), 'zoom-out', 'CmdOrCtrl+-'), item(t('bar.usualSize'), 'zoom-reset', 'CmdOrCtrl+0'), line,
-        item(t('bar.beside'), 'pdf'), item(t('bar.nextTheme'), 'theme'), item(t('menu.items.focus'), 'focus'), item(t('menu.items.spell'), 'spell'), { label: t('menu.items.fullscreen'), role: 'togglefullscreen' },
+        item(t('bar.beside'), 'pdf'), item(t('bar.split'), 'split'), item(t('bar.nextTheme'), 'theme'), item(t('menu.items.focus'), 'focus'), item(t('menu.items.spell'), 'spell'), { label: t('menu.items.fullscreen'), role: 'togglefullscreen' },
       ],
     },
     ...(mac ? [{ label: t('bar.window'), role: 'windowMenu', submenu: [{ label: t('bar.minimize'), role: 'minimize' }, { label: t('bar.zoom'), role: 'zoom' }, line, item(t('bar.nextTab'), 'next-tab', 'Ctrl+Tab'), item(t('bar.previousTab'), 'previous-tab', 'Ctrl+Shift+Tab'), line, { label: t('bar.front'), role: 'front' }] } as MenuItemConstructorOptions] : []),

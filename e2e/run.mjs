@@ -31,7 +31,7 @@ async function begin(file, rc = 'set nofullscreen\nset theme=acme\nset language=
   await page.setViewportSize?.({ width: 1280, height: 820 });
   return {
     app, page, home, problems,
-    text: () => page.evaluate(() => [...document.querySelectorAll('.cm-line')].map((line) => line.textContent).join('\n')),
+    text: () => page.evaluate(() => [...document.querySelectorAll('.half.is-current .half-text .cm-line')].map((line) => line.textContent).join('\n')),
     mode: () => page.locator('.bar-mode').textContent(),
     message: () => page.locator('.bar-message').textContent(),
     async keys(keys) {
@@ -551,13 +551,7 @@ const tests = {
     await it.keys('jj');
     assert.deepEqual((await lines()).slice(0, 1), ['Hatten.1 Räven.kant']);
     assert.deepEqual(await it.page.locator('.md-note').allTextContents(), ['1', 'kant', '1', 'kant']);
-    // Tab does not leave the command line.
-    await it.keys(':');
-    await it.page.keyboard.type('se');
-    await it.page.keyboard.press('Tab');
-    await it.page.keyboard.type('t noconceal');
-    await it.page.keyboard.press('Enter');
-    await it.page.waitForTimeout(200);
+    await it.command('set noconceal');
     assert.equal((await lines())[0], 'Hatten.[^1] Räven.[^kant]');
     // Word has numbers of its own for them in the file, and shows others.
     await it.command(`e ${join(process.cwd(), 'test/fixtures/pandoc.docx')}`);
@@ -565,6 +559,217 @@ const tests = {
     await it.keys('G');
     assert.equal(await note.textContent(), '1');
     assert.equal(await note.getAttribute('title'), 'Fotnotens text med kursiv.');
+    await it.end();
+  },
+
+  async 'writes notes'() {
+    const it = await begin();
+    const foot = () => it.page.locator('.foot .cm-line').allTextContents();
+    const file = async (name) => {
+      await it.command(`w ${join(it.home, name)}`);
+      return readFile(join(it.home, name), 'utf8');
+    };
+    // In Markdown it is at the end of the text, and the same keys lead there and back.
+    await it.keys('miHatten var ny. Han hade köpt den av en ekorre.<Esc>0');
+    await it.keys('<Space>NPå auktion.<Esc>');
+    assert.equal(await file('a.md'), 'Hatten[^1] var ny. Han hade köpt den av en ekorre.\n\n[^1]: På auktion.');
+    await it.keys('<Space>N');
+    await it.keys('$<Space>N');
+    await it.keys('Den var röd.');
+    await it.keys('<Control+Alt+f>');
+    await it.keys(' Mer.<Esc>');
+    assert.equal(await file('b.md'), 'Hatten[^1] var ny. Han hade köpt den av en ekorre.[^2] Mer.\n\n[^1]: På auktion.\n[^2]: Den var röd.');
+    // In DOC it has a place of its own at the foot of the page, and nothing is lost on the way there.
+    await it.command(`w ${join(it.home, 'a.docx')}`);
+    await it.command(`e ${join(it.home, 'a.docx')}`);
+    assert.deepEqual(await it.page.locator('.fw-object-note').allTextContents(), ['1', '2']);
+    await it.keys('gg0fk<Space>N');
+    assert.equal(await it.page.locator('.foot-name').textContent(), 'Fotnot 2');
+    await it.keys('En lång historia.');
+    await it.page.screenshot({ path: `${shots}/note.png` });
+    await it.keys('<Esc>0w<Space>iiw');
+    assert.equal(await it.mode(), 'NORMAL');
+    await it.keys('<Esc>');
+    assert.equal(await it.page.locator('.foot').isVisible(), false);
+    assert.deepEqual(await it.page.locator('.fw-object-note').allTextContents(), ['1', '2', '3']);
+    // From the mark to the note, with the mouse as well. All that was done to it is one step to undo.
+    await it.page.locator('.fw-object-note').first().click();
+    assert.deepEqual(await foot(), ['På auktion.']);
+    await it.keys('A Dyrt.<Esc><Esc>u');
+    await it.keys('<Space>N');
+    assert.deepEqual(await foot(), ['På auktion.']);
+    await it.command('q');
+    // A note without words goes away again.
+    await it.keys('$<Space>N');
+    assert.equal(await it.page.locator('.fw-object-note').count(), 4);
+    await it.keys('<Esc><Esc>');
+    assert.equal(await it.page.locator('.fw-object-note').count(), 3);
+    assert.equal(await file('c.md'), 'Hatten[^1] var ny. Han hade köpt[^2] den av en ekorre.[^3] Mer.\n\n[^1]: På auktion.\n\n[^2]: En *lång* historia.\n\n[^3]: Den var röd.\n');
+    await it.command('q!');
+    await it.end();
+  },
+
+  async 'has two texts beside each other'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    await writeFile(join(home, 'hatten.sv.md'), '# Hatten\n\nDen var röd.\n');
+    await writeFile(join(home, 'hatten.en.md'), '# The Hat\n\nIt was red.\n');
+    const it = await begin(join(home, 'hatten.sv.md'), undefined, home);
+    const halves = () => it.page.locator('.half').evaluateAll((all) => all.map((half) => `${half.classList.contains('is-current') ? '*' : ''}${half.querySelector('.half-name').textContent}: ${[...half.querySelectorAll('.half-text .cm-line')].map((line) => line.textContent).join('|')}`));
+    await it.command('vs hatten.en');
+    assert.deepEqual(await halves(), ['hatten.sv.md: # Hatten||Den var röd.|', '*hatten.en.md: # The Hat||It was red.|']);
+    await it.page.screenshot({ path: `${shots}/halves.png` });
+    // From one to the other, with the keys and the mouse. What is written goes where one is.
+    await it.keys('<Control+w>hGkA Och sned.<Esc>');
+    await it.keys('<Control+w>wGkA And crooked.<Esc>');
+    await it.command('wa');
+    assert.equal(await readFile(join(home, 'hatten.sv.md'), 'utf8'), '# Hatten\n\nDen var röd. Och sned.\n');
+    assert.equal(await readFile(join(home, 'hatten.en.md'), 'utf8'), '# The Hat\n\nIt was red. And crooked.\n');
+    const [first] = await it.page.locator('.half').all();
+    await first.locator('.cm-line').first().click();
+    assert.match((await halves())[0], /^\*/);
+    assert.equal(await it.mode(), 'INSERT');
+    await it.keys('<Esc>');
+    // The names at the top say what is seen, and another text comes into the half that one is in.
+    assert.equal(await it.page.locator('.tab.is-shown').count(), 1);
+    await it.command('e tredje.md');
+    assert.deepEqual((await halves()).map((half) => half.split(':')[0]), ['*tredje.md', 'hatten.en.md']);
+    await it.keys('gt');
+    assert.match((await halves())[1], /^\*hatten\.en/, 'one that is seen already is only gone to');
+    // The same text in both: what is written in one is in the other, and can be undone in either.
+    await it.command('only');
+    await it.command('vs');
+    await it.keys('GkA Yes.<Esc>');
+    assert.deepEqual(await halves(), ['hatten.en.md*', '*hatten.en.md*'].map((name) => `${name}: The Hat||It was red. And crooked. Yes.|`));
+    await it.keys('<Control+w>hu');
+    assert.deepEqual(await halves(), ['*hatten.en.md', 'hatten.en.md'].map((name) => `${name}: The Hat||It was red. And crooked.|`));
+    // `:q` closes the half, and the text is still open.
+    await it.command('q');
+    assert.equal(await it.page.locator('.half').count(), 1);
+    assert.equal(await it.page.locator('.tab').count(), 3);
+    await it.command('vnew');
+    await it.keys('iNy.<Esc>');
+    assert.match((await halves())[1], /^\*Utan namn\*: Ny\.$/);
+    await it.keys('<Control+w>o');
+    assert.equal(await it.page.locator('.half').count(), 1);
+    assert.equal(await it.text(), 'Ny.');
+    await it.end();
+  },
+
+  async 'does what Vim does on the first page as well'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const folder = join(home, 'texter');
+    await mkdir(join(folder, 'Kapitel'), { recursive: true });
+    for (const [name, text] of [['räven.md', 'En räv.\n'], ['2026-12-22-odysseus.md', 'Vid masten.\n'], ['Kapitel/01-tangenten.md', '# Tangenten\n'], ['Kapitel/02-regnet.md', '# Regnet\n\nEn räv i regn.\n']]) await writeFile(join(folder, name), text);
+    const first = await begin([join(folder, 'räven.md'), join(folder, '2026-12-22-odysseus.md')], undefined, home);
+    await first.end();
+    const it = await begin(undefined, undefined, home);
+    const focus = () => it.page.evaluate(() => document.activeElement.querySelector('.start-name, .sheet-tag b')?.textContent ?? document.activeElement.className);
+    const line = () => it.page.locator('.bar-command input').inputValue();
+    const offered = () => it.page.locator('.bar-wild:not([hidden]) .wild').allTextContents();
+    const tab = async (key = 'Tab') => {
+      await it.page.keyboard.press(key);
+      await it.page.waitForTimeout(120);
+      return line();
+    };
+    await it.keys('jj');
+    assert.equal(await focus(), '2026-12-22-odysseus.md');
+    await it.keys('kk');
+    assert.match(await focus(), /sheet-md|MD/);
+    await it.keys('l');
+    assert.match(await focus(), /sheet-docx|DOC/);
+    // The menu has what there is to do without a text.
+    await it.keys('<Space>');
+    assert.deepEqual(await it.page.locator('.tag kbd').allTextContents(), ['e', '/', 't', 'F', ',', '?']);
+    await it.keys('<Esc>');
+    // Tab goes through what there is in the folder that one was in last, and into the ones below it.
+    await it.keys(':');
+    await it.page.keyboard.type('e ');
+    assert.equal(await tab(), 'e Kapitel/');
+    assert.deepEqual(await offered(), ['Kapitel/', '2026-12-22-odysseus.md', 'räven.md']);
+    await it.page.screenshot({ path: `${shots}/complete.png` });
+    assert.equal(await tab(), 'e 2026-12-22-odysseus.md');
+    await tab('Shift+Tab');
+    assert.equal(await tab('Shift+Tab'), 'e ', 'what one had written oneself');
+    await it.page.keyboard.type('Ka');
+    assert.deepEqual(await offered(), []);
+    assert.equal(await tab(), 'e Kapitel/');
+    await tab();
+    assert.equal(await tab(), 'e Kapitel/02-regnet.md');
+    await it.keys('<CR>');
+    await it.page.waitForTimeout(400);
+    assert.equal(await it.text(), '# Regnet\n\nEn räv i regn.\n');
+    assert.equal(await it.page.locator('.start').isVisible(), false);
+    // What needs a text says so, and leaves the keyboard where it was.
+    await it.keys('<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.command('w');
+    assert.equal(await it.message(), 'Ingen text är öppen.');
+    await it.command('nonsens');
+    assert.match(await it.message(), /nonsens finns inte/);
+    await it.command('grep räv');
+    await it.page.waitForSelector('.modal-hits');
+    await it.keys('<Esc>');
+    await it.command('q');
+    assert.equal(await it.text(), '# Regnet\n\nEn räv i regn.\n', 'back to what is open');
+    // A text without a place of its own ends up where one is, and one is told where that was.
+    await it.command('enew');
+    await it.keys('iHej.<Esc>');
+    await it.command('w ny');
+    assert.equal(await it.message(), 'ny.md sparad i Kapitel/, 1 ord.');
+    assert.equal(await readFile(join(folder, 'Kapitel', 'ny.md'), 'utf8'), 'Hej.');
+    await it.keys(':');
+    await it.page.keyboard.type('set thEME=');
+    await tab();
+    await it.keys('<Esc>:');
+    await it.page.keyboard.type('set th');
+    assert.equal(await tab(), 'set theme=');
+    await tab();
+    assert.equal(await tab(), 'set theme=acme');
+    await it.keys('<Esc>');
+    await it.end();
+  },
+
+  async 'looks up words'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const file = join(home, 'a.md');
+    await writeFile(file, 'Problemet var hatten, although nobody knew.\n\n    kod\n');
+    const it = await begin(file, undefined, home);
+    await it.app.evaluate(({ shell, Menu }) => {
+      globalThis.opened = [];
+      shell.openExternal = async (url) => void globalThis.opened.push(url);
+      Menu.prototype.popup = function () { globalThis.shown = this; };
+    });
+    const opened = async () => {
+      await it.page.waitForTimeout(200);
+      return it.app.evaluate(() => globalThis.opened.splice(0));
+    };
+    await it.keys('fhK');
+    assert.deepEqual(await opened(), ['https://svenska.se/?q=hatten']);
+    assert.equal(await it.message(), 'Slår upp ”hatten” på svenska.se.');
+    await it.keys('wK');
+    assert.match((await opened())[0], /^(dict:|https:\/\/en\.wiktionary\.org\/).*although$/);
+    await it.keys('0v2eK');
+    assert.deepEqual(await opened(), ['https://svenska.se/?q=Problemet%20var']);
+    assert.equal(await it.mode(), 'NORMAL');
+    // With the mouse, the word under it and not the one that the cursor is on.
+    const { x, y } = await it.page.evaluate(() => {
+      const node = document.querySelector('.cm-line').firstChild;
+      const range = document.createRange();
+      range.setStart(node, 1);
+      range.setEnd(node, 3);
+      const { left, top, height } = range.getBoundingClientRect();
+      return { x: left, y: top + height / 2 };
+    });
+    await it.page.mouse.click(x, y, { button: 'right' });
+    await it.page.waitForTimeout(200);
+    await it.app.evaluate(() => globalThis.shown.items.find(({ label }) => label === 'Slå upp ”problemet”').click());
+    assert.deepEqual(await opened(), ['https://svenska.se/?q=problemet']);
+    // A command of one's own says what it has to say below the text.
+    await it.command(process.platform === 'win32' ? 'set keywordprg=echo' : 'set keywordprg="echo %s | tr a-z A-Z"');
+    await it.keys('<Esc>0fhK');
+    await it.page.waitForSelector('.out:not([hidden])');
+    if (process.platform !== 'win32') assert.equal(await it.page.locator('.out-body').textContent(), 'HATTEN');
+    assert.deepEqual(await opened(), []);
     await it.end();
   },
 
@@ -637,11 +842,18 @@ const tests = {
     await it.command('q!');
     await it.keys('<Space>n');
     await it.page.waitForSelector('.start:not([hidden])');
-    await it.keys('di# Rubrik\nVanlig text.\n> Citat.<Esc>gg');
-    await it.keys('<Alt+ArrowDown><Alt+ArrowDown>');
-    assert.deepEqual(await it.page.locator('.cm-line').evaluateAll((all) => all.map((each) => `${/p-(h1|quote)/.exec(each.className)?.[1] ?? ''} ${each.textContent}`)), [' Vanlig text.', 'quote Citat.', 'h1 Rubrik']);
+    await it.keys('diVanlig text.\nMer.\n# Hatten\nEtt.\n# Regnet\n> Citat.<Esc>gg');
+    const looks = () => it.page.locator('.cm-line').evaluateAll((all) => all.map((each) => `${/p-(h1|quote)/.exec(each.className)?.[1] ?? ''} ${each.textContent}`));
+    await it.keys('<Alt+ArrowDown>');
+    assert.deepEqual((await looks()).slice(0, 2), [' Mer.', ' Vanlig text.']);
     await it.keys('u');
-    assert.deepEqual(await it.page.locator('.cm-line').evaluateAll((all) => all.map((each) => `${/p-(h1|quote)/.exec(each.className)?.[1] ?? ''} ${each.textContent}`)), [' Vanlig text.', 'h1 Rubrik', 'quote Citat.']);
+    // A heading takes everything under it along, past the next one that is as large.
+    await it.keys('3G<Alt+ArrowDown>');
+    assert.deepEqual(await looks(), [' Vanlig text.', ' Mer.', 'h1 Regnet', 'quote Citat.', 'h1 Hatten', ' Ett.']);
+    await it.keys('<Alt+ArrowDown>');
+    assert.match(await it.message(), /^Det finns inget avsnitt att flytta förbi/);
+    await it.keys('u');
+    assert.deepEqual(await looks(), [' Vanlig text.', ' Mer.', 'h1 Hatten', ' Ett.', 'h1 Regnet', 'quote Citat.']);
     await it.end();
   },
 

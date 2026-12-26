@@ -373,7 +373,7 @@ export function writeRtf(parts: Readonly<Record<string, Uint8Array>>, pictures: 
             const kind = each.name === 'w:footnoteReference' ? 'footnote' : 'endnote';
             const note = all(notes[kind], `w:${kind}`).find((n) => n.attrs['w:id'] === each.attrs['w:id']);
             flush();
-            out += `{\\plain${how}\\chftn{\\footnote${kind === 'endnote' ? '\\ftnalt' : ''}${note ? elsewhere(related(`${kind}s`)!, () => blocks(note, 0)) : ''}}}`;
+            out += `{\\plain${how}\\chftn{\\footnote${kind === 'endnote' ? '\\ftnalt' : ''}${note ? elsewhere(related(`${kind}s`)!, () => blocks(note, 0, '')) : ''}}}`; // An end after the last paragraph would be one more, with nothing in it.
             break;
           }
           case 'w:commentReference': lost.add('comments'); break;

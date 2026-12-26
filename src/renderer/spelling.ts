@@ -70,6 +70,10 @@ export class Checker {
     if (found) return found === 'sv-SE' ? 'sv' : found === 'en-GB' ? 'en' : undefined;
     return this.leaning(text) ?? otherwise;
   }
+  /** The language of one word, in a text that is in `main`. */
+  tongueOfWord(word: string, main: Tongue): Tongue {
+    return this.speller?.tongueOf(word, main) ?? main;
+  }
   /** Which of the two languages these words belong to, when they are not in both. */
   leaning(text: string): Tongue | undefined {
     if (!this.speller) return undefined;
