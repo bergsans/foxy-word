@@ -47,7 +47,7 @@ describe('searching every text in a folder', () => {
   copyFileSync('test/fixtures/article.pdf', join(folder, 'article.pdf'));
   const look = async (pattern: string, more: Partial<GrepRequest> = {}) => {
     const found = await grep({ folder, pattern, capitals: 'smart', flags: [], globs: [], unsaved: [], ...more });
-    return found.ok ? found.hits.map(({ path, line, from, before, match, after }) => `${relative(folder, path)}:${line}:${from} ${before.slice(-8)}[${match}]${after.slice(0, 8)}`) : found.message;
+    return found.ok ? found.hits.map(({ path, line, from, before, match, after }) => `${relative(folder, path).replaceAll('\\', '/')}:${line}:${from} ${before.slice(-8)}[${match}]${after.slice(0, 8)}`) : found.message;
   };
   it('finds each place, in Word files too', async () => {
     expect(await look('räv')).toEqual([

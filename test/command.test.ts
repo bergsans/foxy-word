@@ -15,9 +15,10 @@ describe.skipIf(process.platform === 'win32')('foxy in the terminal', () => {
   const said = join(home, 'said');
   tool(join(home, 'bin', 'uname'), '#!/bin/sh\necho $SYSTEM\n');
   tool(join(home, 'bin', 'open'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$SAID"\n');
-  tool(join(home, 'linux', 'foxy-word'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$SAID.new"\nmv "$SAID.new" "$SAID"\n');
+  // A Mac and Windows take `linux` and `Linux` for the same folder.
+  tool(join(home, 'program', 'foxy-word'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$SAID.new"\nmv "$SAID.new" "$SAID"\n');
   const app = join(home, 'Applications', 'Foxy Word.app');
-  const inside = { Darwin: join(app, 'Contents', 'Resources', 'foxy'), Linux: join(home, 'linux', 'resources', 'foxy') };
+  const inside = { Darwin: join(app, 'Contents', 'Resources', 'foxy'), Linux: join(home, 'program', 'resources', 'foxy') };
   for (const [system, path] of Object.entries(inside)) {
     mkdirSync(join(path, '..'), { recursive: true });
     cpSync('build/foxy', path);
