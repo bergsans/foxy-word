@@ -2,6 +2,16 @@
 
 The newest version comes first. `foxy --update` fetches it, and tells what has come since the one that you have.
 
+## 0.5.2, 27 December 2026
+
+Several lines that had become one, with a single number in the margin.
+
+- **What looks like a line is one.** Text from other programs, where nothing but line breaks came between the paragraphs, became a single paragraph when it was pasted. Now each of them is a line, in Markdown and in Word documents.
+- **Texts that already have this** are put right when they are opened: Markdown, Word files that Foxy Word has saved, and what has not been saved yet. In a Word file from another program, `:%s/\u2028/\n/g` does it.
+- `Shift+Return` still makes a line break inside a paragraph in a Word document. Twice begins a new paragraph.
+- `.` repeats dashes and ellipses as they were written. Before, `a--b` was repeated as `a-–b`.
+- Hyphens and spaces that nobody can see are left out of what is pasted.
+
 ## 0.5.1, 26 December 2026
 
 Copying and pasting between Foxy Word and other programs, which did not work as it should.

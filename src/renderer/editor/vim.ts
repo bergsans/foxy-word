@@ -21,7 +21,7 @@ import { headingsOf } from './outline';
 import { isRich, metaField, registerFlag, remember, richField, takeDeleted } from './richtext';
 import { ownerOf } from './twins';
 import { nextWrong } from './spelling';
-import { useInsertCheck } from './typing';
+import { useEngine } from './typing';
 
 export type Mode = 'normal' | 'insert' | 'visual' | 'visual line' | 'visual block' | 'replace';
 
@@ -865,7 +865,7 @@ export function setUpVim(theHost: VimHost, keys: MenuKey[]): void {
     if (at !== undefined) cm.cm6.dispatch({ selection: { anchor: at } });
   };
   Object.assign(CodeMirror.commands, { undo: through(undo), redo: through(redo) });
-  useInsertCheck((view) => getCM(view)?.state.vim?.insertMode ?? true);
+  useEngine((view) => getCM(view)?.state.vim?.insertMode ?? true, retype);
 }
 
 export function applyVimSettings(settings: Settings): void {
@@ -900,6 +900,21 @@ export const setEngineOption = (arg: string): string | undefined => {
   const result = name ? Vim.setOption(name, value === undefined ? !no : /^\d+$/.test(value) ? Number(value) : value) : new Error();
   return result instanceof Error ? t('set.unknown', { name: arg }) : undefined;
 };
+
+/** The engine keeps everything that is typed, for the full stop. That should repeat a dash, and not the hyphens that it was made of. */
+function retype(gone: number, come?: string): void {
+  const changes = Vim.getVimGlobalState_().macroModeState.lastInsertModeChanges.changes as (string | { keyName?: string })[];
+  while (gone > 0) {
+    const last = changes.at(-1);
+    // A letter that was taken back is still there, with the key after it.
+    if (typeof last === 'object' && last.keyName === 'Backspace') gone++;
+    else if (typeof last !== 'string') break;
+    else gone -= last.length;
+    changes.pop();
+    if (gone < 0) changes.push((last as string).slice(0, gone));
+  }
+  if (come) changes.push(come);
+}
 
 /**
  * The mark of a note, or a picture, is one strange letter to the engine, and that is what it puts

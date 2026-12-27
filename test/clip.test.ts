@@ -144,8 +144,24 @@ describe('HTML from a word processor', () => {
   });
   it('kept spaces and lines are kept, and two line breaks make a paragraph', () => {
     expect(show(fromHtml('<span style="white-space:pre-wrap;">a  fox\nin a hat\n\nand a pipe</span>'))).toEqual({ text: 'a  fox\nin a hat\nand a pipe', lines: ['body', 'body', 'body'], spans: [] });
-    expect(fromHtml('one<br>two<br><br>three<br>').text).toBe('one\u2028two\nthree');
+    expect(fromHtml('<p>one<br>two<br><br>three<br></p>').text).toBe('one\u2028two\nthree');
     expect(show(fromHtml('<pre>a\n\n  b<br>c</pre>'))).toEqual({ text: 'a\n\n  b\nc', lines: ['code', 'code', 'code', 'code'], spans: [] });
+  });
+  it('every line is a line, unless it is a part of a paragraph', () => {
+    const text = 'The Possibility Hat\nA fox wore it.\nThe badger did not.';
+    const mail = (between: string) => `<div dir="auto">The Possibility Hat${between}A <i>fox</i> wore it.${between}The badger did not.</div>`;
+    for (const between of ['<br>', '<br><br>', '<br>\u200b<br>', '<br><span>&nbsp;</span><br>', '\u2028', '\u2028\u2028', '\u2029']) expect([between, fromHtml(mail(between)).text]).toEqual([between, text]);
+    // Also when there is a paragraph around it, if there is an empty row between them.
+    const page = (between: string) => mail(between).replace('<div dir="auto">', '<p>').replace('</div>', '</p>');
+    for (const between of ['<br><br>', '<br>\ufeff<br><br>', '\u2028\u2028\u2028']) expect([between, fromHtml(page(between)).text]).toEqual([between, text]);
+    expect(fromHtml(page('\u2028')).text).toBe(text.replaceAll('\n', '\u2028'));
+    expect(show(fromHtml('<h2>Hats<br>and pipes</h2>'))).toEqual({ text: 'Hats\u2028and pipes', lines: ['h2'], spans: [] });
+    // A poem that is quoted is one paragraph, and a mail is not.
+    expect(fromHtml('<blockquote>Hats<br>and pipes</blockquote>').text).toBe('Hats\u2028and pipes');
+    expect(fromHtml('<blockquote><div dir="ltr">Hello!<br>Where is my hat?</div></blockquote>')).toMatchObject({ text: 'Hello!\nWhere is my hat?', lines: [{ style: 'quote' }, { style: 'quote' }] });
+    expect(fromHtml('<ul><li><div>Hats<br>and pipes</div></li></ul>').text).toBe('Hats\u2028and pipes');
+    // A row in a table is a line, whatever there is in it.
+    expect(fromHtml('<table><tr><td>A<br>fox<br></td><td>a hat</td></tr><tr><td>A badger</td><td><br></td></tr></table>').text).toBe('A fox\ta hat\nA badger\t');
   });
   it('the second paragraph of an item stands as far in as the first', () => {
     expect(show(fromHtml('<ul><li><p>felt</p><p>or wool</p><ul><li>grey</li></ul></li><li><h3>Straw</h3><p>for summer</p></li></ul>')))

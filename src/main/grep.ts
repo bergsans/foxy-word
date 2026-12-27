@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
-import { decodeText, kindOf } from '../shared/document';
+import { decodeText, inLines, isCode, kindOf } from '../shared/document';
 import { anyQuotes, type GrepRequest, type GrepResult, type Hit } from '../shared/grep';
 import { locale, t } from '../shared/i18n';
 import { docToParts } from '../renderer/formats/doc-read';
@@ -77,7 +77,7 @@ async function textOf(path: string): Promise<string | undefined> {
   try {
     const bytes = new Uint8Array(await readFile(path));
     const kind = kindOf(bytes, path);
-    const text = !bytes.length ? '' : kind === 'docx' ? readDocx(bytes).text : kind === 'doc' ? readParts(docToParts(bytes, new Set())).text : kind === 'rtf' ? readParts(rtfToParts(bytes, new Set())).text : kind === 'text' ? decodeText(bytes) : undefined;
+    const text = !bytes.length ? '' : kind === 'docx' ? readDocx(bytes).text : kind === 'doc' ? readParts(docToParts(bytes, new Set())).text : kind === 'rtf' ? readParts(rtfToParts(bytes, new Set())).text : kind === 'text' ? inLines(decodeText(bytes), isCode(path)) : undefined;
     if (text === undefined) return undefined;
     read.set(path, { modified: info.mtimeMs, text });
     if (read.size > 500) read.delete(read.keys().next().value!);
@@ -104,8 +104,8 @@ export async function grep({ folder, pattern, capitals, flags, globs, unsaved }:
     // Word files, old texts from Windows and what is not saved yet, one after the other in one long text.
     const others = new Set<string>();
     await run(['--files', ...everywhere, ...only(globs.length ? globs : [...TEXTS, ...WORD]), '--', folder], signal, (path) => void ((now.has(path) || WORD.includes(`*${extname(path).toLowerCase()}`)) && others.add(path)));
-    // Lines that are not made of whole characters.
-    await run(['--files-with-matches', '--text', '--invert-match', '--line-regexp', ...everywhere, ...only(globs.length ? globs : TEXTS), '--regexp', '.*', '--', folder], signal, (path) => void (path && others.add(path)));
+    // Lines that are not made of whole characters, or that are more than one line here.
+    await run(['--files-with-matches', '--text', '--invert-match', '--line-regexp', ...everywhere, ...only(globs.length ? globs : TEXTS), '--regexp', '[^\\x{2028}\\x{2029}]*', '--', folder], signal, (path) => void (path && others.add(path)));
     const pieces: { path: string; first: number }[] = [];
     let [text, line] = ['', 1];
     const add = (path: string, piece: string) => {

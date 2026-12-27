@@ -18,7 +18,7 @@ import { lineNumbering } from './numbers';
 import { richText } from './richtext';
 import { spellcheck } from './spelling';
 import { alike } from './twins';
-import { typingKeys, typography } from './typing';
+import { onlyLines, typingKeys, typography } from './typing';
 import { mouseModes, vimMode } from './vim';
 
 export interface Content {
@@ -69,6 +69,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     indentUnit.of('  '),
     EditorState.tabSize.of(4),
     rich ? richText(content.rich ?? plain(1), content.meta!) : content.tex ? latexMode(content.hint) : content.code ? [] : markdownMode(settings.conceal),
+    rich || content.code ? [] : onlyLines,
     // LaTeX has ways of its own to write dashes and quotation marks.
     content.code || content.tex ? [] : typography(hooks.settings),
     placeholder(content.hint ?? ''),

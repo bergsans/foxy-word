@@ -1093,8 +1093,8 @@
       },
       "soft-break": {
         "title": "A line break without a new paragraph",
-        "more": "Shift and Return in insert mode.",
-        "words": "soft line break new line same paragraph poem"
+        "more": "Shift and Return in insert mode. The paragraph still has only one number in the margin. Twice begins a new paragraph. :%s/\\u2028/\\n/g turns all such line breaks in the text into paragraphs.",
+        "words": "soft line break new line same paragraph poem row without number missing"
       },
       "visual": {
         "title": "Select text",

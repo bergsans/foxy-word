@@ -105,6 +105,10 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'TITLE', 'TEMPLATE', 'N
 /** What Word calls the paragraphs that HTML has no name for. */
 const WORDS: Record<string, ParaStyle> = { MsoTitle: 'title', MsoSubtitle: 'subtitle', MsoQuote: 'quote', MsoIntenseQuote: 'quote' };
 const BROKEN = new RegExp(`${SOFT_BREAK} *$`);
+/** Signs that nobody sees, such as those that say where a word can be divided, and the one that stands for something else here. */
+const UNSEEN = new RegExp(`[\u00ad\u200b\ufeff${OBJECT}]`, 'g');
+/** What is one paragraph, however many line breaks there are in it. A mail that is quoted in another is not. */
+const isOne = (el: HTMLElement, tag: string): boolean => /^(?:P|H[1-6]|LI|D[TD]|FIGCAPTION)$/.test(tag) || (tag === 'BLOCKQUOTE' && !el.querySelector('div'));
 /** `[1]`, or another sign for something that is further down on the page. */
 const REFERENCE = /^\s*(?:\[[^\]]{1,8}\]|[\d*†‡§]{1,4}|[a-z])\s*$/i;
 const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'UL', 'OL', 'TABLE', 'TR', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'HR']);
@@ -129,6 +133,8 @@ export function fromHtml(html: string): Slice {
     space: 'folded' | 'kept' | 'code';
     /** In a table, where a row is a line. */
     cell?: boolean;
+    /** In something that is one paragraph. */
+    one?: boolean;
   };
 
   const breakLine = () => (line = undefined);
@@ -139,8 +145,18 @@ export function fromHtml(html: string): Slice {
     lines.push((line = { text: '', para, spans: [] }));
     return line;
   };
+  /** A line break. Inside a paragraph it is soft, but two of them are how many pages begin a new one. */
+  const endLine = (context: Context) => {
+    if (context.cell) {
+      if (line && /\S$/.test(line.text)) line.text += ' ';
+      return;
+    }
+    if (context.space === 'code' && !line) begin(context);
+    if (context.space === 'code' || !context.one || (line && BROKEN.test(line.text))) breakLine();
+    else if (line) line.text += SOFT_BREAK;
+  };
   const write = (text: string, context: Context) => {
-    text = (context.space === 'code' ? text.replace(/\u00a0/g, ' ') : spaces(text)).replaceAll(OBJECT, '');
+    text = (context.space === 'code' ? text.replace(/\u00a0/g, ' ') : spaces(text)).replace(UNSEEN, '');
     if (context.space === 'folded') text = text.replace(/[\t\n\r ]+/g, ' ');
     if (!line) {
       if (context.space !== 'code') text = text.trimStart();
@@ -155,13 +171,13 @@ export function fromHtml(html: string): Slice {
 
   const visit = (node: Node, context: Context) => {
     if (node.nodeType === 3) {
-      const parts = context.space === 'folded' ? [node.nodeValue!] : node.nodeValue!.split(/\r\n?|\n/);
+      const parts = node.nodeValue!.split(context.space === 'folded' ? /[\u2028\u2029]/ : /\r\n?|[\n\u2028\u2029]/);
       parts.forEach((part, i) => {
-        if (i) {
+        if (i && context.space === 'code') {
           breakLine();
           // An empty line is a part of a program. In a text it only stands between two paragraphs.
-          if (context.space === 'code' && part === '' && i < parts.length - 1) begin(context);
-        }
+          if (part === '' && i < parts.length - 1) begin(context);
+        } else if (i) endLine(context);
         write(part, context);
       });
       return;
@@ -170,18 +186,12 @@ export function fromHtml(html: string): Slice {
     const el = node as HTMLElement;
     const tag = (el.tagName ?? '').toUpperCase();
     if (SKIP.has(tag)) return;
-    if (tag === 'BR') {
-      if (context.space === 'code' && !line) begin(context);
-      // Two of them are how many pages begin a new paragraph.
-      if (context.space === 'code' || (line && BROKEN.test(line.text))) breakLine();
-      else if (line) line.text += SOFT_BREAK;
-      return;
-    }
+    if (tag === 'BR') return endLine(context);
     const style = el.style;
     // The browser does not know the words that only Word has.
     const css = el.getAttribute?.('style') ?? '';
     if (style?.display === 'none' || /mso-list:\s*ignore/i.test(css)) return;
-    const next: Context = { ...context, marks: [...context.marks], list: context.list };
+    const next: Context = { ...context, marks: [...context.marks], list: context.list, one: context.one || isOne(el, tag) };
     const [, space] = /white-space(?:-collapse)?:\s*(pre|preserve|break-spaces|normal|nowrap|collapse)/i.exec(css) ?? [];
     if (space && context.space !== 'code') next.space = /^[pb]/i.test(space) ? 'kept' : 'folded';
     const put = (mark: Mark, value = '') => {
@@ -246,7 +256,10 @@ export function fromHtml(html: string): Slice {
     if (tag === 'TD' || tag === 'TH') {
       // Where there is a table in it, this one is only there to put things in their places.
       next.cell = !el.querySelector('table');
-      if (next.cell && (el as HTMLTableCellElement).cellIndex > 0) (line ?? begin(context)).text += '\t';
+      if (next.cell && (el as HTMLTableCellElement).cellIndex > 0) {
+        line ??= begin(context);
+        line.text = line.text.replace(/ ?$/, '\t');
+      }
     }
     for (const child of [...el.childNodes]) visit(child, next);
     if (block) breakLine();

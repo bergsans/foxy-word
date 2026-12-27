@@ -3,7 +3,7 @@
 import { unzipSync } from 'fflate';
 import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
-import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
+import { BLOCK, BODY, nextPara, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { FIRST_INDENT, FIRST_LINE, INLINE_CODE_NAMES, STEP, STYLE_NAMES, text, WORD_NAME } from './docx-common';
 import { all, child, descend, isOn, parseXml, type XmlElement } from './xml';
 
@@ -452,10 +452,11 @@ export function readParts(parts: Record<string, Uint8Array>): RichDocument {
   const lengthOf = (i: number) => lines[i].length;
   const candidates = paras.flatMap((_, i) => (startsWithIndent(paras, lengthOf, i, 'indent') ? [i] : []));
   const indented = candidates.filter((i) => firsts[i]).length;
-  const undecided = /<Application>Foxy Word</.test(text(parts['docProps/app.xml'])) && !gap;
-  const paragraphs: DocMeta['paragraphs'] = (candidates.length ? indented * 2 >= candidates.length : undecided) ? 'indent' : 'space';
+  const ours = /<Application>Foxy Word</.test(text(parts['docProps/app.xml']));
+  const paragraphs: DocMeta['paragraphs'] = (candidates.length ? indented * 2 >= candidates.length : ours && !gap) ? 'indent' : 'space';
   return {
-    text: lines.join('\n'), lines: settled(told, paragraphs), spans,
+    // What was pasted here once became one paragraph with empty rows in it. In a list they are there on purpose, and so they are in the files of others.
+    ...parted(lines.join('\n'), settled(told, paragraphs), (para) => (ours && !para.list ? nextPara(para) : undefined)), spans,
     meta: { font: base.font, size: base.size, original: { ...base }, paragraphs, gap, objects, parts, firstLine: usualFirstLine(documentElement) },
   };
 }

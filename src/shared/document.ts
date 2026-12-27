@@ -9,6 +9,8 @@ export type FileKind = 'text' | 'docx' | 'doc' | 'rtf' | 'html' | 'pdf';
 /** The files that the file panel shows. */
 export const OPENABLE = ['.md', '.markdown', '.mdown', '.txt', '.text', '.docx', '.doc', '.rtf', '.tex', '.latex', '.pdf'];
 export const isLatex = (name: string): boolean => /\.(tex|latex|ltx)$/i.test(name);
+/** Text that is not Markdown: settings, scripts, and files with other endings. */
+export const isCode = (path: string): boolean => !/\.(docx?|rtf|md|markdown|mdown|txt|text|tex|latex|ltx|pdf)$/i.test(path);
 export const formatOf = (kind: FileKind): Format => (kind === 'text' || kind === 'pdf' ? 'md' : 'docx');
 
 export function decodeText(bytes: Uint8Array): string {
@@ -18,6 +20,9 @@ export function decodeText(bytes: Uint8Array): string {
     return new TextDecoder('windows-1252').decode(bytes); // An old text file from Windows.
   }
 }
+
+/** Text with the line endings that are used here. A line separator, which some programs write, ends a line as well, but not in a piece of a program. */
+export const inLines = (text: string, code: boolean): string => text.replace(code ? /\r\n?/g : /\r\n?|[\u2028\u2029]/g, '\n');
 
 /** Goes by what is in the file, since the name is only what somebody has called it. */
 export function kindOf(bytes: Uint8Array, name: string): FileKind {

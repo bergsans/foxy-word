@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { readDocx } from '../src/renderer/formats/docx-read';
 import { writeDocx, obfuscate } from '../src/renderer/formats/docx-write';
@@ -113,6 +113,23 @@ describe('a new file', () => {
     expect(back.meta).toMatchObject({ font: 'Literata', size: 12, paragraphs: 'indent' });
     // Saving it again, now as a file that was opened, changes nothing.
     expect(model(readDocx(writeDocx(back)))).toEqual(model(back));
+  });
+  it('with empty rows inside a paragraph, from the time when pasted lines ended up in one, has several', () => {
+    const text = '\nThe Possibility Hat\u2028\u2028A fox wore it.\u2028He did.\u2028\u2028\u2028The badger did not.';
+    const doc: RichDocument = { text, lines: [BODY, { style: 'body', align: 'center' }], spans: [span(text, 'fox', 'bold'), span(text, 'He did.\u2028\u2028\u2028The', 'italic')], meta: newMeta('ET Book', 'indent') };
+    const mended = readDocx(writeDocx(doc));
+    expect(mended.text).toBe('\nThe Possibility Hat\n\nA fox wore it.\u2028He did.\n\n\nThe badger did not.');
+    expect(mended.lines).toEqual([BODY, ...Array(6).fill({ style: 'body', align: 'center' })]);
+    // It is mended for good when it has been saved.
+    const again = readDocx(writeDocx(mended));
+    expect([again.text, again.lines, marked(again).slice(0, 2)]).toEqual([mended.text, mended.lines, ['bold:fox', 'italic:He did.']]);
+    // In a list, Shift+Enter puts it there.
+    const item: RichDocument = { text: 'A hat\u2028\u2028and a pipe\nA badger', lines: [{ style: 'body', list: 'bullet' }, { style: 'body', list: 'bullet' }], spans: [], meta: doc.meta };
+    expect(readDocx(writeDocx(item)).text).toBe(item.text);
+    // What another program has written is as it was meant to be.
+    const parts = unzipSync(writeDocx(doc));
+    parts['docProps/app.xml'] = new TextEncoder().encode('<Properties><Application>Another Word</Application></Properties>');
+    expect(readDocx(zipSync(parts)).text).toBe(text);
   });
   it('an empty one is still a document', () => {
     const file = writeDocx({ text: '', lines: [BODY], spans: [], meta: newMeta('Literata', 'space') });

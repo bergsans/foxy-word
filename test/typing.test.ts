@@ -1,6 +1,7 @@
+import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import { sentenceAt } from '../src/renderer/editor/focus';
-import { improve } from '../src/renderer/editor/typing';
+import { improve, onlyLines } from '../src/renderer/editor/typing';
 
 /** Types a text one character at a time. */
 const type = (text: string, quotes: 'sv' | 'en' = 'sv', markdown = false) =>
@@ -26,6 +27,15 @@ describe('typographic signs', () => {
     expect(type('---', 'sv', true)).toBe('---');
     expect(type('| --- | :---: |', 'sv', true)).toBe('| --- | :---: |');
     expect(type('ord -- ord', 'sv', true)).toBe('ord – ord');
+  });
+});
+
+describe('a text without form', () => {
+  it('has nothing but lines, whatever way they came there', () => {
+    const state = EditorState.create({ doc: 'A fox', extensions: onlyLines });
+    const { newDoc, newSelection } = state.update({ changes: [{ from: 0, insert: 'Hats\u2028\u2028' }, { from: 5, insert: '\u2029and a\nbadger' }], selection: { anchor: 6 } });
+    expect(newDoc.toString()).toBe('Hats\n\nA fox\nand a\nbadger');
+    expect([newDoc.lines, newSelection.main.head]).toEqual([5, 6]);
   });
 });
 

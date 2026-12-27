@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -61,6 +61,11 @@ describe('searching every text in a folder', () => {
     expect(await look('räv', { flags: ['-w'], capitals: 'same' })).toHaveLength(6);
     expect(await look('räv', { globs: ['*.docx'] })).toHaveLength(2);
     expect(await look('räv', { globs: ['*.tex', '*.js'] })).toEqual(['kapitel/b.tex:1:9 n \\emph{[räv]} i LaTe', 'kod.js:1:0 [räv]()']);
+  });
+  it('counts the lines as they are when the text is open', async () => {
+    put('lines.md', 'A hat.\u2028\u2028A pipe, a weasel.\nA weasel.\n');
+    expect(await look('weasel')).toEqual(['lines.md:3:10 pipe, a [weasel].', 'lines.md:4:2 A [weasel].']);
+    rmSync(join(folder, 'lines.md'));
   });
   it('takes a pattern, and otherwise the words as they stand', async () => {
     expect(await look('^#? ?h?atten|slut\\.$')).toEqual(['kapitel/b.tex:2:0 [Slut.]', 'kapitel/c.docx:1:0 [Hatten]', 'kapitel/c.docx:2:0 [Hatten] hade ti']);

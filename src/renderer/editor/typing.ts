@@ -2,7 +2,7 @@
 // paragraph, and Enter, Tab and Backspace in lists.
 import { insertNewlineAndIndent } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect, StateField, type ChangeSpec, type Extension } from '@codemirror/state';
 import { EditorView, keymap, type Command, type KeyBinding } from '@codemirror/view';
 import { language, type Language } from '../../shared/i18n';
 import { tongueIn } from '../../shared/tongue';
@@ -14,7 +14,9 @@ import { isRich, paraAt, patchRich, setParas } from './richtext';
 
 /** True while the engine is in insert mode. Set from vim.ts. */
 let inserting: (view: EditorView) => boolean = () => true;
-export const useInsertCheck = (check: typeof inserting): void => void (inserting = check);
+/** What the engine keeps of what is typed, for the full stop: takes away the last letters, and adds others. Set from vim.ts. */
+let retype: (gone: number, come?: string) => void = () => {};
+export const useEngine = (check: typeof inserting, write: typeof retype): void => void ([inserting, retype] = [check, write]);
 export const isInserting = (view: EditorView): boolean => inserting(view);
 
 // ---------------------------------------------------------------- typographic signs
@@ -69,6 +71,7 @@ export function typography(settings: () => Settings): Extension {
       if (!better) return false;
       const start = from - better.remove;
       const at = start + better.insert.length;
+      retype(better.remove);
       view.dispatch({
         changes: { from: start, to, insert: better.insert },
         selection: { anchor: at },
@@ -86,11 +89,14 @@ const unimprove: Command = (view) => {
   const last = view.state.field(lastImproved, false);
   if (!last || !inserting(view) || view.state.selection.main.head !== last.at || !view.state.selection.main.empty) return false;
   const from = last.at - last.nice.length;
+  retype(last.nice.length);
   view.dispatch({
     changes: { from, to: last.at, insert: last.typed },
     selection: { anchor: from + last.typed.length },
     userEvent: 'input.type',
   });
+  // The engine keeps the key as well, and that takes a letter away when it is repeated.
+  retype(0, ' ');
   return true;
 };
 
@@ -112,6 +118,7 @@ const paragraphShortcuts = EditorView.inputHandler.of((view, from, to, text) => 
   for (const [pattern, make] of SHORTCUTS) {
     const match = pattern.exec(typed);
     if (!match) continue;
+    retype(typed.length);
     view.dispatch({
       changes: { from: line.from, to: from },
       selection: { anchor: line.from },
@@ -144,11 +151,38 @@ const enter: Command = (view) => {
   return true;
 };
 
+/** A line break inside a paragraph. There are no empty rows in one: after such a row a new paragraph begins. */
 const softBreak: Command = (view) => {
   if (!inserting(view)) return false;
-  view.dispatch(view.state.replaceSelection(isRich(view.state) ? SOFT_BREAK : '\n'), { scrollIntoView: true, userEvent: 'input.type' });
+  const { state } = view;
+  let again = false;
+  const change = state.changeByRange(({ from, to }) => {
+    const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+    const empty = !before || before.endsWith(SOFT_BREAK);
+    const soft = isRich(state) && (!empty || !!paraAt(state, from).list);
+    // The line break that is there already becomes a real one too.
+    const twice = isRich(state) && !soft && !!before;
+    const [start, insert] = [twice ? from - 1 : from, soft ? SOFT_BREAK : twice ? '\n\n' : '\n'];
+    again ||= twice;
+    return { changes: { from: start, to, insert }, range: EditorSelection.cursor(start + insert.length) };
+  });
+  if (again) retype(1);
+  view.dispatch(change, { scrollIntoView: true, userEvent: 'input.type' });
   return true;
 };
+
+/**
+ * A text without form has nothing but lines. What is a line break inside a paragraph in a Word
+ * document, or in another program, ends a line there. Otherwise it only looks like several.
+ */
+export const onlyLines = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged) return tr;
+  const found: ChangeSpec[] = [];
+  tr.changes.iterChanges((_from, _to, at, _end, inserted) => {
+    for (const { index } of inserted.toString().matchAll(/[\u2028\u2029]/g)) found.push({ from: at + index, to: at + index + 1, insert: '\n' });
+  });
+  return found.length ? [tr, { changes: found, sequential: true }] : tr;
+});
 
 const shiftLevel = (by: 1 | -1): Command => (view) => {
   if (!inserting(view)) return false;

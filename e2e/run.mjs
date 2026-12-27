@@ -1304,6 +1304,71 @@ const tests = {
     await it.end();
   },
 
+  async 'makes a line of what looks like one'() {
+    const old = join(shots, 'lines.md');
+    await writeFile(old, 'Hats\u2028\u2028A fox wore one.\u2028\u2028\u2028The badger did not.\n');
+    const it = await begin(old, 'set nofullscreen\nset theme=acme\nset noconceal\n');
+    const lines = () => it.page.locator('.half.is-current .half-text .cm-line').allTextContents();
+    // A text from the time when a line break could end up in a line.
+    const rows = ['Hats', '', 'A fox wore one.', '', '', 'The badger did not.'];
+    assert.deepEqual(await lines(), [...rows, '']);
+    // Shift+Enter is for a line break in a paragraph, and there are no empty rows in a paragraph.
+    await it.keys('<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.keys('d');
+    await it.keys('i');
+    for (const row of ['', ...rows]) {
+      await it.page.keyboard.type(row);
+      if (row !== rows.at(-1)) await it.page.keyboard.press('Shift+Enter');
+    }
+    assert.deepEqual(await lines(), ['', ...rows]);
+    await it.page.keyboard.press('Shift+Enter');
+    await it.page.keyboard.type('Nobody knows why.');
+    assert.equal((await lines()).length, 7);
+    assert.equal(await it.page.locator('.half.is-current .fw-softbreak').count(), 1);
+    // In a text without form that is a line too.
+    await it.keys('<Esc>"ayy<Space>n');
+    await it.page.waitForSelector('.start:not([hidden])');
+    await it.keys('m');
+    await it.keys('"apggdd');
+    assert.deepEqual(await lines(), ['The badger did not.', 'Nobody knows why.']);
+    // From a mail, where nothing but line breaks says what is a line.
+    const mail = '<div dir="auto">Hats<br><br>A <i>fox</i> wore one.<br>\u200b<br><br>The badger did not.</div>';
+    for (const [key, wanted] of [['m', ['Hats', '', 'A *fox* wore one.', '', 'The badger did not.']], ['d', ['Hats', 'A fox wore one.', 'The badger did not.']]]) for (const how of ['p', 'paste']) {
+      await it.keys('<Space>n');
+      await it.page.waitForSelector('.start:not([hidden])');
+      await it.keys(key);
+      await elsewhere(it, rows.join('\n'), mail);
+      if (how === 'p') await it.keys('p');
+      else await menu(it, 'paste');
+      assert.deepEqual([key, how, await lines()], [key, how, wanted]);
+    }
+    await it.end();
+  },
+
+  async 'repeats what was written, and not how it was typed'() {
+    const it = await begin(undefined, 'set nofullscreen\nset theme=acme\nset noconceal\n');
+    const lines = () => it.page.locator('.half.is-current .half-text .cm-line').allTextContents();
+    for (const [i, key] of ['m', 'd'].entries()) {
+      if (i) await it.keys('<Space>n');
+      await it.page.waitForSelector('.start:not([hidden])');
+      await it.keys(key);
+      const add = async (...typed) => {
+        await it.keys('o');
+        for (const each of typed) await (/^[A-Z][A-Za-z+]+$/.test(each) ? it.page.keyboard.press(each) : it.page.keyboard.type(each));
+        await it.keys('<Esc>.');
+        const all = await lines();
+        await it.keys('ggdG');
+        return all.slice(1);
+      };
+      assert.deepEqual(await add('a hat--1890 or so... '), Array(2).fill('a hat–1890 or so… '));
+      assert.deepEqual(await add('a hat---', 'Backspace', ' x'), Array(2).fill('a hat–- x'));
+      assert.deepEqual(await add('a-x', 'Backspace', '-b'), Array(2).fill('a–b'));
+      assert.deepEqual(await add('a hat', 'Shift+Enter', 'Shift+Enter', 'a pipe'), ['a hat', '', 'a pipe', 'a hat', '', 'a pipe']);
+    }
+    await it.end();
+  },
+
   async 'cuts the last lines of a text as whole lines'() {
     const it = await begin();
     for (const key of ['m', 'd']) {

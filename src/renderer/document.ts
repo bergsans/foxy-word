@@ -1,6 +1,6 @@
 // Between the bytes of a file and what the editor holds.
 import { t } from '../shared/i18n';
-import { decodeText, formatOf, isLatex, kindFor, kindOf, newMeta, type DocMeta, type DocObject, type FileKind, type RichDocument } from '../shared/document';
+import { decodeText, formatOf, inLines, isLatex, kindFor, kindOf, newMeta, type DocMeta, type DocObject, type FileKind, type RichDocument } from '../shared/document';
 import type { Settings } from '../shared/options';
 import { BODY, startsWithIndent } from '../shared/rich';
 import type { EditorState } from '@codemirror/state';
@@ -19,8 +19,6 @@ import { rtfToParts } from './formats/rtf-read';
 import { writeRtf } from './formats/rtf-write';
 import { pictureKind, type Lost } from './formats/wordml';
 
-/** Text that is not Markdown: settings, scripts, and files with other endings. */
-export const isCode = (path: string): boolean => !/\.(docx?|rtf|md|markdown|mdown|txt|text|tex|latex|ltx|pdf)$/i.test(path);
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 export const stemOf = (name: string): string => name.replace(/\.[^.]+$/, '');
 
@@ -41,7 +39,7 @@ export function loadDocument(bytes: Uint8Array, name: string, code: boolean, set
   const [found, wanted] = [kindOf(bytes, name), kindFor(name)];
   if (formatOf(found) === 'md') {
     const text = decodeText(bytes);
-    return { content: { format: 'md', code, tex: isLatex(name), text: text.replace(/\r\n?/g, '\n') }, kind: 'text', lost: [], crlf: text.includes('\r\n'), urls: [] };
+    return { content: { format: 'md', code, tex: isLatex(name), text: inLines(text, code) }, kind: 'text', lost: [], crlf: text.includes('\r\n'), urls: [] };
   }
   const lost = new Set<Lost>();
   const document = readWord(bytes, found, settings, lost);

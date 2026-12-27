@@ -1093,8 +1093,8 @@
       },
       "soft-break": {
         "title": "Radbrytning utan nytt stycke",
-        "more": "Skift och Retur i skrivläge.",
-        "words": "mjuk radbrytning ny rad samma stycke dikt"
+        "more": "Skift och Retur i skrivläge. Stycket har ändå bara ett nummer i marginalen. Två gånger börjar ett nytt stycke. :%s/\\u2028/\\n/g gör alla sådana radbrytningar i texten till egna stycken.",
+        "words": "mjuk radbrytning ny rad samma stycke dikt rad utan nummer saknar inget"
       },
       "visual": {
         "title": "Markera text",

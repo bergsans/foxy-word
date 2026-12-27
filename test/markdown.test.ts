@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newMeta } from '../src/shared/document';
-import { OBJECT, SOFT_BREAK } from '../src/shared/rich';
+import { BODY, OBJECT, SOFT_BREAK, type Para } from '../src/shared/rich';
 import { readDocx } from '../src/renderer/formats/docx-read';
 import { writeDocx } from '../src/renderer/formats/docx-write';
 import { fromMarkdown, toMarkdown } from '../src/renderer/formats/markdown';
@@ -92,6 +92,18 @@ describe('writing Markdown', () => {
     '<u>under</u>, <mark>gult</mark> och H<sub>2</sub>O\n',
   ])('gives back what it read: %j', (source) => {
     expect(back(source)).toBe(source);
+  });
+  it('makes two paragraphs of one with an empty row in it', () => {
+    const write = (text: string, para: Para) => toMarkdown({ text, lines: [para], spans: [], meta }).text;
+    const [one, two] = ['A fox\u2028in a hat', 'A fox\u2028\u2028in a hat'];
+    expect([write(one, BODY), write(two, BODY)]).toEqual(['A fox\\\nin a hat\n', 'A fox\n\nin a hat\n']);
+    expect(write(two, { style: 'quote' })).toBe('> A fox\n>\n> in a hat\n');
+    expect(write(two, { style: 'body', list: 'bullet' })).toBe('- A fox\n\n  in a hat\n');
+    expect(write(two, { style: 'h2' })).toBe('## A fox\n\nin a hat\n');
+    // Bold does not go on from one paragraph into the next, and a program has lines of another kind.
+    expect(toMarkdown({ text: two, lines: [BODY], spans: [{ from: 2, to: 9, mark: 'bold', value: '' }], meta }).text).toBe('A **fox**\n\n**in** a hat\n');
+    expect(write(two, { style: 'code' })).toBe('```\nA fox\n\nin a hat\n```\n');
+    expect(read('A *fox<br><br>in* a hat<br>and a coat')).toMatchObject({ text: 'A fox\n\nin a hat\u2028and a coat', lines: [BODY, BODY, BODY] });
   });
   it('protects signs that would mean something', () => {
     for (const said of ['* inte en lista', '1. inte heller', '# ingen rubrik', '5 * 3 * 2', '*stjärnor*', '_streck_', 'snake_case_namn', '<b>tagg', 'a [b](c)', '`tick`', '> pil', 'C:\\[mapp]', '~~våg~~']) {

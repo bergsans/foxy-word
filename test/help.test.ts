@@ -41,6 +41,7 @@ describe('the fox’s knowledge', () => {
     ['uppdatera programmet', 'update'],
     ['styckeindelning', 'indent-style'],
     ['radnummer', 'line-numbers'],
+    ['varför har raden inget nummer', 'soft-break'],
     ['större text', 'zoom'],
     ['lämna helskärm', 'fullscreen'],
   ])('finds an answer to ”%s”', (question, id) => {
@@ -73,6 +74,7 @@ describe('the fox’s knowledge', () => {
     ['get the latest version', 'update'],
     ['blank line between paragraphs', 'indent-style'],
     ['line numbers', 'line-numbers'],
+    ['why does the row have no number', 'soft-break'],
     ['larger text', 'zoom'],
     ['leave full screen', 'fullscreen'],
     ['swedish', 'language'],

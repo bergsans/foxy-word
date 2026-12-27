@@ -99,6 +99,22 @@ export function nextPara(para: Para): Para {
   return para;
 }
 
+/**
+ * A paragraph with an empty row in it looks like two, and this makes it that. `next` says what comes
+ * after such a row, or nothing for a paragraph that is one all the same. Every character stays where it is.
+ */
+export function parted(text: string, lines: readonly Para[], next: (para: Para) => Para | undefined): { text: string; lines: Para[] } {
+  const paras: Para[] = [];
+  const said = text.split('\n').map((line, i) => {
+    const para = lines[i] ?? BODY;
+    const after = next(para);
+    const rows = after ? line.replace(/\u2028[\s\u200b]*\u2028/g, (gap) => gap.replaceAll(SOFT_BREAK, '\n')) : line;
+    paras.push(para, ...new Array<Para>(rows.split('\n').length - 1).fill(after ?? para));
+    return rows;
+  });
+  return { text: said.join('\n'), lines: paras };
+}
+
 /** Drops keys that say nothing, so that paragraphs can be compared and stored small. */
 export function tidyPara(para: { -readonly [K in keyof Para]: Para[K] }): Para {
   const out: Record<string, unknown> = {};

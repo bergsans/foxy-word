@@ -4,7 +4,7 @@ import type { SyntaxNode } from '@lezer/common';
 import type { MarkdownConfig, MarkdownParser } from '@lezer/markdown';
 import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
-import { BLOCK, BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
+import { BLOCK, BODY, nextPara, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { footnotes, frontmatter } from '../editor/markdown';
 import { objectId } from './docx-read';
 import { formulaAt } from './formula';
@@ -256,7 +256,7 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
 
   for (const node of nodes(tree.topNode)) block(node, 'body');
   if (!lines.length) lines.push(BODY);
-  return { text, lines, spans: tidySpans(spans), meta: { ...meta, objects } };
+  return { ...parted(text, lines, afterGap), spans: tidySpans(spans), meta: { ...meta, objects } };
 }
 
 function tableXml(rows: string[][]): string {
@@ -269,6 +269,9 @@ function tableXml(rows: string[][]): string {
     `<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>` +
     `${rows.map((row, i) => `<w:tr>${Array.from({ length: columns }, (_, c) => cell(row[c] ?? '', i === 0)).join('')}</w:tr>`).join('')}</w:tbl>`;
 }
+
+/** There are no empty rows in a paragraph in Markdown. In a list, what comes after one stands as far in as the item. */
+const afterGap = (para: Para): Para | undefined => (para.style === 'code' ? undefined : para.list ? { style: 'body', level: (para.level ?? 0) + 1 } : nextPara(para));
 
 // ---------------------------------------------------------------- formatted text → Markdown
 
@@ -308,7 +311,8 @@ export interface Exported {
 
 /** `picture` says where a picture can be found, seen from the new file. */
 export function toMarkdown(document: RichDocument, picture: (object: DocObject, id: string) => string | undefined = () => undefined): Exported {
-  const { text, lines, meta } = document;
+  const { meta } = document;
+  const { text, lines } = parted(document.text, document.lines, afterGap);
   const lost = new Set<string>();
   const notes = new Map<string, string>();
   const noteNames = noteNumbers(document.spans, meta.objects);
@@ -395,7 +399,7 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
 
   const all = text.split('\n');
   for (let i = 0; i < all.length; i++) {
-    const para = lines[i] ?? BODY;
+    const para = lines[i];
     const [from, to] = [pos, pos + all[i].length];
     pos = to + 1;
     if (para.align && para.align !== 'left' && all[i].trim() !== SCENE_BREAK) lost.add(t('say.lostAlignment'));
@@ -407,7 +411,7 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
         pos += all[i].length + 1;
       }
       const fence = code.some((line) => line.includes('```')) ? '~~~~' : '```';
-      add('code', `${fence}\n${code.join('\n')}\n${fence}`);
+      add('code', `${fence}\n${code.join('\n').replaceAll(SOFT_BREAK, '\n')}\n${fence}`);
       continue;
     }
     if (para.style === 'block') {
