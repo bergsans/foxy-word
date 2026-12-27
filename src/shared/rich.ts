@@ -99,18 +99,26 @@ export function nextPara(para: Para): Para {
   return para;
 }
 
+/** A section ends with the last of the paragraphs that one is divided into. */
+const withoutSection = (para: Para): Para =>
+  para.rest?.includes('<w:sectPr') ? tidyPara({ ...para, rest: para.rest.replace(/<w:sectPr\b.*<\/w:sectPr>|<w:sectPr\b[^>]*\/>/s, '') }) : para;
+
 /**
- * A paragraph with an empty row in it looks like two, and this makes it that. `next` says what comes
- * after such a row, or nothing for a paragraph that is one all the same. Every character stays where it is.
+ * An empty row is a line, and so is what comes after it, however they were written. This is for
+ * paragraphs that have such rows in them. `next` says what the lines after the first one are, or
+ * nothing for a paragraph that may have empty rows. Every character stays where it is.
  */
 export function parted(text: string, lines: readonly Para[], next: (para: Para) => Para | undefined): { text: string; lines: Para[] } {
   const paras: Para[] = [];
   const said = text.split('\n').map((line, i) => {
     const para = lines[i] ?? BODY;
-    const after = next(para);
-    const rows = after ? line.replace(/\u2028[\s\u200b]*\u2028/g, (gap) => gap.replaceAll(SOFT_BREAK, '\n')) : line;
-    paras.push(para, ...new Array<Para>(rows.split('\n').length - 1).fill(after ?? para));
-    return rows;
+    const rows = line.split(SOFT_BREAK);
+    const after = rows.length > 1 ? next(para) : undefined;
+    const isEmpty = (row: string) => !/[^\s\u200b]/.test(row);
+    const ends = rows.slice(1).map((row, n) => (after && (isEmpty(rows[n]) || isEmpty(row)) ? '\n' : SOFT_BREAK));
+    const own = [para, ...ends.filter((end) => end === '\n').map(() => after!)];
+    paras.push(...own.slice(0, -1).map(withoutSection), own[own.length - 1]);
+    return rows.map((row, n) => row + (ends[n] ?? '')).join('');
   });
   return { text: said.join('\n'), lines: paras };
 }
@@ -394,10 +402,7 @@ function followLines(
     const lastIsEmpty = text.line(text.lines).length === 0;
     const rest = b.number > a.number ? lines[b.number - 1] : current;
 
-    if (!nothingBefore && current.rest?.includes('<w:sectPr')) {
-      // A section break belongs to the end of the paragraph, so the first half lets go of it.
-      out[out.length - 1] = tidyPara({ ...current, rest: current.rest.replace(/<w:sectPr\b.*<\/w:sectPr>|<w:sectPr\b[^>]*\/>/s, '') });
-    }
+    if (!nothingBefore) out[out.length - 1] = withoutSection(out[out.length - 1]);
     if (nothingBefore && !(nothingAfter && firstIsEmpty)) {
       // Whole lines were put in above.
       out[out.length - 1] = firstIsEmpty && !brought ? nextPara(current) : (brought?.[0] ?? nextPara(current));

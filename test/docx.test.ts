@@ -65,6 +65,42 @@ describe('what the reader understands', () => {
   });
 });
 
+describe('empty rows in somebody else’s file', () => {
+  const read = (...paragraphs: string[]) => {
+    const parts = unzipSync(open('js'));
+    const said = new TextDecoder().decode(parts['word/document.xml']);
+    parts['word/document.xml'] = new TextEncoder().encode(said.replace(/<w:body>.*<\/w:body>/s, () => `<w:body>${paragraphs.join('')}</w:body>`));
+    return readDocx(zipSync(parts));
+  };
+  const rows = (text: string, about = '') => `<w:p>${about && `<w:pPr>${about}</w:pPr>`}<w:r>${text.split('/').map((row) => `<w:t xml:space="preserve">${row}</w:t>`).join('<w:br/>')}</w:r></w:p>`;
+  it('are lines, and what comes after them is too', () => {
+    expect(read(rows('A hat//A fox wore it.//The badger did not.'), rows(''), rows('Nobody knows why.')).text.split('\n')).toEqual(['A hat', '', 'A fox wore it.', '', 'The badger did not.', '', 'Nobody knows why.']);
+    // Whether they are at the beginning, at the end, or hold something that cannot be seen.
+    expect(read(rows('/A hat/')).text).toBe('\nA hat\n');
+    expect(read(rows('A hat/ \u00a0/A pipe/\u200b/')).text.split('\n')).toEqual(['A hat', ' \u00a0', 'A pipe', '\u200b', '']);
+    // A poem has one paragraph for each verse.
+    expect(read(rows('A fox/in a hat//A badger/in a coat')).text).toBe('A fox\u2028in a hat\n\nA badger\u2028in a coat');
+  });
+  it('do not change what it looks like', () => {
+    const { lines } = read(rows('A hat//A pipe', '<w:pStyle w:val="Heading1"/><w:pageBreakBefore/><w:spacing w:before="240"/><w:ind w:left="720" w:right="360" w:hanging="720"/><w:jc w:val="center"/>'));
+    expect(lines).toEqual([
+      { style: 'h1', align: 'center', rest: '<w:pageBreakBefore/><w:spacing w:before="240"/><w:ind w:left="720" w:right="360" w:hanging="720"/>' },
+      ...Array(2).fill({ style: 'h1', align: 'center', rest: '<w:spacing w:before="240"/><w:ind w:left="720" w:right="360"/>' }),
+    ]);
+    expect(read(rows('One', '<w:ind w:firstLine="400"/>'), rows('Two//Three', '<w:ind w:left="720" w:firstLine="400"/>')).lines.map(({ level, first }) => [level, first])).toEqual([[undefined, true], [1, undefined], [1, undefined], [1, undefined]]);
+  });
+  it('leave the end of a section where it was', () => {
+    const section = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>';
+    const doc = read(rows('A hat//A pipe', `<w:keepNext/>${section}`), rows('A coat'));
+    expect(doc.lines.map(({ rest }) => rest)).toEqual(['<w:keepNext/>', '<w:keepNext/>', `<w:keepNext/>${section}`, undefined]);
+    expect(xml(writeDocx(doc)).match(/<w:p>.*?<\/w:p>/gs)!.map((each) => [each.includes('<w:sectPr'), each.replace(/<[^>]+>/g, '')])).toEqual([[false, 'A hat'], [false, ''], [true, 'A pipe'], [false, 'A coat']]);
+  });
+  it('are left alone in a list, where there would be more items', () => {
+    const list = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+    expect(read(rows('A hat//and a pipe', list), rows('A coat', list)).text).toBe('A hat\u2028\u2028and a pipe\nA coat');
+  });
+});
+
 describe('editing somebody else’s file', () => {
   const edit = (name: string, change: (doc: RichDocument) => Partial<RichDocument>) => {
     const doc = readDocx(open(name));
@@ -114,7 +150,7 @@ describe('a new file', () => {
     // Saving it again, now as a file that was opened, changes nothing.
     expect(model(readDocx(writeDocx(back)))).toEqual(model(back));
   });
-  it('with empty rows inside a paragraph, from the time when pasted lines ended up in one, has several', () => {
+  it('with empty rows inside a paragraph has several', () => {
     const text = '\nThe Possibility Hat\u2028\u2028A fox wore it.\u2028He did.\u2028\u2028\u2028The badger did not.';
     const doc: RichDocument = { text, lines: [BODY, { style: 'body', align: 'center' }], spans: [span(text, 'fox', 'bold'), span(text, 'He did.\u2028\u2028\u2028The', 'italic')], meta: newMeta('ET Book', 'indent') };
     const mended = readDocx(writeDocx(doc));
@@ -126,10 +162,6 @@ describe('a new file', () => {
     // In a list, Shift+Enter puts it there.
     const item: RichDocument = { text: 'A hat\u2028\u2028and a pipe\nA badger', lines: [{ style: 'body', list: 'bullet' }, { style: 'body', list: 'bullet' }], spans: [], meta: doc.meta };
     expect(readDocx(writeDocx(item)).text).toBe(item.text);
-    // What another program has written is as it was meant to be.
-    const parts = unzipSync(writeDocx(doc));
-    parts['docProps/app.xml'] = new TextEncoder().encode('<Properties><Application>Another Word</Application></Properties>');
-    expect(readDocx(zipSync(parts)).text).toBe(text);
   });
   it('an empty one is still a document', () => {
     const file = writeDocx({ text: '', lines: [BODY], spans: [], meta: newMeta('Literata', 'space') });

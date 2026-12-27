@@ -3,7 +3,7 @@
 import { unzipSync } from 'fflate';
 import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
-import { BLOCK, BODY, nextPara, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
+import { BLOCK, BODY, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { FIRST_INDENT, FIRST_LINE, INLINE_CODE_NAMES, STEP, STYLE_NAMES, text, WORD_NAME } from './docx-common';
 import { all, child, descend, isOn, parseXml, type XmlElement } from './xml';
 
@@ -437,6 +437,13 @@ const settled = ({ lines, paras, firsts }: Story, paragraphs: DocMeta['paragraph
 
 export const readDocx = (file: Uint8Array): RichDocument => readParts(unpack(file));
 
+/**
+ * What comes after an empty row in a paragraph looks as it did: it begins where the other rows do,
+ * and on the same page. In a list, a new paragraph would have been a new item.
+ */
+const afterGap = (para: Para): Para | undefined =>
+  para.list ? undefined : tidyPara({ ...para, first: undefined, rest: para.rest?.replace(/<w:pageBreakBefore\b[^>]*>| w:(?:hanging|firstLine)(?:Chars)?="[^"]*"/g, '') });
+
 /** Reads the parts of a Word file, which may come from an older format. */
 export function readParts(parts: Record<string, Uint8Array>): RichDocument {
   const { main, base, gap, story } = readerOf(parts);
@@ -452,11 +459,10 @@ export function readParts(parts: Record<string, Uint8Array>): RichDocument {
   const lengthOf = (i: number) => lines[i].length;
   const candidates = paras.flatMap((_, i) => (startsWithIndent(paras, lengthOf, i, 'indent') ? [i] : []));
   const indented = candidates.filter((i) => firsts[i]).length;
-  const ours = /<Application>Foxy Word</.test(text(parts['docProps/app.xml']));
-  const paragraphs: DocMeta['paragraphs'] = (candidates.length ? indented * 2 >= candidates.length : ours && !gap) ? 'indent' : 'space';
+  // When no paragraph comes right after another, there is still no space to show if the file has none.
+  const paragraphs: DocMeta['paragraphs'] = (candidates.length ? indented * 2 >= candidates.length : !gap) ? 'indent' : 'space';
   return {
-    // What was pasted here once became one paragraph with empty rows in it. In a list they are there on purpose, and so they are in the files of others.
-    ...parted(lines.join('\n'), settled(told, paragraphs), (para) => (ours && !para.list ? nextPara(para) : undefined)), spans,
+    ...parted(lines.join('\n'), settled(told, paragraphs), afterGap), spans,
     meta: { font: base.font, size: base.size, original: { ...base }, paragraphs, gap, objects, parts, firstLine: usualFirstLine(documentElement) },
   };
 }

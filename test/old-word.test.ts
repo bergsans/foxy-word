@@ -86,6 +86,14 @@ describe('RTF, which is what a new .doc holds', () => {
     expect(bytes.every((byte) => byte < 0x80)).toBe(true);
     expect(readParts(rtfToParts(bytes)).text).toBe('Å – 漢字 🦊');
   });
+  it('comes back as it was, but with a line for every empty row', () => {
+    const doc: RichDocument = { text: 'A hat\u2028\u2028A fox wore it.\n\nThe badger did not.', lines: Array(3).fill({ style: 'body' }), spans: [], meta: newMeta('EB Garamond', 'indent') };
+    expect(throughRtf(doc).text.split('\n')).toEqual(['A hat', '', 'A fox wore it.', '', 'The badger did not.']);
+    // No paragraph here comes right after another, so nothing in the text says if they are indented.
+    expect(throughRtf(doc).meta).toMatchObject({ paragraphs: 'indent', gap: 0 });
+    expect(throughRtf({ ...doc, meta: newMeta('EB Garamond', 'space') }).meta).toMatchObject({ paragraphs: 'space', gap: 8 });
+    expect(rtf('{\\rtf1 A hat\\line\\line A fox wore it.\\par\\par The badger did not.}')).toMatchObject({ text: 'A hat\n\nA fox wore it.\n\nThe badger did not.', meta: { paragraphs: 'indent' } });
+  });
   it('says what it cannot carry', () => {
     expect([...writeRtf(writeParts(readDocx(file('libre.docx')))).lost]).not.toContain('objects');
     const lost = new Set<Lost>();

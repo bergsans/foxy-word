@@ -155,7 +155,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.2', files: open ? [`${home}/${open}`] : [],
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.3', files: open ? [`${home}/${open}`] : [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },

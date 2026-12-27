@@ -1326,8 +1326,30 @@ const tests = {
     await it.page.keyboard.type('Nobody knows why.');
     assert.equal((await lines()).length, 7);
     assert.equal(await it.page.locator('.half.is-current .fw-softbreak').count(), 1);
+    await it.keys('<Esc>"ayy');
+    // In a list there can be empty rows in an item, and then it may not be a list any more. When it is opened again, they are lines.
+    for (const ending of ['doc', 'rtf', 'docx']) {
+      await it.keys('<Space>n');
+      await it.page.waitForSelector('.start:not([hidden])');
+      await it.keys('d');
+      await it.keys('i');
+      for (const row of ['- Hats', '', 'A fox wore one.']) {
+        await it.page.keyboard.type(row);
+        if (row !== 'A fox wore one.') await it.page.keyboard.press('Shift+Enter');
+      }
+      await it.keys('<Esc><Space>lo<Esc>o');
+      await it.page.keyboard.type('The badger did not.');
+      await it.keys('<Esc>');
+      const looks = () => it.page.locator('.half.is-current .half-text .cm-content').getAttribute('data-paragraphs');
+      assert.deepEqual([(await lines()).length, await looks()], [3, 'indent']);
+      await it.command(`w! ${join(shots, `lines.${ending}`)}`);
+      await it.page.waitForFunction((name) => document.querySelector('.bar-message').textContent.includes(name), `lines.${ending}`);
+      await it.command('e!');
+      await it.page.waitForFunction(() => document.querySelectorAll('.half.is-current .half-text .cm-line').length > 3);
+      assert.deepEqual([ending, await lines(), await looks()], [ending, ['Hats', '', 'A fox wore one.', '', 'The badger did not.'], 'indent']);
+    }
     // In a text without form that is a line too.
-    await it.keys('<Esc>"ayy<Space>n');
+    await it.keys('<Space>n');
     await it.page.waitForSelector('.start:not([hidden])');
     await it.keys('m');
     await it.keys('"apggdd');

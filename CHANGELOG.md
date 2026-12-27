@@ -2,6 +2,11 @@
 
 The newest version comes first. `foxy --update` fetches it, and tells what has come since the one that you have.
 
+## 0.5.3, 27 December 2026
+
+- **An empty row is always a line**, with a number of its own, and so is the text after it. 0.5.2 only did this with Word files that Foxy Word had saved as `.docx`. Now it is the same with `.doc`, `.rtf` and files from other programs. The file itself is as it was until you save it. A list item can still have empty rows in it.
+- A text that is saved as `.doc` or `.rtf` looks the same when it is opened again. Before, it could get space between the paragraphs that was not there when it was written.
+
 ## 0.5.2, 27 December 2026
 
 Several lines that had become one, with a single number in the margin.

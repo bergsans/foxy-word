@@ -208,7 +208,7 @@ In a Word document the note is written at the foot of the page. In Markdown it i
 | | |
 | --- | --- |
 | `.md`, `.txt` and other plain text | As it is, line endings included. |
-| `.docx` | Typefaces, headings, lists, alignment, indents and notes can be changed. Tables, pictures, comments and everything else are kept in the file exactly as they were. |
+| `.docx` | Typefaces, headings, lists, alignment, indents and notes can be changed. Tables, pictures, comments and everything else are kept in the file exactly as they were. A paragraph with empty rows in it becomes several, so that every line has a number. |
 | `.doc` from Word 97–2003, and `.rtf` | The same, and tables and pictures come along. A `.doc` is saved with RTF in it, which is what Word itself did when others were meant to read it. If a file has something in it that cannot be shown or saved, such as comments or macros, you are told before anything is overwritten. |
 | `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. The PDF lies beside it and is made anew each time you save. |
 | `.pdf` | Opens as LaTeX, and is made from any of the others. More about that below. |
