@@ -39,7 +39,8 @@ export function buildMenu(act: (id: string) => void, recent: () => void): Menu {
       submenu: [
         item(t('menu.items.bold'), 'bold', 'CmdOrCtrl+B'), item(t('menu.items.italic'), 'italic', 'CmdOrCtrl+I'), item(t('menu.items.underline'), 'underline', 'CmdOrCtrl+U'), item(t('menu.items.strike'), 'strike'), item(t('menu.items.highlight'), 'highlight'), line,
         item(t('menu.items.h1'), 'h1'), item(t('menu.items.h2'), 'h2'), item(t('menu.items.h3'), 'h3'), item(t('menu.items.body'), 'body'), item(t('menu.items.quote'), 'quote'), item(t('bar.bulletList'), 'bullet'), item(t('bar.numberedList'), 'number'), item(t('bar.note'), 'note', 'CmdOrCtrl+Alt+F'), line,
-        item(t('bar.font'), 'font'), item(t('bar.indentStyle'), 'indent-style'), item(t('bar.pageBreak'), 'page-break', 'CmdOrCtrl+Enter'), line, item(t('bar.script'), 'scripts'),
+        ...(['left', 'center', 'right', 'justify'] as const).map((align, i) => item(t(`menu.items.align-${align}`), `align-${align}`, mac ? `Cmd+${'LERJ'[i]}` : undefined)), line,
+        item(t('bar.picture'), 'picture'), item(t('bar.font'), 'font'), item(t('bar.indentStyle'), 'indent-style'), item(t('bar.pageBreak'), 'page-break', 'CmdOrCtrl+Enter'), line, item(t('bar.script'), 'scripts'),
       ],
     },
     {

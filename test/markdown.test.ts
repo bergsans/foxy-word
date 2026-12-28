@@ -123,7 +123,7 @@ describe('writing Markdown', () => {
     expect(again.spans.map((s) => [s.mark, again.text.slice(s.from, s.to)])).toEqual([['bold', 'aa bb'], ['italic', 'bb'], ['italic', 'ccc']]);
   });
   it('says what it could not take along', () => {
-    const document = { text: 'mitt\nen\fsida', lines: [{ style: 'body' as const, align: 'center' as const }, { style: 'body' as const }], spans: [{ from: 0, to: 4, mark: 'font' as const, value: 'Go' }], meta };
+    const document = { text: 'mitt\nen\fsida', lines: [{ style: 'body' as const, align: 'justify' as const }, { style: 'body' as const }], spans: [{ from: 0, to: 4, mark: 'font' as const, value: 'Go' }], meta };
     expect(toMarkdown(document).lost).toEqual(['justering', 'typsnitt, storlek och färg', 'sidbrytningar']);
   });
 });

@@ -1,7 +1,9 @@
 // Formatted text as HTML: for the clipboard, and for making PDFs.
-import type { DocMeta, NoteText } from '../../shared/document';
+import type { DocMeta, DocObject, NoteText } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Slice, type Span } from '../../shared/rich';
+import { objectId } from './docx-read';
 import { noteNumbers, noteOf } from './notes';
+import { addressOf, LINE, measure, type Size } from './pictures';
 
 /** The notes come after the text, each with the number that it has there. */
 type Notes = { number: string; said: NoteText }[];
@@ -35,7 +37,7 @@ function inlineHtml(slice: Slice, from: number, to: number, objects?: DocMeta['o
     if (object) {
       const it = objects?.[object.value];
       if (it?.kind === 'note') return numbers?.has(object.value) ? `<sup>${numbers.get(object.value)}</sup>` : '';
-      if (it?.kind === 'image' && it.src) return `<img src="${it.src}"${it.width ? ` style="width:${it.width}pt"` : ''} alt="${escape(it.label ?? '')}">`;
+      if (it?.kind === 'image' && (it.src ?? it.data)) return `<img src="${it.src ?? addressOf(it.data!)}"${it.width ? ` style="width:${it.width}pt"` : ''} alt="${escape(it.label ?? '')}">`;
       if (it?.rows) return `<table>${it.rows.map((row) => `<tr>${row.map((cell) => `<td>${escape(cell)}</td>`).join('')}</tr>`).join('')}</table>`;
       return escape(it?.label ?? '');
     }
@@ -64,6 +66,7 @@ export function toHtml(slice: Slice, meta?: DocMeta, paragraph?: (index: number)
   return out.join('');
 }
 
+const aligned = ({ align }: Para): string => (align && align !== 'left' ? `text-align:${align}` : '');
 function blocksHtml(slice: Slice, objects?: DocMeta['objects'], paragraph?: (index: number) => string | undefined, numbers?: Map<string, string>): string[] {
   const out: string[] = [];
   const open: { tag: string }[] = [];
@@ -86,12 +89,12 @@ function blocksHtml(slice: Slice, objects?: DocMeta['objects'], paragraph?: (ind
         open.push({ tag });
         if (open.length < depth) out.push('<li>');
       }
-      out.push(`<li>${body}`);
+      out.push(`<li${aligned(para) && ` style="${aligned(para)}"`}>${body}`);
       return;
     }
     closeTo(0);
     const tag = BLOCKS[para.style];
-    const styles = [para.align && para.align !== 'left' ? `text-align:${para.align}` : '', para.level ? `margin-left:${para.level * 1.27}cm` : ''].filter(Boolean);
+    const styles = [aligned(para), para.level ? `margin-left:${para.level * 1.27}cm` : ''].filter(Boolean);
     const name = [para.style === 'title' || para.style === 'subtitle' ? para.style : '', paragraph?.(index) ?? ''].filter(Boolean).join(' ');
     out.push(`<${tag}${name ? ` class="${name}"` : ''}${styles.length ? ` style="${styles.join(';')}"` : ''}>${body || '<br>'}</${tag}>`);
   });
@@ -111,7 +114,7 @@ const UNSEEN = new RegExp(`[\u00ad\u200b\ufeff${OBJECT}]`, 'g');
 const isOne = (el: HTMLElement, tag: string): boolean => /^(?:P|H[1-6]|LI|D[TD]|FIGCAPTION)$/.test(tag) || (tag === 'BLOCKQUOTE' && !el.querySelector('div'));
 /** `[1]`, or another sign for something that is further down on the page. */
 const REFERENCE = /^\s*(?:\[[^\]]{1,8}\]|[\d*†‡§]{1,4}|[a-z])\s*$/i;
-const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'UL', 'OL', 'TABLE', 'TR', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'HR']);
+const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'UL', 'OL', 'TABLE', 'TR', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'HR', 'CENTER']);
 
 /**
  * Browsers write a space that would not show as one that cannot be broken. Somebody who writes puts
@@ -120,10 +123,37 @@ const BLOCK = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BL
 const spaces = (text: string): string =>
   text.replace(/\u00a0/g, (space, at: number) => (/^(?:\d\S|\S\d)$/.test(`${text[at - 1] ?? ' '}${text[at + 1] ?? ' '}`) ? space : ' '));
 
+/** What an address in HTML shows. `address`: a better one. */
+export type FindPicture = (address: string) => (Size & { data: Uint8Array; address?: string }) | undefined;
+/** One that has the whole picture in it can be read here. */
+export function inAddress(address: string): ReturnType<FindPicture> {
+  const [, letters] = /^data:image\/[\w.+-]+;base64,([\s\S]+)$/i.exec(address) ?? [];
+  if (!letters) return undefined;
+  try {
+    const data = Uint8Array.from(atob(letters.replace(/\s+/g, '')), (letter) => letter.charCodeAt(0));
+    const size = measure(data);
+    return size && { data, width: size.width, height: size.height };
+  } catch {
+    return undefined;
+  }
+}
+/** What a tag in HTML says, by the name that it has there. */
+export const attribute = (tag: string, name: string): string => {
+  const [, , quoted, bare] = new RegExp(`\\s${name}\\s*=\\s*(?:(["'])(.*?)\\1|([^\\s"'>]+))`, 'i').exec(tag) ?? [];
+  return (quoted ?? bare ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+};
+/** As it is to be, when somebody has said how wide: in dots, or as a share of the width of the lines. */
+export function sizedTo({ width, height }: Size, said: string | null | undefined): Size {
+  const [, amount, unit] = /^\s*([\d.]+)\s*(px|pt|%|cm|mm|in)?/.exec(said ?? '') ?? [];
+  const wanted = Number(amount) * ({ pt: 1, '%': LINE / 100, cm: 28.35, mm: 2.835, in: 72 }[unit] ?? 0.75);
+  return wanted >= 1 ? { width: wanted, height: (height * wanted) / width } : { width, height };
+}
+
 /** Reads what another program put on the clipboard. Only looks we have a name for are kept. */
-export function fromHtml(html: string): Slice {
+export function fromHtml(html: string, picture: FindPicture = inAddress): Slice & { objects: DocMeta['objects'] } {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const lines: { text: string; para: Para; spans: Span[] }[] = [];
+  const objects: Record<string, DocObject> = {};
   let line: (typeof lines)[number] | undefined;
   type Context = {
     marks: { mark: Mark; value: string }[]; para: Para; list: ('bullet' | 'number')[];
@@ -187,6 +217,21 @@ export function fromHtml(html: string): Slice {
     const tag = (el.tagName ?? '').toUpperCase();
     if (SKIP.has(tag)) return;
     if (tag === 'BR') return endLine(context);
+    if (tag === 'IMG') {
+      const [label, address] = [el.getAttribute('alt') ?? '', el.getAttribute('src') ?? ''];
+      // On many pages they are pictures.
+      if (/^\p{Extended_Pictographic}[^\p{L}\p{N}]*$/u.test(label)) return write(label, context);
+      const said = /(?:^|;)\s*width:\s*([^;]+)/i.exec(el.getAttribute('style') ?? '')?.[1] ?? el.getAttribute('width');
+      const found = context.cell ? undefined : picture(address);
+      // One that is on the web can be mentioned, unless it is one of the small signs that belong to the page.
+      if (!found && (context.cell || !/^https?:/i.test(address) || Number.parseInt(said ?? el.getAttribute('height') ?? '99') < 48)) return;
+      const id = objectId();
+      objects[id] = { kind: 'image', xml: '', data: found?.data, label, ...(!/^(?:data|blob|file|cid):/i.test(address) && { address }), ...(found && sizedTo(found, said)) };
+      line ??= begin(context);
+      line.spans.push({ from: line.text.length, to: line.text.length + 1, mark: 'object', value: id });
+      line.text += OBJECT;
+      return;
+    }
     const style = el.style;
     // The browser does not know the words that only Word has.
     const css = el.getAttribute?.('style') ?? '';
@@ -230,7 +275,7 @@ export function fromHtml(html: string): Slice {
       let para: { -readonly [K in keyof Para]: Para[K] } = { ...context.para };
       const heading = /^H([1-6])$/.exec(tag);
       if (heading) {
-        para = { style: `h${heading[1]}` as ParaStyle };
+        para = { style: `h${heading[1]}` as ParaStyle, align: para.align };
         drop('bold');
       }
       if (tag === 'BLOCKQUOTE') para.style = 'quote';
@@ -249,8 +294,10 @@ export function fromHtml(html: string): Slice {
         para = { style: 'body', list: /^\s*\(?(?:\d+|[a-z]|[ivxlc]+)[.)]/i.test(drawn) ? 'number' : 'bullet', level: Number(level) - 1 };
         next.item = {};
       }
-      const align = style?.textAlign as Align | '' | undefined;
-      if (align && ['center', 'right', 'justify'].includes(align)) para.align = align;
+      // The same word on a table is about where the table is.
+      const align = (/\btext-align:\s*(?:-\w+-)?(\w+)/i.exec(css)?.[1] ?? (tag === 'CENTER' ? 'center' : tag === 'TABLE' ? '' : (el.getAttribute('align') ?? ''))).toLowerCase();
+      if (/^(?:center|right|justify)$/.test(align)) para.align = align as Align;
+      else if (/^(?:left|start)$/.test(align)) para.align = undefined;
       next.para = tidyPara(para);
     }
     if (tag === 'TD' || tag === 'TH') {
@@ -274,5 +321,5 @@ export function fromHtml(html: string): Slice {
     offset += trimmed.length + 1;
     return trimmed;
   });
-  return { text: texts.join('\n'), lines: lines.length ? lines.map((l) => l.para) : [BODY], spans: tidySpans(spans) };
+  return { text: texts.join('\n'), lines: lines.length ? lines.map((l) => l.para) : [BODY], spans: tidySpans(spans), objects };
 }

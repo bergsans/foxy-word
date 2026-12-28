@@ -13,7 +13,7 @@ describe('clipboard', () => {
       lines: [{ style: 'h2' }, BODY, { style: 'body', list: 'bullet' }, { style: 'body', list: 'bullet' }, { style: 'body', list: 'number', level: 1 }, { style: 'body', list: 'bullet' }, { style: 'body', align: 'center' }],
       spans: [{ from: 11, to: 15, mark: 'bold', value: '' }, { from: 20, to: 29, mark: 'italic', value: '' }, { from: 52, to: 56, mark: 'link', value: 'https://a.se/?a=1&b=2' }],
     };
-    expect(fromHtml(toHtml(slice))).toEqual(slice);
+    expect(fromHtml(toHtml(slice))).toEqual({ ...slice, objects: {} });
   });
   it('reads what Google Docs writes', () => {
     const html = `<meta charset='utf-8'><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-weight:400">Vanlig </span><span style="font-weight:700">fet</span><span style="font-style:italic"> kursiv</span></p><br><ul><li><p>punkt</p></li></ul></b>`;

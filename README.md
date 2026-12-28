@@ -7,7 +7,7 @@ A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown
 - [Why you might want it](#why-you-might-want-it)
 - [Everything it does](#everything-it-does): [writing](#writing), [keys](#keys), [texts and files](#texts-and-files), [finding and moving](#finding-and-moving), [Swedish and English](#swedish-and-english), [the rest of the computer](#the-rest-of-the-computer)
 - [The first five minutes](#the-first-five-minutes)
-- [In more detail](#in-more-detail): [several files](#several-files), [two texts beside each other](#two-texts-beside-each-other), [finding your way](#finding-your-way), [notes](#notes), [what you have changed](#what-you-have-changed), [formats](#what-it-opens-and-saves), [PDF and LaTeX](#pdf-and-latex), [spelling](#spelling), [grammar](#grammar)
+- [In more detail](#in-more-detail): [several files](#several-files), [two texts beside each other](#two-texts-beside-each-other), [finding your way](#finding-your-way), [alignment and pictures](#alignment-and-pictures), [notes](#notes), [what you have changed](#what-you-have-changed), [formats](#what-it-opens-and-saves), [PDF and LaTeX](#pdf-and-latex), [spelling](#spelling), [grammar](#grammar)
 - [Make it yours](#make-it-yours): [scripts](#scripts), [language](#language)
 - [The fox](#the-fox)
 - [The thinking behind it](#the-thinking-behind-it): [where the keys come from](#where-the-keys-come-from), [where LaTeX comes from](#where-latex-comes-from)
@@ -15,7 +15,7 @@ A quiet word processor with [Vim](https://www.vim.org) keybindings, for Markdown
 - [Working on it](#working-on-it)
 - [Install](#install): [updating](#to-update-it), [from a terminal](#from-a-terminal), [ready-made installers](#ready-made-installers)
 
-![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, puts in a footnote, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, has two of them beside each other, searches all of them, and looks at what has changed](docs/demo.gif)
+![A recording: somebody writes, puts a misspelt word and a slip in the grammar right, makes a word italic with four keys, puts in a footnote and a picture of a hat, asks Fox how to delete three sentences, changes themes, turns a PDF into LaTeX and back, goes from one open file to another, has two of them beside each other, searches all of them, and looks at what has changed](docs/demo.gif)
 
 ## Why you might want it
 
@@ -41,8 +41,10 @@ Something else is better if several people write in the same text at once, if yo
 - **Markdown, Word or LaTeX**, chosen on the first page with `m`, `d` or `p`.
 - **Headings, lists and quotations** with `space 1`, `space l` and `space q`, or with `#`, `-` and `>` at the beginning of a line, in Word documents as well.
 - **Bold, italic, underlined, struck through, highlighted and code**, as verbs in Vim's grammar. `space b i w` makes a word bold, `space i i s` a sentence italic. In marked text, `B` and `I` are enough.
+- **[To the left, in the middle, to the right](#alignment-and-pictures)** or straight on both sides, for text and for pictures, in every format. `space a c`
+- **[Pictures](#alignment-and-pictures)** that you choose, drop in the text or paste, and that show there, in Markdown as well. `space P`
 - **[Footnotes](#notes)** that stay footnotes, whatever format you save them in. `space N`
-- **Typefaces, sizes, alignment and page breaks** in Word documents, and paragraphs that begin with an indent or come after a blank line.
+- **Typefaces, sizes and page breaks** in Word documents, and paragraphs that begin with an indent or come after a blank line.
 - **Quotation marks, dashes and ellipses** as they should be in print, put in while you type, the way that the language of the text has them.
 - **Focus** on the paragraph or the sentence that you are in, with the rest dimmed (`space z`), and `:set typewriter` to keep your line in the middle of the screen.
 - **Three themes**, and a setting that follows the computer from light to dark. `space t`
@@ -92,7 +94,7 @@ Something else is better if several people write in the same text at once, if yo
 ### The rest of the computer
 
 - **[Shell scripts](#scripts).** Send text through any command, as in Vim, or keep scripts of your own in a folder. The formatting follows along.
-- **One clipboard**, shared with the computer. The formatting comes along both ways, as Markdown where that is what you write, and a box shows what you have copied. `space y`
+- **One clipboard**, shared with the computer. The formatting comes along both ways, as Markdown where that is what you write, and so do pictures. A box shows what you have copied. `space y`
 - **`foxy` in the terminal** opens a text or a folder, in tmux too, and `foxy --update` fetches a newer version.
 - **[A fox](#the-fox)** who answers questions about the keys and the program, and about nothing else. `space ?`
 
@@ -114,8 +116,10 @@ Press `m` for Markdown, `d` for a Word document or `p` for a PDF, which is writt
 | `space v` | the text as a PDF, beside it |
 | `space b i w` | bold: `b`, and then what. `iw` a word, `is` a sentence, `ip` a paragraph |
 | `B`, `I` in marked text | bold, italic |
-| `+`, `-` | larger and smaller. In marked text in a DOC, the size of the text itself |
+| `+`, `-` | larger and smaller: the page, the picture that you are on, or marked text in a DOC |
 | `space 1`, `space l`, `space q` | heading, list, quote |
+| `space a c`, `space a r`, `space a l` | in the middle, to the right, and to the left again |
+| `space P`, or drop one in the text | a picture |
 | `space N` | a footnote, and back to the text again |
 | `]s`, `z=` | the next misspelt word, and what it may have been |
 | `space g` | go through the grammar |
@@ -189,6 +193,23 @@ The one with the filled square is the one that you are in, and `:e` and `gt` cha
 
 The folder is the one that the file panel shows, with everything in it. What you type is a pattern for [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the program: `:grep hats?` finds both one and several. `-w` looks for whole words, and `-g *.md` only in files like that. Word files are searched as the text that they show, and what you have not saved as it is now. PDFs are not searched.
 
+### Alignment and pictures
+
+![A Word document with its heading in the middle. Under the first paragraph is a drawing of a hat, with a frame around it and a corner to pull at, and a line in italics below it](docs/picture.png)
+
+| | |
+| --- | --- |
+| `space a c`, `space a r`, `space a l` | in the middle, to the right, to the left. `space a j` makes both sides straight. On a Mac also `Cmd+E`, `Cmd+R`, `Cmd+L` and `Cmd+J` |
+| `space P`, or `:picture hat.jpg` | a picture, chosen from your files or by its name, which `Tab` fills in |
+| drop it in the text, or paste it | the same, from another program |
+| `+`, `-`, or `:picture 40%` | larger and smaller, as a share of the width of the lines. In a Word document you can also click on it and pull its corner, or drag it to another place |
+
+Alignment is for the paragraph that you are on, or for everything that is marked. The same keys once more take it away. A picture gets a line of its own, and from then on it is a paragraph like any other: it is put in the middle with the same keys, copied with `yy`, taken away with `dd`, and moved with `Option+↑` and `Option+↓`.
+
+In a Word document the picture is in the file. Markdown and LaTeX only say where it is. If it is in the same folder as the text, or in one inside it, it stays there. Otherwise it is copied to a folder beside the text, which is called `chapter-pictures` if the text is `chapter.md`. Markdown shows the picture where it is mentioned, and the words come back when you are on that line. PNG, JPEG, GIF, WebP, SVG and AVIF will do, and on a Mac also HEIC and TIFF. Pictures on the web are not fetched.
+
+Markdown has no signs for alignment, or for how large a picture is, so that is written in HTML: `<div align="center">` and `<img width="40%">`. GitHub and most others understand it. All of it comes along when you save the text in another format, or as a PDF.
+
 ### Notes
 
 ![A Word document with a note being written at the foot of the page](docs/note.png)
@@ -207,8 +228,8 @@ In a Word document the note is written at the foot of the page. In Markdown it i
 
 | | |
 | --- | --- |
-| `.md`, `.txt` and other plain text | As it is, line endings included. |
-| `.docx` | Typefaces, headings, lists, alignment, indents and notes can be changed. Tables, pictures, comments and everything else are kept in the file exactly as they were. A paragraph with empty rows in it becomes several, so that every line has a number. |
+| `.md`, `.txt` and other plain text | As it is, line endings included. The pictures that a `.md` mentions show in it. |
+| `.docx` | Typefaces, headings, lists, alignment, indents, pictures and notes can be changed. Tables, comments and everything else are kept in the file exactly as they were. A paragraph with empty rows in it becomes several, so that every line has a number. |
 | `.doc` from Word 97–2003, and `.rtf` | The same, and tables and pictures come along. A `.doc` is saved with RTF in it, which is what Word itself did when others were meant to read it. If a file has something in it that cannot be shown or saved, such as comments or macros, you are told before anything is overwritten. |
 | `.tex` | As it is. Commands step back, and headings and emphasis look like what they are. The PDF lies beside it and is made anew each time you save. |
 | `.pdf` | Opens as LaTeX, and is made from any of the others. More about that below. |

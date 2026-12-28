@@ -4,7 +4,7 @@ import { unzipSync } from 'fflate';
 import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
 import { BLOCK, BODY, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, startsWithIndent, tidyPara, tidySpans, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
-import { FIRST_INDENT, FIRST_LINE, INLINE_CODE_NAMES, STEP, STYLE_NAMES, text, WORD_NAME } from './docx-common';
+import { alignmentOf, FIRST_INDENT, FIRST_LINE, INLINE_CODE_NAMES, STEP, STYLE_NAMES, text, WORD_NAME } from './docx-common';
 import { all, child, descend, isOn, parseXml, type XmlElement } from './xml';
 
 const LIMIT = 600 * 1024 * 1024;
@@ -212,15 +212,15 @@ function readerOf(parts: Record<string, Uint8Array>) {
       }
 
       let rest = '';
+      let align: Align | undefined;
       for (const property of pPr?.children ?? []) {
         const { name, attrs } = property;
         if (name === 'w:pStyle') continue;
         if (name === 'w:numPr') {
           if (!para.list) rest += raw(property);
         } else if (name === 'w:jc') {
-          const align = { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', both: 'justify' }[attrs['w:val']] as Align | undefined;
-          if (align) para.align = align;
-          else rest += raw(property);
+          align = alignmentOf(attrs['w:val']);
+          if (!align) rest += raw(property);
         } else if (name === 'w:ind') {
           const left = Number(attrs['w:left'] ?? attrs['w:start'] ?? 0);
           const known = Object.keys(attrs).every((key) => ['w:left', 'w:start', 'w:firstLine'].includes(key));
@@ -235,6 +235,8 @@ function readerOf(parts: Record<string, Uint8Array>) {
         }
       }
       if (rest) para.rest = rest;
+      align ??= alignmentOf(/<w:jc\b/.test(rest) ? '' : fromStyle(info?.id ?? defaultStyle?.id, 'w:pPr', 'w:jc')?.attrs['w:val']);
+      if (align !== 'left') para.align = align;
       if (first === undefined && style === 'body' && !para.list) {
         const inherited = fromStyle(info?.id ?? defaultStyle?.id, 'w:pPr', 'w:ind');
         first = Number(inherited?.attrs['w:firstLine'] ?? 0) > 0 && !/<w:ind\b/.test(rest);

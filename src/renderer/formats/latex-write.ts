@@ -6,6 +6,7 @@ import { cutFormulas } from './formula';
 import { runs } from './html';
 import { address, columnsOf, escapeLatex, guarded, headOf } from './latex';
 import { noteOf } from './notes';
+import { lineWidth, pictureData, typeOf } from './pictures';
 
 export interface Typeface {
   name: string;
@@ -16,11 +17,13 @@ export interface LatexOptions {
   fonts?: Record<string, Typeface>;
   /** Where the pictures will be. */
   folder?: string;
+  /** What the pictures are to be called, if they are not just to have a number each. */
+  names?: ReadonlyMap<Uint8Array, string>;
 }
 export interface LatexText {
   latex: string;
-  /** Pictures in the document: the part they come from, and what they are called here. */
-  pictures: { part: string; name: string }[];
+  /** Pictures in the document, and what they are called here. Not all of them are of a kind that LaTeX knows. */
+  pictures: { name: string; bytes: Uint8Array }[];
 }
 
 const CUTS = { regular: 'UprightFont', bold: 'BoldFont', italic: 'ItalicFont', boldItalic: 'BoldItalicFont' } as const;
@@ -29,12 +32,13 @@ const fontCommand = (command: string, { name, files }: Typeface): string => {
   const cuts = (Object.keys(CUTS) as (keyof typeof CUTS)[]).filter((cut) => files[cut]);
   return `${command}{${files.regular}}[Path=./fonts/,Extension=.ttf,${cuts.map((cut) => `${CUTS[cut]}=${files[cut]}`).join(',')}]`;
 };
-/** The width of the lines on A4 with the usual margins, in points. */
-const LINE = 453;
+/** `share`: how much of the width of the lines it takes. */
+export const pictureLatex = (address: string, share: number): string => `\\includegraphics[width=${Math.max(0.02, Math.min(1, share)).toFixed(2)}\\linewidth]{${address}}`;
 const HEADINGS = ['section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
 
-export function documentToLatex(document: RichDocument, { fonts = {}, folder = '' }: LatexOptions = {}): LatexText {
+export function documentToLatex(document: RichDocument, { fonts = {}, folder = '', names }: LatexOptions = {}): LatexText {
   const { meta } = document;
+  const across = lineWidth(meta);
   const lines = document.text.split('\n');
   const paras = lines.map((_, i) => document.lines[i] ?? BODY);
   const needs = new Set<string>();
@@ -47,14 +51,12 @@ export function documentToLatex(document: RichDocument, { fonts = {}, folder = '
       return said && `\\footnote{${said}}`;
     }
     if (object.kind === 'image') {
-      const relation = /r:(?:embed|link|id)="([^"]+)"/.exec(object.xml)?.[1];
-      const part = relation && partOf(meta.parts ?? {}, relation);
-      if (!part) return '';
+      const bytes = pictureData(meta, object);
+      if (!bytes) return '';
       needs.add('graphicx');
-      const known = pictures.find((picture) => picture.part === part);
-      const name = known?.name ?? `${pictures.length + 1}.${/\.jpe?g$/i.test(part) ? 'jpg' : 'png'}`;
-      if (!known) pictures.push({ part, name });
-      return `\\includegraphics[width=${Math.min(1, (object.width ?? LINE / 2) / LINE).toFixed(2)}\\linewidth]{${folder ? `${folder}/` : ''}${name}}`;
+      let known = pictures.find((picture) => picture.bytes === bytes);
+      if (!known) pictures.push((known = { bytes, name: names?.get(bytes) ?? `${pictures.length + 1}.${typeOf(bytes) === 'image/jpeg' ? 'jpg' : 'png'}` }));
+      return pictureLatex(`${folder ? `${folder}/` : ''}${known.name}`, (object.width ?? across / 2) / across);
     }
     if (object.rows) return tableLatex(object.rows);
     // What it is called here is not something to print.
@@ -141,7 +143,8 @@ export function documentToLatex(document: RichDocument, { fonts = {}, folder = '
     }
     if (isHeading(para) && words(i)) {
       const level = para.style === 'title' ? 0 : para.style === 'subtitle' ? 1 : Number(para.style[1]) - top;
-      body.push(`\\${HEADINGS[Math.max(0, Math.min(HEADINGS.length - 1, level))]}*{${lineLatex(i, true)}}`, '');
+      const stands = { center: '\\centering ', right: '\\raggedleft ' }[para.align as string] ?? '';
+      body.push(`\\${HEADINGS[Math.max(0, Math.min(HEADINGS.length - 1, level))]}*{${stands}${lineLatex(i, true)}}`, '');
       headed = true;
       continue;
     }
@@ -164,7 +167,8 @@ export function documentToLatex(document: RichDocument, { fonts = {}, folder = '
       } else if (text.startsWith('\\begin{longtable}')) {
         needs.add('longtable');
         body.push(text, '');
-      } else if (block) body.push('\\begin{center}', text, '\\end{center}', '');
+      } else if (block && text.startsWith('\\includegraphics')) body.push(`\\noindent ${text}`, '');
+      else if (block) body.push('\\begin{center}', text, '\\end{center}', '');
       else {
         // LaTeX starts all paragraphs further in, except the ones that come after a heading.
         const flush = meta.paragraphs === 'indent' && !headed && !startsWithIndent(paras, (n) => lines[n].length, i, 'indent');
@@ -231,14 +235,4 @@ function tableLatex(rows: string[][]): string {
   const shares = [...shape.matchAll(/p\{([\d.]+)|l/g)].map((column) => Number(column[1] ?? 1) * 88);
   const kind = cells.reduce((sum, row) => sum + Math.max(...row.map((cell, c) => Math.ceil(Math.max(1, cell.length) / shares[c]))), 0) > 30 ? 'longtable' : 'tabular';
   return [`\\begin{${kind}}{${shape}}`, '  \\hline', ...cells.flatMap((row, i) => (i === 0 && rows.length > 1 ? [line(row), '  \\hline'] : [line(row)])), '  \\hline', `\\end{${kind}}`].join('\n');
-}
-
-function partOf(parts: Readonly<Record<string, Uint8Array>>, relation: string): string | undefined {
-  for (const [path, data] of Object.entries(parts)) {
-    if (!/^word\/_rels\/document[^/]*\.rels$/.test(path)) continue;
-    const target = new RegExp(`<Relationship\\b[^>]*\\bId="${relation}"[^>]*>`).exec(new TextDecoder().decode(data))?.[0].match(/\bTarget="([^"]+)"/)?.[1];
-    const part = target && (target.startsWith('/') ? target.slice(1) : `word/${target}`);
-    if (part && parts[part]) return part;
-  }
-  return undefined;
 }

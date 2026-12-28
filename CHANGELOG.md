@@ -2,6 +2,20 @@
 
 The newest version comes first. `foxy --update` fetches it, and tells what has come since the one that you have.
 
+## 0.6.0, 28 December 2026
+
+Text and pictures to the left, in the middle and to the right, in every format.
+
+- **Alignment in Markdown and LaTeX too**, and not only in Word documents. `space a c` puts a paragraph or a heading in the middle, `space a r` to the right, and `space a l` back to the left. On a Mac `Cmd+E`, `Cmd+R` and `Cmd+L` do the same. In Markdown it is written as `<div align="center">`. It stays when a text is saved in another format, and in PDFs.
+- **Pictures can be put in.** `space P` chooses one, `:picture hat.jpg` takes it by its name, and you can drop it in the text or paste it. In a Word document it is in the file, and beside a text in Markdown or LaTeX it is a file of its own.
+- **Markdown shows its pictures**, where the text mentions them. On that line, the words are there as well.
+- **Larger and smaller** with `+` and `-` when you are on a picture, or with `:picture 40%`. In a Word document you can also pull at its corner.
+- **Pictures come along** when a text is saved in another format or as a PDF, and when they are copied to another text or another program. One that is taken out of a Word document is not left in the file.
+- Paragraphs that get their place from a style in a Word file, such as titles in the middle, are shown there.
+- A PDF that is made without LaTeX has white margins in the dark themes too. They were black.
+- An empty line that is copied with `yy` or cut with `dd` is a line when it is put in, and does not break the one that you are on.
+- Pictures, addresses and HTML do not count as words.
+
 ## 0.5.3, 27 December 2026
 
 - **An empty row is always a line**, with a number of its own, and so is the text after it. 0.5.2 only did this with Word files that Foxy Word had saved as `.docx`. Now it is the same with `.doc`, `.rtf` and files from other programs. The file itself is as it was until you save it. A list item can still have empty rows in it.

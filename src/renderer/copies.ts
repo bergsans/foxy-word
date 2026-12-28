@@ -15,7 +15,7 @@ export interface CopiesHost {
 export class Copies {
   /** What is on the computer's clipboard, as far as anybody knows here, and what was said to be there. */
   private clip?: Clip;
-  private content: Required<Content> = { text: '', html: '' };
+  private content: Required<Omit<Content, 'picture'>> = { text: '', html: '', id: '' };
   /** Nobody can have put anything else there since. */
   private sure = false;
   /** Vim's first register gives the same. */
@@ -33,10 +33,11 @@ export class Copies {
 
   /** Copied or cut here. `first`: it is what `p` gives, whatever the settings say. */
   out(clip: Clip, { kept = true, first = this.host.shared() } = {}): void {
-    const { text, html = '' } = forOthers(clip);
-    Object.assign(this, { clip, content: { text, html }, sure: true, first, later: false, again: false, given: performance.now() });
+    const { text, html = '', picture } = forOthers(clip);
+    const id = picture ? crypto.randomUUID() : '';
+    Object.assign(this, { clip, content: { text, html, id }, sure: true, first, later: false, again: false, given: performance.now() });
     this.turn++;
-    this.host.write(html ? { text, html } : { text });
+    this.host.write({ text, ...(html && { html }), ...(picture && { picture, id }) });
     this.host.add(clip, kept);
   }
 
@@ -70,13 +71,13 @@ export class Copies {
   }
 
   /** This is on the computer's clipboard now. */
-  came({ text, html = '' }: Content): Clip | undefined {
-    if (!text && !html) return undefined;
+  came({ text, html = '', picture, id = '' }: Content): Clip | undefined {
+    if (!text && !html && !picture) return undefined;
     text = text.replace(/\r\n?/g, '\n');
     // Programs and computers put their own things before the HTML and after it.
-    const known = !!this.clip && text === this.content.text && (this.content.html ? html.includes(this.content.html) : !html);
+    const known = !!this.clip && (picture || this.content.id ? !!id && id === this.content.id : text === this.content.text && (this.content.html ? html.includes(this.content.html) : !html));
     if (!known) {
-      Object.assign(this, { clip: clipFrom({ text, html }), content: { text, html } });
+      Object.assign(this, { clip: clipFrom({ text, html, picture }), content: { text, html, id } });
       this.host.add(this.clip!, true);
     }
     if (!known || this.again) this.first = this.host.shared() && !this.later;

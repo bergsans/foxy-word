@@ -2,13 +2,17 @@
 // line. Everywhere else the markup is put away, so that the page reads like a page.
 import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
-import { Compartment, RangeSet, type EditorState, type Extension, type Range } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import type { SyntaxNode } from '@lezer/common';
+import { Compartment, Facet, RangeSet, StateEffect, type EditorState, type Extension, type Range, type Text } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 import { tags as t } from '@lezer/highlight';
 import type { MarkdownConfig } from '@lezer/markdown';
+import { markdownAligned } from '../formats/aligned';
+import { attribute, sizedTo, type FindPicture } from '../formats/html';
+import { LINE } from '../formats/pictures';
 import type { BlockStyle, Formatter, InlineStyle } from './format';
 import type { TextRange } from './richtext';
+import { pictureDom, widthOf } from './shown';
 
 /** The settings block that many tools put between `---` lines at the top of a file. */
 export const frontmatter: MarkdownConfig = {
@@ -90,11 +94,73 @@ const CODE = lineClass('p-code');
 const RULE = lineClass('p-rule');
 const META = lineClass('p-meta');
 const NOTE_MARK = Decoration.mark({ class: 'md-note' });
+const TAG = Decoration.mark({ class: 'md-mark' });
+export const ALIGNED = { left: lineClass('p-left'), center: lineClass('p-center'), right: lineClass('p-right'), justify: lineClass('p-justify') };
+
+/** The picture at an address, when it is there and has been read. */
+export type SeePicture = (address: string) => (NonNullable<ReturnType<FindPicture>> & { src: string }) | undefined;
+export const seePicture = Facet.define<SeePicture, SeePicture>({ combine: (values) => values[0] ?? (() => undefined) });
+/** Pictures that somebody has asked for have been read, or are not what they were. */
+export const picturesCame = StateEffect.define<null>();
+
+/** A picture that the text says where it is, in Markdown or in HTML. */
+export interface Mentioned extends TextRange {
+  address: string;
+  label: string;
+  /** What HTML says about its width. */
+  width?: string;
+}
+function mentionedAt(state: EditorState, { name, from, to, node }: SyntaxNodeRef): Mentioned[] {
+  const text = (part: { from: number; to: number }) => state.sliceDoc(part.from, part.to);
+  if (name === 'Image') {
+    const [, close] = node.getChildren('LinkMark');
+    const url = node.getChild('URL');
+    const label = state.sliceDoc(from + 2, close?.from ?? from + 2);
+    const address = url ? text(url).replace(/^<|>$/g, '') : definitions(state.doc).get((text(node.getChild('LinkLabel') ?? { from: 0, to: 0 }).slice(1, -1) || label).toLowerCase());
+    return address ? [{ from, to, address, label: label.replace(/\\([!-/:-@[-`{-~])/g, '$1') }] : [];
+  }
+  if (name !== 'HTMLBlock' && name !== 'HTMLTag') return [];
+  return [...text(node).matchAll(/<img\b[^>]*>/gi)].map(({ index, 0: tag }) => ({ from: from + index, to: from + index + tag.length, address: attribute(tag, 'src'), label: attribute(tag, 'alt'), width: attribute(tag, 'width') || undefined }));
+}
+export function mentionedIn(state: EditorState, from: number, to: number): Mentioned[] {
+  const out: Mentioned[] = [];
+  syntaxTree(state).iterate({ from, to, enter: (node) => void out.push(...mentionedAt(state, node)) });
+  return out;
+}
+const defined = new WeakMap<Text, Map<string, string>>();
+/** `[hat]: hat.png`, somewhere else in the text. */
+function definitions(doc: Text): Map<string, string> {
+  if (!defined.has(doc)) defined.set(doc, new Map([...doc.toString().matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))/gm)].map(([, name, quoted, bare]) => [name.toLowerCase(), quoted ?? bare])));
+  return defined.get(doc)!;
+}
+
+class PictureWidget extends WidgetType {
+  /** `below`: the line says where it is as well, and then it stands under that. */
+  constructor(readonly src: string, readonly width: string, readonly ratio: number, readonly label: string, readonly below: boolean) {
+    super();
+  }
+  eq(other: PictureWidget): boolean {
+    return other.src === this.src && other.width === this.width && other.below === this.below && other.label === this.label;
+  }
+  toDOM(): HTMLElement {
+    const picture = pictureDom(this);
+    if (!this.below) return picture;
+    const under = document.createElement('span');
+    under.className = 'fw-below';
+    under.append(picture);
+    return under;
+  }
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
 
 function build(view: EditorView, conceal: boolean): DecorationSet {
   const { state } = view;
   const { doc } = state;
   const out: Range<Decoration>[] = [];
+  const see = state.facet(seePicture);
+  const textSize = parseFloat(getComputedStyle(view.dom).getPropertyValue('--text-size')) || 19;
   const active = new Set<number>();
   for (const range of state.selection.ranges) {
     const last = doc.lineAt(range.to).number;
@@ -108,12 +174,25 @@ function build(view: EditorView, conceal: boolean): DecorationSet {
     }
   };
 
+  /** In the place of what says where it is, or under it on the line that one is on. */
+  const picture = ({ from, to, address, label, width }: Mentioned): boolean => {
+    const line = doc.lineAt(from);
+    const found = to <= line.to ? see(address) : undefined;
+    if (!found) return false;
+    const instead = conceal && !active.has(line.number);
+    const widget = new PictureWidget(found.src, widthOf(sizedTo(found, width), LINE, 12, textSize / 12), found.width / found.height, label, !instead);
+    out.push(instead ? Decoration.replace({ widget }).range(from, to) : Decoration.widget({ widget, side: 1 }).range(line.to));
+    return instead;
+  };
+
   for (const visible of view.visibleRanges) {
     syntaxTree(state).iterate({
       from: visible.from,
       to: visible.to,
       enter(node) {
         const { name, from, to } = node;
+        // Nothing is to be seen of its marks when the picture stands there instead.
+        if (mentionedAt(state, node).map(picture).includes(true) && name === 'Image') return false;
         const heading = /^(ATX|Setext)Heading(\d)$/.exec(name);
         if (heading) eachLine(from, to, (heading[1] === 'ATX' ? HEAD : SETEXT)[Number(heading[2]) - 1]);
         else if (name === 'Blockquote' && node.node.parent?.name !== 'Blockquote') eachLine(from, to, QUOTE);
@@ -151,6 +230,19 @@ function build(view: EditorView, conceal: boolean): DecorationSet {
       },
     });
   }
+
+  const seen = (from: number, to = from) => view.visibleRanges.some((visible) => visible.from <= to && visible.to >= from);
+  for (const { align, name, open, close } of markdownAligned(doc)) {
+    if (!seen(open.from, close.to)) continue;
+    const [first, last] = [doc.lineAt(open.from).number, doc.lineAt(close.from).number];
+    for (let n = first === last ? first : first + 1; n <= (first === last ? last : last - 1); n++) {
+      const { from, to } = doc.line(n);
+      if (seen(from, to)) out.push(ALIGNED[align].range(from));
+    }
+    const heading = first === last && /^h(\d)$/.exec(name);
+    if (heading) out.push(HEAD[Number(heading[1]) - 1].range(doc.line(first).from));
+    for (const tag of [open, close]) if (seen(tag.from)) out.push((conceal && !active.has(doc.lineAt(tag.from).number) ? hide : TAG).range(tag.from, tag.to));
+  }
   return RangeSet.of(out, true);
 }
 
@@ -169,7 +261,7 @@ const drawing = (conceal: boolean): Extension =>
       update(update: ViewUpdate) {
         if (
           update.docChanged || update.viewportChanged || update.selectionSet ||
-          syntaxTree(update.startState) !== syntaxTree(update.state)
+          syntaxTree(update.startState) !== syntaxTree(update.state) || update.transactions.some((tr) => tr.effects.some((effect) => effect.is(picturesCame)))
         )
           this.decorations = build(update.view, conceal);
       }

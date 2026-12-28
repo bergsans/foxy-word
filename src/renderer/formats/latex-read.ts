@@ -1,7 +1,9 @@
 // Reads LaTeX far enough to save it as something else. Text, headings, emphasis, lists, quotes,
 // links, notes and tables come along. Formulas and whatever is made up by packages stay as they
 // are written, or are left out.
+import type { Align } from '../../shared/rich';
 import { SIGNS } from './latex';
+import { alignTag } from './aligned';
 import { escapeMarkdown } from './markdown';
 
 const LEVELS: Record<string, number> = { part: 1, chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5, subparagraph: 6 };
@@ -77,7 +79,8 @@ function cutAt(text: string, sign: RegExp): string[] {
   return out;
 }
 
-export function latexToMarkdown(source: string): string {
+/** `named`: what the file of a picture is called, when the text leaves out the end of the name. */
+export function latexToMarkdown(source: string, named: (address: string) => string = (address) => address): string {
   const open = source.indexOf('\\begin{document}');
   const close = source.lastIndexOf('\\end{document}');
   const uncommented = (text: string) => text.replace(/(?<!\\)%.*(\n[ \t]*)?/g, '');
@@ -181,7 +184,8 @@ export function latexToMarkdown(source: string): string {
       at = optional(text, at);
       const first = group(text, at);
       if (LEVELS[word] && first) {
-        out += `\n\n${'#'.repeat(Math.min(6, LEVELS[word] - (title ? 0 : 1) || 1))} ${convert(first.inside).replace(/\s*\n\s*/g, ' ').trim()}\n\n`;
+        const stands = { centering: 'center', raggedleft: 'right' }[/^\s*\\(centering|raggedleft)\b/.exec(first.inside)?.[1] ?? ''] as Align | undefined;
+        out += standing(`${'#'.repeat(Math.min(6, LEVELS[word] - (title ? 0 : 1) || 1))} ${convert(first.inside).replace(/\s*\n\s*/g, ' ').trim()}`, stands);
         i = first.end;
       } else if (AROUND[word] && first) {
         const inside = convert(first.inside);
@@ -200,7 +204,11 @@ export function latexToMarkdown(source: string): string {
         if (note) out = out.trimEnd() + keep(`[^${notes.push(note)}]`);
         i = first.end;
       } else if (word === 'includegraphics' && first) {
-        out += keep(`![](${/\s/.test(first.inside) ? `<${first.inside}>` : first.inside})`);
+        const [, amount, unit] = /\bwidth\s*=\s*([\d.]*)\s*(\\(?:line|text|column)width|cm|mm|pt|in)/.exec(text.slice(i, at)) ?? [];
+        const dots = { cm: 37.8, mm: 3.78, pt: 4 / 3, in: 96 }[unit];
+        const width = dots ? String(Math.round(Number(amount) * dots)) : unit && Number(amount || 1) < 0.97 ? `${Math.round(Number(amount) * 100)}%` : '';
+        const place = named(first.inside.trim());
+        out += keep(width ? `<img src="${place.replace(/ /g, '%20')}" alt="" width="${width}">` : `![](${/\s/.test(place) ? `<${place}>` : place})`);
         i = first.end;
       } else if (word === 'rule' && first) {
         out += '\\_\\_\\_\\_\\_\\_';
@@ -235,8 +243,15 @@ export function latexToMarkdown(source: string): string {
     return out;
   };
 
+  const standing = (said: string, align?: Align): string => `\n\n${align ? `${keep(alignTag(align))}\n\n${said}\n\n${keep('</div>')}` : said}\n\n`;
   const environment = (name: string, inside: string): string => {
     const text = inside.replace(/^\s*(\[[^\]]*\])?/, '');
+    const align = /^(?:center|flushright)$/.test(name) ? (name === 'center' ? 'center' : 'right') : /^(?:figure|table|wrapfigure)$/.test(name) && /\\centering\b/.test(text) ? 'center' : undefined;
+    if (align) {
+      const said = convert(text).trim();
+      // A table stands in the middle because that is where tables stand.
+      return said && standing(said, /^\|[^\n]*(?:\n\|[^\n]*)*$/.test(said) ? undefined : align);
+    }
     if (/^(itemize|enumerate|description)$/.test(name)) {
       let count = Number(/\\setcounter\{enum\w+\}\{(\d+)\}/.exec(text)?.[1] ?? 0);
       const items = cutAt(text, /^\\item(?![a-zA-Z])/).slice(1);

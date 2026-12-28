@@ -12,6 +12,8 @@ import {
 import { fontStack } from '../fonts';
 import { objectId } from '../formats/docx-read';
 import { newNote, noteKind, noteNumbers, noteOf, noteText } from '../formats/notes';
+import { addressOf, lineWidth, pictureData } from '../formats/pictures';
+import { pictureDom, widthOf } from './shown';
 
 // ---------------------------------------------------------------- state
 
@@ -32,22 +34,24 @@ const remembered = new Map<string, Slice>();
 /** What stands in it as one character, when that can go to another document. */
 const carried = new Map<string, DocObject>();
 type Belongings = Pick<DocMeta, 'objects' | 'parts'>;
-/** What stands in a piece of a document as one character. The notes have everything that they say with them. */
+/** What stands in a piece of a document as one character. The notes have everything that they say with them, and the pictures what they show. */
 export function belongings({ spans }: Slice, meta: Belongings): DocMeta['objects'] {
   return Object.fromEntries(spans.flatMap(({ mark, value }) => {
     const object = mark === 'object' ? meta.objects[value] : undefined;
+    const data = object?.kind === 'image' ? pictureData(meta, object) : undefined;
+    if (data) return [[value, { kind: 'image', xml: '', data, label: object!.label, width: object!.width, height: object!.height }]];
     if (object?.kind !== 'note') return object ? [[value, object]] : [];
     const { text, lines, spans: looks } = noteOf(meta, object);
     return [[value, newNote({ text, lines, spans: looks.filter((span) => span.mark !== 'object' && span.mark !== 'anchor'), objects: {} }, noteKind(object))]];
   }));
 }
-/** A table that does not lean on the styles of its file. Pictures always belong to the file that they are in. */
+/** A table that does not lean on the styles of its file. */
 const isLoose = ({ rows, xml }: DocObject): boolean => !!rows && !/\b(?:r:(?:id|embed|link)|w:(?:tblStyle|pStyle|rStyle|numId))\b/.test(xml);
 export function remember(slice: Slice, meta?: Belongings): void {
   const key = slice.text.replace(/\n$/, '');
   remembered.delete(key);
   if (isPlain(slice)) return;
-  for (const [id, object] of Object.entries(meta ? belongings(slice, meta) : {})) if (object.kind === 'note' || isLoose(object)) carried.set(id, object);
+  for (const [id, object] of Object.entries(meta ? belongings(slice, meta) : {})) if (object.kind === 'note' || object.data || isLoose(object)) carried.set(id, object);
   remembered.set(key, slice);
   if (remembered.size > 60) remembered.delete(remembered.keys().next().value!);
 }
@@ -84,7 +88,8 @@ export function recall(text: string): Slice | undefined {
 
 /**
  * A note that is put in from somewhere else comes with what it says, and a copy of one that is
- * still there becomes a note of its own. A table comes along too.
+ * still there becomes a note of its own. So does a picture, which can then have another size.
+ * A table comes along too.
  */
 export function withNotes(state: EditorState, slice: Slice): { slice: Slice; effects: StateEffect<unknown>[] } {
   const { objects } = state.field(metaField);
@@ -93,7 +98,7 @@ export function withNotes(state: EditorState, slice: Slice): { slice: Slice; eff
   const spans = slice.spans.map((span) => {
     const known = objects[span.value];
     const object = span.mark === 'object' ? (known ?? carried.get(span.value)) : undefined;
-    if (!object || (known && (known.kind !== 'note' || !there.has(span.value)))) {
+    if (!object || (known && (!/^(?:note|image)$/.test(known.kind) || !there.has(span.value)))) {
       there.add(span.value);
       return span;
     }
@@ -266,15 +271,15 @@ export function clearLooks(view: EditorView, ranges: readonly TextRange[]): void
   respan(view, ranges, (all, from, to) => clearSpans(all, from, to, LOOKS), 'format.clear');
 }
 
-/** Changes the paragraphs that the ranges touch. */
-export function setParas(view: EditorView, ranges: readonly TextRange[], change: (para: Para, index: number) => Para): void {
+/** Changes the paragraphs that the ranges touch. `more` belongs to the same change. */
+export function setParas(view: EditorView, ranges: readonly TextRange[], change: (para: Para, index: number) => Para, more: readonly StateEffect<unknown>[] = []): void {
   const { state } = view;
   const rich = state.field(richField);
   const effects = ranges.map(({ from, to }) => {
     const patch = patchOf(rich, state.doc, state.doc.lineAt(from).from, state.doc.lineAt(to).to);
     return patchRich.of({ ...patch, lines: patch.lines!.map((para, i) => tidyPara({ ...change(para, i) })) });
   });
-  view.dispatch({ effects, userEvent: 'format.paragraph' });
+  view.dispatch({ effects: [...effects, ...more], userEvent: 'format.paragraph' });
 }
 
 export const paraAt = (state: EditorState, pos: number): Para => state.field(richField).lines[state.doc.lineAt(pos).number - 1] ?? BODY;
@@ -346,24 +351,19 @@ class BreakWidget extends WidgetType {
 }
 
 class ObjectWidget extends WidgetType {
-  constructor(readonly object: DocObject | undefined, readonly scale: number, readonly label = object?.label, readonly about = '') {
+  constructor(readonly id: string, readonly object: DocObject | undefined, readonly width: string | undefined, readonly label = object?.label, readonly about = '') {
     super();
   }
   eq(other: ObjectWidget): boolean {
-    return other.object === this.object && other.scale === this.scale && other.label === this.label;
+    return other.id === this.id && other.object === this.object && other.width === this.width && other.label === this.label;
   }
   toDOM(): HTMLElement {
     const { object } = this;
+    if (object?.kind === 'image' && (object.data || object.src)) return pictureDom({ src: object.data ? addressOf(object.data) : object.src!, label: object.label ?? t('word.picture'), width: this.width, ratio: object.width && object.height && object.width / object.height, id: this.id });
     const span = document.createElement('span');
     span.className = `fw-object fw-object-${object?.kind ?? 'other'}`;
     if (!object) {
       span.textContent = '?';
-    } else if (object.kind === 'image' && object.src) {
-      const img = document.createElement('img');
-      img.src = object.src;
-      img.alt = object.label ?? t('word.picture');
-      if (object.width) img.style.width = `${object.width * this.scale}px`;
-      span.append(img);
     } else if (object.kind === 'table' && object.rows) {
       const table = document.createElement('table');
       for (const row of object.rows.slice(0, 30)) {
@@ -417,6 +417,7 @@ function build(view: EditorView): DecorationSet {
   const notes = noteNumbers(rich.spans, meta.objects);
   const out: Range<Decoration>[] = [];
   const textSize = parseFloat(getComputedStyle(view.dom).getPropertyValue('--text-size')) || 19;
+  const across = lineWidth(meta);
 
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to; ) {
@@ -447,7 +448,9 @@ function build(view: EditorView): DecorationSet {
         if (doc.sliceString(span.from, span.from + 1) !== OBJECT) continue;
         const object = meta.objects[span.value];
         const note = notes.get(span.value);
-        out.push(Decoration.replace({ widget: new ObjectWidget(object, textSize / meta.size, note, note && noteText(meta, object)) }).range(span.from, span.from + 1));
+        const { width, height } = object ?? {};
+        const wide = object?.kind === 'image' && width && height ? widthOf({ width, height }, across, meta.size, textSize / meta.size) : undefined;
+        out.push(Decoration.replace({ widget: new ObjectWidget(span.value, object, wide, note, note && noteText(meta, object)) }).range(span.from, span.from + 1));
         continue;
       }
       const decoration = decorate(span, meta);
@@ -475,6 +478,21 @@ const drawing = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+/** A picture has no letter to show the cursor on. It gets a frame when somebody is on it, or has marked it. */
+const FRAMED = Decoration.mark({ class: 'is-framed', inclusive: true });
+const frames = EditorView.decorations.compute(['selection', richField, metaField], (state) => {
+  const { from, to, head, empty } = state.selection.main;
+  const { objects } = state.field(metaField);
+  return Decoration.set(state.field(richField).spans.filter((span) => span.mark === 'object' && objects[span.value]?.kind === 'image' && (empty ? span.from === head : span.from < to && span.to > from)).map((span) => FRAMED.range(span.from, span.to)), true);
+});
+const onPicture = EditorView.editorAttributes.compute(['selection', richField, metaField], (state): Record<string, string> => {
+  const { head, from, to } = state.selection.main;
+  // What is marked ends after the letter that Vim says that one is on.
+  const at = head === to && from < to ? head - 1 : head;
+  const { objects } = state.field(metaField);
+  return state.field(richField).spans.some((span) => span.mark === 'object' && span.from === at && objects[span.value]?.kind === 'image') ? { class: 'on-picture' } : {};
+});
+
 /** The typeface and spacing of the whole document. */
 const look = EditorView.contentAttributes.compute([metaField], (state) => {
   const { font } = state.field(metaField);
@@ -499,7 +517,7 @@ export function richText(rich: Rich, meta: DocMeta): Extension {
   return [
     richField.init(() => rich),
     metaField.init(() => meta),
-    pendingField, undoable, watchDeletions, markPastes, drawing, look,
+    pendingField, undoable, watchDeletions, markPastes, drawing, frames, onPicture, look,
   ];
 }
 

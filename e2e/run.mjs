@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
+import { unzipSync } from 'fflate';
 import { _electron } from 'playwright';
 
 const wanted = process.argv[2];
@@ -1155,6 +1156,194 @@ const tests = {
     await it.end();
   },
 
+  async 'puts text to the left, in the middle and to the right, in every format'() {
+    const it = await begin();
+    const { page } = it;
+    const looks = () => page.evaluate(() => [...document.querySelectorAll('.half.is-current .half-text .cm-line')].map((line) => `${/p-(center|right|justify)/.exec(line.className)?.[1] ?? ''}:${line.textContent}`));
+    await page.waitForSelector('.sheet-md');
+    await it.keys('mi# Hattar<CR><CR>En räv.<CR><CR>En grävling.<Esc>');
+    await it.keys('gg<Space>acG<Space>ar');
+    assert.deepEqual((await looks()).filter((line) => !line.endsWith(':')), ['center:Hattar', ':En räv.', 'right:En grävling.']);
+    const file = join(shots, 'hattar');
+    await it.command(`w! ${join(process.cwd(), file)}.md`);
+    assert.equal(await readFile(`${file}.md`, 'utf8'), '<div align="center">\n\n# Hattar\n\n</div>\n\nEn räv.\n\n<div align="right">\n\nEn grävling.\n\n</div>\n');
+    // The menu knows how it stands, and the same keys take it away.
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.tag:not([hidden])');
+    assert.equal(await page.locator('[data-id="align-right"]').evaluate((button) => button.classList.contains('is-on')), true);
+    await it.keys('ar');
+    assert.equal(await it.text(), '\n\nHattar\n\n\n\nEn räv.\n\nEn grävling.\n');
+    await it.keys('u');
+    await it.command('w');
+
+    await it.command(`w! ${join(process.cwd(), file)}.docx`);
+    await it.command(`e ${join(process.cwd(), file)}.docx`);
+    await page.waitForSelector('.half.is-current .is-docx');
+    assert.deepEqual(await looks(), ['center:Hattar', ':En räv.', 'right:En grävling.']);
+    await it.keys('ggj<Space>ac');
+    await it.keys('gg<Space>al');
+    await it.command('w');
+    await it.command('bd');
+    await it.command(`e ${join(process.cwd(), file)}.docx`);
+    assert.deepEqual(await looks(), [':Hattar', 'center:En räv.', 'right:En grävling.']);
+
+    await it.command(`w! ${join(process.cwd(), file)}.tex`);
+    await it.command(`e ${join(process.cwd(), file)}.tex`);
+    await page.waitForSelector('.half.is-current .is-tex');
+    assert.match(await it.text(), /\\begin\{center\}\nEn räv\.\n\\end\{center\}\n\n\\begin\{flushright\}\nEn grävling\.\n\\end\{flushright\}/);
+    await it.keys('gg/section<CR>');
+    await it.keys('<Space>ac');
+    assert.ok((await looks()).includes('center:\\section*{\\centering Hattar}'));
+    await it.command('bd!');
+    await it.end();
+  },
+  async 'puts pictures into a Word document'() {
+    const home = await mkdtemp(join(tmpdir(), 'foxy-'));
+    const [hat, file] = [join(home, 'hat.png'), join(home, 'hatten.docx')];
+    await copyFile('test/fixtures/hat.png', hat);
+    const it = await begin(undefined, undefined, home);
+    const { page } = it;
+    /** `[…]` is a picture and its width, and `*` stands for the frame around it. */
+    const looks = () => page.evaluate(() => [...document.querySelectorAll('.half.is-current .half-text .cm-line')].map((line) => {
+      const copy = line.cloneNode(true);
+      for (const picture of copy.querySelectorAll('.fw-object-image')) picture.replaceWith(`[${Math.round(parseFloat(picture.style.width))}${picture.closest('.is-framed') ? '*' : ''}]`);
+      return `${/p-(center|right)/.exec(line.className)?.[1] ?? ''}:${copy.textContent}`;
+    }));
+    await page.waitForSelector('.sheet-docx');
+    await it.keys('diEn räv.<CR>En grävling.<Esc>');
+    await it.command(`w ${file}`);
+    await it.keys('k');
+    await it.command('pic hat.png');
+    await page.waitForSelector('.half.is-current .fw-object-image');
+    assert.deepEqual(await looks(), [':En räv.', ':[100*]', ':En grävling.']);
+    // The cursor has no letter to stand on, so there is a frame instead.
+    assert.equal(await page.locator('.half.is-current .cm-fat-cursor').evaluate((cursor) => getComputedStyle(cursor).display), 'none');
+    await it.keys('--');
+    assert.match(await it.message(), /^80 % av radens bredd$/);
+    await it.keys('<Space>ac');
+    assert.deepEqual(await looks(), [':En räv.', 'center:[80*]', ':En grävling.']);
+    await page.screenshot({ path: `${shots}/picture.png` });
+    await it.command('w');
+    await it.command('bd');
+    await it.command(`e ${file}`);
+    await page.waitForSelector('.half.is-current .fw-object-image');
+    assert.deepEqual(await looks(), [':En räv.', 'center:[80*]', ':En grävling.']);
+    assert.ok(await page.locator('.half.is-current .fw-object-image img').evaluate((img) => img.decode().then(() => img.naturalWidth > 0 && img.getBoundingClientRect().height > 20)));
+    await it.keys('gg');
+    assert.deepEqual((await looks())[1], 'center:[80]');
+
+    // The mouse: a click marks it, its corner makes it smaller, and it can be dragged to another place.
+    const picture = page.locator('.half.is-current .fw-object-image').first();
+    await picture.click({ position: { x: 30, y: 30 } });
+    await page.waitForTimeout(80);
+    assert.equal(await it.mode(), 'V-LINE');
+    const corner = await page.locator('.half.is-current .fw-corner').boundingBox();
+    await page.mouse.move(corner.x + 7, corner.y + 7);
+    await page.mouse.down();
+    await page.mouse.move(corner.x - 90, corner.y - 50, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    assert.equal(await it.mode(), 'NORMAL');
+    const [, now] = /(\d+)/.exec((await looks())[1]);
+    assert.ok(Number(now) > 20 && Number(now) < 78, now);
+    assert.equal(await it.message(), `${now} % av radens bredd`);
+    await it.keys('u');
+    assert.equal((await looks())[1], 'center:[80*]');
+    await it.command('pic 40%');
+    await picture.click({ position: { x: 30, y: 30 } });
+    await page.waitForTimeout(80);
+    const [from, to] = [await picture.boundingBox(), await page.locator('.half.is-current .half-text .cm-line').first().boundingBox()];
+    await page.mouse.move(from.x + 30, from.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 3 });
+    await page.mouse.move(to.x + 5, to.y + 5, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    assert.deepEqual(await looks(), ['center:[40*]', ':En räv.', ':En grävling.']);
+    await it.keys('<Esc>u');
+
+    // Copied, it brings its size and its place along, and here it has a line of its own wherever it goes.
+    await it.keys('jyyggllp');
+    assert.deepEqual(await looks(), [':En räv.', 'center:[40*]', 'center:[40]', ':En grävling.']);
+    await it.keys('+');
+    assert.deepEqual((await looks()).slice(1, 3), ['center:[50*]', 'center:[40]']);
+    await it.keys('dd');
+    await it.keys('Go');
+    await page.keyboard.type('Och ');
+    await it.app.evaluate(async ({ clipboard, ClipboardItem }, data) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([Uint8Array.from(data)], { type: 'image/png' }) })]), [...await readFile(hat)]);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForTimeout(150);
+    await menu(it, 'paste');
+    await page.waitForFunction(() => document.querySelectorAll('.half.is-current .fw-object-image').length === 2);
+    await page.keyboard.type('så.');
+    assert.deepEqual(await looks(), [':En räv.', 'center:[40]', ':En grävling.', ':Och ', ':[100]', ':så.']);
+    await it.keys('<Esc>');
+
+    // In Markdown, both of them are files beside the text.
+    await it.command(`w ${join(home, 'hatten.md')}`);
+    assert.equal(await readFile(join(home, 'hatten.md'), 'utf8'), 'En räv.\n\n<div align="center">\n\n<img src="hatten-bilder/bild-1.png" alt="hat" width="40%">\n\n</div>\n\nEn grävling.\n\nOch \n\n![](hatten-bilder/bild-2.png)\n\nså.\n'.replace('Och \n', 'Och\n'));
+    assert.ok((await stat(join(home, 'hatten-bilder', 'bild-2.png'))).size > 1000);
+    await it.command('bd!');
+    await it.end();
+  },
+  async 'keeps the pictures of a text beside it'() {
+    const [home, other] = [await mkdtemp(join(tmpdir(), 'foxy-')), await mkdtemp(join(tmpdir(), 'foxy-'))];
+    await copyFile('test/fixtures/hat.png', join(home, 'min hatt.png'));
+    await copyFile('test/fixtures/hat.png', join(other, 'hat.png'));
+    const file = join(home, 'text.md');
+    await writeFile(file, '# Hattar\n\nEn räv.\n\n![Hans hatt](<min hatt.png>)\n\n![En annan](borta.png)\n\nEn grävling.\n');
+    const it = await begin(file, undefined, home);
+    const { page } = it;
+    const drop = async (files, line, below) => {
+      const session = await it.app.context().newCDPSession(page);
+      const box = await page.locator('.half.is-current .half-text .cm-line').nth(line < 0 ? (await page.locator('.half.is-current .half-text .cm-line').count()) + line : line).boundingBox();
+      const at = { x: box.x + 60, y: box.y + (below ? box.height - 3 : 3), data: { items: [], files, dragOperationsMask: 1 } };
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await session.send('Input.dispatchDragEvent', { type, ...at });
+      await page.waitForTimeout(500);
+    };
+    // It stands where the text says that it is. One that is not there is still words.
+    await page.waitForSelector('.half.is-current .fw-object-image');
+    assert.equal(await page.locator('.half.is-current .fw-object-image').count(), 1);
+    assert.equal(await it.text(), 'Hattar\n\nEn räv.\n\n\n\nEn annan\n\nEn grävling.\n'.replace('Hattar', '# Hattar'));
+    // On its line one sees both, and can write there.
+    await it.keys('5gg');
+    assert.equal((await it.text()).split('\n')[4], '![Hans hatt](<min hatt.png>)');
+    assert.equal(await page.locator('.half.is-current .fw-below .fw-object-image').count(), 1);
+    await it.keys('---');
+    assert.equal((await it.text()).split('\n')[4], '<img src="min hatt.png" alt="Hans hatt" width="75%">');
+    await it.keys('+++');
+    assert.equal((await it.text()).split('\n')[4], '![Hans hatt](min%20hatt.png)');
+
+    // From somewhere else it is copied, and one that is in the folder already is not.
+    await it.keys('G');
+    await page.waitForTimeout(100);
+    await drop([join(other, 'hat.png')], -2, true);
+    await it.keys('G');
+    await page.waitForTimeout(100);
+    await drop([join(home, 'min hatt.png')], -2, true);
+    await it.command('w');
+    assert.equal((await readFile(file, 'utf8')).split('En grävling.')[1], '\n\n![hat](text-bilder/hat.png)\n\n![min hatt](min%20hatt.png)\n');
+    assert.deepEqual(await readFile(join(home, 'text-bilder', 'hat.png')), await readFile(join(other, 'hat.png')));
+    await page.screenshot({ path: `${shots}/picture-md.png` });
+
+    // And they go along to Word and LaTeX.
+    await it.command(`w ${join(home, 'text.docx')}`);
+    const parts = unzipSync(await readFile(join(home, 'text.docx')));
+    assert.equal(new TextDecoder().decode(parts['word/document.xml']).match(/<w:drawing>/g).length, 3);
+    assert.deepEqual(Object.keys(parts).filter((name) => name.includes('media')), ['word/media/picture1.png', 'word/media/picture2.png', 'word/media/picture3.png'].slice(0, Object.keys(parts).filter((name) => name.includes('media')).length));
+    await it.command(`w ${join(home, 'text.tex')}`);
+    assert.deepEqual([...(await readFile(join(home, 'text.tex'), 'utf8')).matchAll(/\\includegraphics\[width=1\.00\\linewidth\]\{(.+)\}/g)].map(([, name]) => name), ['text-bilder/1.png', 'text-bilder/2.png', 'text-bilder/1.png']);
+    // They have the same folder, but nothing in it is written over.
+    await writeFile(join(home, 'text-bilder', '1.png'), 'something else');
+    await it.command(`w! ${join(home, 'text.tex')}`);
+    assert.equal(await readFile(join(home, 'text-bilder', '1.png'), 'utf8'), 'something else');
+    assert.match(await readFile(join(home, 'text.tex'), 'utf8'), /\{text-bilder\/2\.png\}/);
+
+    // A picture is not a text.
+    await it.command(`e ${join(other, 'hat.png')}`);
+    assert.match(await it.message(), /^hat\.png är en bild\./);
+    await it.end();
+  },
   async 'shares the clipboard with other programs'() {
     const it = await begin();
     const clipboard = async () => (await onClipboard(it)).text;
@@ -1403,6 +1592,11 @@ const tests = {
       assert.equal(await it.text(), 'tre');
       await it.keys('p');
       assert.equal(await it.text(), 'tre\nett\ntvå');
+      // An empty one is a line like the others, and does not break the one that somebody is on.
+      await it.keys('ggo<Esc>yyGp');
+      assert.equal(await it.text(), 'tre\n\nett\ntvå\n');
+      await it.keys('uggjddjp');
+      assert.equal(await it.text(), 'tre\nett\ntvå\n');
       await it.keys('<Space>n');
       await it.page.waitForSelector('.start:not([hidden])');
     }
@@ -1537,7 +1731,7 @@ const tests = {
     assert.equal((await readFile(join(home, 'article-pictures', '2-1.png'))).toString('latin1', 1, 4), 'PNG');
     await it.command(`w ${join(home, 'article.md')}`);
     await it.page.waitForTimeout(500);
-    assert.match(await readFile(join(home, 'article.md'), 'utf8'), /^# The fox and the key\n[^]*\n## Introduction\n[^]*!\[\]\(article-pictures\/2-1\.png\)/);
+    assert.match(await readFile(join(home, 'article.md'), 'utf8'), /^# The fox and the key\n[^]*\n## Introduction\n[^]*<img src="article-pictures\/2-1\.png" alt="" width="\d+%">/);
     // The PDF can be put away, and then it stays away until somebody asks for it.
     await it.keys('<Space>v');
     assert.equal(await it.page.locator('.pdf').isVisible(), false);

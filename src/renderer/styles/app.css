@@ -247,7 +247,20 @@ body:not(.has-document) .bar-message { padding-left: 14px; color: var(--ink); }
 .p-rule::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--edge); }
 .fw-pagebreak { display: block; border-top: 1px dashed var(--edge); margin: 1em 0; height: 0; }
 .fw-object { display: inline-block; vertical-align: bottom; max-width: 100%; text-indent: 0; }
-.fw-object img { max-width: 100%; display: block; }
+.fw-object-image { position: relative; vertical-align: baseline; margin-top: .35em; line-height: 0; }
+.fw-object-image img { display: block; max-width: 100%; }
+.fw-object-image[style*='width'] img { width: 100%; }
+/* What has no background of its own is drawn for light paper. */
+:is([data-theme='ember'], [data-theme='slate']) .fw-object-image img { background: var(--sheet); }
+.fw-below { display: block; }
+/* The picture that one is on. While somebody is writing beside it, it is only a picture. */
+.cm-vimMode .is-framed .fw-object-image { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cm-editor:not(.cm-focused) .is-framed .fw-object-image { outline-width: 1px; }
+.on-picture .cm-vimMode .cm-fat-cursor { display: none; }
+.fw-corner { position: absolute; right: -8px; bottom: -8px; width: 14px; height: 14px; border: 2px solid var(--paper); background: var(--accent); cursor: nwse-resize; touch-action: none; visibility: hidden; }
+.p-right .fw-corner { right: auto; left: -8px; cursor: nesw-resize; }
+.cm-vimMode .is-framed .fw-corner { visibility: visible; }
+.p-left { text-align: left; }
 .fw-object-note, .fw-object-other, .fw-object-formula { color: var(--accent); }
 .fw-object-note { display: inline; cursor: pointer; }
 .fw-object-note, .md-note { font-size: .7em; vertical-align: super; line-height: 0; }
@@ -396,6 +409,8 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 .clips-list { flex: 1; overflow: auto; outline: 0 !important; scrollbar-width: none; }
 .clip { display: grid; grid-template-columns: 1.1em 1fr; gap: 9px; width: 100%; padding: 8px 14px 9px 16px; border-bottom: 1px solid var(--hair); align-items: baseline; }
 .clip-text { font: 16px/1.35 var(--book); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.clip-picture { max-width: 100%; max-height: 84px; display: block; }
+.clip:has(.clip-picture) { align-items: start; }
 .clip:hover { background: color-mix(in srgb, var(--select) 40%, transparent); }
 .clip[aria-selected='true'] { background: var(--select); }
 .clip.is-at { box-shadow: inset 3px 0 0 var(--accent); }
@@ -499,6 +514,8 @@ button:hover > .fox-bubble, button:focus-visible > .fox-bubble, .is-telling > .f
 #paper { display: none; }
 @media print {
   @page { size: A4; margin: 25mm 28mm 27mm; }
+  /* Paper is white, whatever theme somebody has. Otherwise the margins would be black in a dark one. */
+  html { color-scheme: light !important; }
   html, body { overflow: visible; height: auto; background: #fff !important; color: #000; }
   #app, dialog { display: none !important; }
   #paper { display: block; line-height: 1.42; hyphens: auto; }

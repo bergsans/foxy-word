@@ -30,6 +30,7 @@ await writeFile(join(home, 'config', 'foxyrc'), 'set nofullscreen\nset noclock\n
 await writeFile(join(novel, 'synopsis.md'), '# Synopsis\n\nA fox, a hat, and a key that is gone.\n');
 await writeFile(join(novel, 'people.md'), '# People\n\nA fox. A squirrel. A badger who does not answer letters.\n');
 await copyFile('test/fixtures/article.pdf', join(novel, 'notes-on-hats.pdf'));
+await copyFile('src/renderer/assets/the-hat.svg', join(home, 'hat.svg'));
 const app = await _electron.launch({
   args: ['--no-sandbox', `--force-device-scale-factor=${SCALE}`, '.'],
   env: { ...process.env, HOME: home, FOXY_DATA: join(home, 'data'), FOXY_CONFIG: join(home, 'config'), FOXY_MODELS: models },
@@ -189,6 +190,16 @@ await type('It was.', 90);
 await hold(1300);
 await press('And back to the text.', 'esc', 'esc');
 await hold(1200);
+await line(':picture hat.svg', 'A picture gets a line of its own.');
+await page.waitForFunction(() => document.querySelector('.fw-object-image img')?.complete);
+await wait(200);
+await hold(1300);
+await press('Smaller,', '-', '-', '-', '-', '-', '-', '-');
+await hold(500);
+await press('and in the middle.', 'space', 'a', 'c');
+await hold(1700);
+await page.keyboard.type('k');
+await shoot(400);
 
 say('Stuck? Ask the fox.');
 pointer = { x: 640, y: 560, shape: 'default' };
@@ -203,7 +214,10 @@ await hold(250);
 await page.keyboard.press('Enter');
 say('Fox knows this program, and nothing else.');
 await wait(250);
-await hold(2400);
+await hold(420);
+await page.waitForFunction(() => !document.querySelector('.is-thinking'), undefined, { timeout: 300_000 }); // The same goes for him.
+await wait(200);
+await hold(2600);
 await page.mouse.move(600, 560);
 await page.keyboard.press('Escape');
 say('');

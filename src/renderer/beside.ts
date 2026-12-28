@@ -5,7 +5,7 @@ import type { EditorView } from '@codemirror/view';
 import type { FoxyApi } from '../shared/api';
 import { t } from '../shared/i18n';
 import type { Settings } from '../shared/options';
-import { fileName, forLatex, paper, stemOf } from './document';
+import { fileName, forLatex, paper, stemOf, type Gather } from './document';
 import { isTex } from './editor/latex';
 import { fontStack } from './fonts';
 import { isBlank, layoutToLatex, pageAt, pageMark } from './formats/latex';
@@ -13,6 +13,7 @@ import { analyse } from './formats/layout';
 import { readPdf } from './formats/pdf-read';
 import { bare, nearest } from './formats/words';
 import { cutOut, openPdf, type Pdf } from './pdfjs';
+import type { Album } from './pictures';
 import { keep, kept } from './ui/kept';
 import { PdfPane, type View } from './ui/pdf';
 
@@ -38,6 +39,8 @@ export interface Subject {
 }
 export interface BesideHost {
   api: FoxyApi;
+  /** The pictures that a text only says where they are. */
+  album: Pick<Album, 'gather'>;
   settings(): Settings;
   current(): Subject | undefined;
   say(message: string, lasting?: boolean): void;
@@ -256,6 +259,7 @@ export class Beside {
     const settings = this.host.settings();
     const { state } = view;
     const source = state.doc.toString();
+    const gather: Gather = (addresses) => this.host.album.gather(addresses, path ?? original?.path);
     if (isTex(state) ? isBlank(source) : !source.trim()) return { problem: t(purpose === 'export' ? 'pdf.empty' : 'pdf.soon'), empty: true };
     let why = t('options.latex.help');
     let broken = false;
@@ -266,7 +270,7 @@ export class Beside {
       if (result.reason === 'failed') return { problem: result.line ? t('pdf.failedAt', { line: result.line, reason: result.message }) : t('pdf.failed', { reason: result.message }), line: result.line };
       why = result.message;
     } else if (settings.latex) {
-      const result = await api.typeset({ id, purpose, ...(await forLatex(state, settings)) });
+      const result = await api.typeset({ id, purpose, ...(await forLatex(state, settings, gather)) });
       if (result.ok) return { pdf: result.pdf };
       if (result.reason === 'stopped') return undefined;
       broken = result.reason === 'failed';
@@ -274,20 +278,20 @@ export class Beside {
     }
     // Without LaTeX, the window prints it itself.
     try {
-      return { pdf: await this.print(state, settings), why, broken };
+      return { pdf: await this.print(state, settings, gather), why, broken };
     } catch (error) {
       return { problem: t('say.noPdf', { reason: saying(error) }) };
     }
   }
   private printing: Promise<unknown> = Promise.resolve();
   /** There is one sheet, so they have to wait for each other. */
-  private print(state: EditorState, settings: Settings): Promise<Uint8Array> {
+  private print(state: EditorState, settings: Settings, gather: Gather): Promise<Uint8Array> {
     const print = async () => {
-      const { html, font, size } = paper(state, settings);
+      const { html, font, size } = await paper(state, settings, gather);
       this.sheet.innerHTML = html;
       this.sheet.style.fontFamily = fontStack(font);
       this.sheet.style.fontSize = `${size}pt`;
-      await document.fonts.ready;
+      await Promise.all([document.fonts.ready, ...[...this.sheet.querySelectorAll('img')].map((img) => img.decode().catch(() => {}))]);
       try {
         return await this.host.api.printPdf();
       } finally {

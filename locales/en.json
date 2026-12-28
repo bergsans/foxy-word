@@ -50,6 +50,7 @@
       "bullet": "List",
       "number": "Numbered",
       "note": "Note",
+      "picture": "Picture",
       "indent-style": "Indent",
       "align-left": "Left",
       "align-center": "Centre",
@@ -293,6 +294,14 @@
     "lostPageBreaks": "page breaks",
     "pictures": "{{name}}-pictures",
     "picture": "picture-{{number}}",
+    "noPicture": "{{name}} is not a picture that can be shown here.",
+    "noPictureCopied": "The picture cannot be shown here.",
+    "isPicture": "{{name}} is a picture. Open a text and drop it there, or type :picture in it.",
+    "pictureShare": "{{share}}% of the width of the lines",
+    "pictureFixed": "That picture cannot be made larger or smaller here.",
+    "pictureWhich": "Go to the picture first.",
+    "noPictureInNote": "A note cannot have pictures in it.",
+    "saveFirst": "Save the text first, so that the picture can lie beside it.",
     "exists": "{{name}} already exists. Add ! to write over it.",
     "readOnly": "The file is read-only. Save it under another name if you change anything.",
     "unreadable": "{{name}}: {{reason}}",
@@ -402,6 +411,9 @@
   },
   "dialog": {
     "close": "Close",
+    "picture": "Choose a picture",
+    "pictures": "Pictures",
+    "insert": "Insert",
     "cancel": "Cancel",
     "none": "Nothing fits.",
     "open": "Open",
@@ -459,6 +471,7 @@
     "bulletList": "Bulleted List",
     "numberedList": "Numbered List",
     "note": "Footnote",
+    "picture": "Picture …",
     "font": "Typeface …",
     "indentStyle": "Indent or Blank Line",
     "pageBreak": "Page Break",
@@ -822,7 +835,8 @@
       "topic": "bold",
       "text": "text",
       "address": "address",
-      "script": "to-pdf"
+      "script": "to-pdf",
+      "picture": "the-hat.jpg"
     },
     "entries": {
       "start": {
@@ -1168,6 +1182,16 @@
         "more": "The number goes after the word you are on, and then you write the note. The same keys lead back to the text, and from a number to its note. In DOC the note is written at the foot of the page, and in MD and LaTeX in the text itself.",
         "words": "footnote footnotes endnote note notes source reference citation number"
       },
+      "picture": {
+        "title": "Put in a picture",
+        "more": "You can also drag the picture into the text, or paste it. It gets a line of its own. In DOC the picture is in the file itself. In MD and LaTeX the text says where it is, and if it is not in the same folder as the text it is copied to a folder beside it.",
+        "words": "picture pictures image images photo photograph insert add figure illustration jpg png drag paste"
+      },
+      "picture-size": {
+        "title": "Make a picture larger or smaller",
+        "more": "Go to the picture first. Its size is a share of the width of the lines. In DOC you can also click on the picture and drag its corner. Apart from that it is like any other paragraph.",
+        "words": "resize picture image size larger smaller scale width percent"
+      },
       "font": {
         "title": "Change typeface",
         "more": "With text selected in DOC the choice is for that text only, otherwise for the whole document. In MD it only changes how it looks on the screen.",
@@ -1180,7 +1204,8 @@
       },
       "align": {
         "title": "Left, centred, right or justified",
-        "words": "justify centre center align right align margins middle"
+        "more": "For the paragraph that you are on or what you have selected, and for pictures too. The same keys once more take it away. On a Mac ⌘L, ⌘E and ⌘R do it as well. In MD it is written as an HTML tag before the paragraph and one after it, which show when you are on them.",
+        "words": "justify centre center centred align right left align margins middle heading picture"
       },
       "link": {
         "title": "Link",

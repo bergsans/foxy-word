@@ -57,6 +57,13 @@ const scenes = {
       await keys(page, 'Escape');
     },
   },
+  picture: {
+    size: [1180, 700, 1180],
+    address: { open: 'The novel/Chapters/03-the-hat.docx', rc: 'theme=acme' },
+    async act(page) {
+      await keys(page, 'Space', 'a', 'c', 'j', ':', ...'picture ../the-hat.svg', 'Enter', 600, ':', ...'picture 42%', 'Enter', 'Space', 'a', 'c', 'o', ...'Lot 41. A hat, hardly used.', 'Escape', 'Space', 'i', 'i', 'p', 'k', 200, 'Escape');
+    },
+  },
   spelling: {
     size: [1180, 620, 1180],
     address: { empty: '', rc: 'theme=acme' },

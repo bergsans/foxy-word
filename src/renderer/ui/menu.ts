@@ -33,9 +33,8 @@ export const MENU: MenuItem[][] = [
   [
     { id: 'h1', key: '1' }, { id: 'h2', key: '2' }, { id: 'h3', key: '3', extra: true },
     { id: 'body', key: '0', extra: true }, { id: 'quote', key: 'q' }, { id: 'bullet', key: 'l' },
-    { id: 'number', key: 'o', extra: true }, { id: 'note', key: 'N', extra: true }, { id: 'indent-style', key: 'p', only: 'docx' },
-    { id: 'align-left', key: 'al', extra: true, only: 'docx' }, { id: 'align-center', key: 'ac', extra: true, only: 'docx' },
-    { id: 'align-right', key: 'ar', extra: true, only: 'docx' }, { id: 'align-justify', key: 'aj', extra: true, only: 'docx' },
+    { id: 'number', key: 'o', extra: true }, { id: 'note', key: 'N', extra: true }, { id: 'picture', key: 'P', extra: true }, { id: 'indent-style', key: 'p', only: 'docx' },
+    { id: 'align-left', key: 'al', extra: true }, { id: 'align-center', key: 'ac', extra: true }, { id: 'align-right', key: 'ar', extra: true }, { id: 'align-justify', key: 'aj', extra: true },
   ],
   [
     { id: 'font', key: 'f' }, { id: 'theme', key: 't', extra: true, always: true }, { id: 'focus', key: 'z', extra: true },

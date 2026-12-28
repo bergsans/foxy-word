@@ -1,5 +1,5 @@
 // What the reader and the writer of Word files have to agree on.
-import type { ParaStyle } from '../../shared/rich';
+import type { Align, ParaStyle } from '../../shared/rich';
 import { parseXml } from './xml';
 
 /** Word knows its own styles by these names in every language. The ids vary. */
@@ -45,3 +45,7 @@ export function ordered(xml: string, order: string[], tag: 'w:pPr' | 'w:rPr'): s
   const sorted = [...found].sort(([a], [b]) => rank(a) - rank(b));
   return `<${tag}>${sorted.map(([, part]) => part).join('')}</${tag}>`;
 }
+
+/** What Word calls the ways that a paragraph can stand. */
+export const alignmentOf = (jc: string | undefined): Align | undefined => ({ left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', both: 'justify' } as Record<string, Align>)[jc ?? ''];
+export const JC: Record<Align, string> = { left: 'left', center: 'center', right: 'right', justify: 'both' };

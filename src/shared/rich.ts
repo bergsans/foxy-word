@@ -415,3 +415,16 @@ function followLines(
   for (let n = done; n < before.lines; n++) out.push(lines[n]);
   return out;
 }
+
+/** The same without some of what stands in it as one character. */
+export function without<T extends Slice>(form: T, gone: (id: string) => boolean): T {
+  const out = new Set(form.spans.filter(({ mark, value }) => mark === 'object' && gone(value)).map(({ from }) => from));
+  if (!out.size) return form;
+  const at = (place: number) => place - [...out].filter((from) => from < place).length;
+  return {
+    ...form,
+    text: form.text.split('').filter((_, i) => !out.has(i)).join(''),
+    lines: form.lines.map((para) => (para.style === 'block' ? BODY : para)),
+    spans: form.spans.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })).filter(({ from, to, mark }) => to > from || mark === 'anchor'),
+  };
+}

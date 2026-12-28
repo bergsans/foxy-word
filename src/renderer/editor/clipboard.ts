@@ -4,15 +4,16 @@ import { deleteLine } from '@codemirror/commands';
 import { language, syntaxTree } from '@codemirror/language';
 import { ChangeSet, EditorSelection, Facet, findClusterBreak, type EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { cut, plain, type Slice } from '../../shared/rich';
+import { cut, plain, without, type Slice } from '../../shared/rich';
 import { pictureAddress } from '../document';
-import { addressIn, alone, asForm, asMarkdown, bare, isLines, without, type Clip, type Form, type Place } from '../formats/clip';
+import { addressIn, alone, asForm, asMarkdown, bare, isLines, type Clip, type Form, type Place } from '../formats/clip';
 import { isTex } from './latex';
+import { seePicture } from './markdown';
 import { notesIn } from './notes';
 import { belongings, isRich, metaField, recall, remember, richField, setMark, withNotes, withSlice, type TextRange } from './richtext';
 import { isChanging, modeOf, press, rest } from './vim';
 
-/** What a note says is written here. There are no notes in a note. */
+/** What a note says is written here. There are no notes in a note, and no pictures. */
 export const inNote = Facet.define<true>();
 const isMarkdown = (state: EditorState): boolean => !isRich(state) && !isTex(state) && !!state.facet(language);
 const LITERAL = /^(?:FencedCode|CodeBlock|InlineCode|HTMLBlock|HTMLTag|Comment|CommentBlock|ProcessingInstruction|ProcessingInstructionBlock|Frontmatter|URL)$/;
@@ -38,19 +39,20 @@ export function clipOf(state: EditorState, slice: Slice, whole: boolean): Clip {
     // A part of a paragraph takes after the paragraph where it ends up.
     lines: whole || text.includes('\n') ? slice.lines.slice(0, text.split('\n').length) : [],
   };
-  return { text: bare(form) + (whole ? '\n' : ''), form };
+  return { text: bare(form) + (whole ? '\n' : ''), form, ...(whole && { whole }) };
 }
 /** Text that has been taken from `at` in a text without any form. */
-export function textClip(state: EditorState, text: string, at: number): Clip {
-  if (!isMarkdown(state) || isLiteral(state, at)) return { text };
+export function textClip(state: EditorState, text: string, at: number, whole = false): Clip {
+  const clip: Clip = { text, ...(whole && { whole }) };
+  if (!isMarkdown(state) || isLiteral(state, at)) return clip;
   const line = state.doc.lineAt(at);
-  return { text, markdown: { midway: /\S/.test(line.text.slice(0, at - line.from)) } };
+  return { ...clip, markdown: { midway: /\S/.test(line.text.slice(0, at - line.from)), see: state.facet(seePicture) } };
 }
 function clipAt(state: EditorState, from: number, to: number, whole: boolean): Clip {
   // Three clicks take the line break after the paragraph, and that makes it a whole one.
   if (!whole && to > from + 1 && state.sliceDoc(to - 1, to) === '\n') [to, whole] = [to - 1, true];
   if (isRich(state)) return clipOf(state, cut(state.field(richField), state.doc, from, to), whole);
-  return textClip(state, state.sliceDoc(from, to) + (whole ? '\n' : ''), from);
+  return textClip(state, state.sliceDoc(from, to) + (whole ? '\n' : ''), from, whole);
 }
 
 /** What is marked, or the line that one is on when nothing is. */
@@ -104,7 +106,7 @@ function written(state: EditorState, clip: Clip, spot: Spot, inside: boolean): s
 /** What has been copied, for a place in this text. With a form, when the text is one that has it. `inside`: whole lines come without the line break after them, since there is one. */
 function fitted(state: EditorState, clip: Clip, spot: Spot, inside = false): { text: string; form?: Form } {
   const rich = isRich(state) ? asForm(clip) : undefined;
-  const form = rich && state.facet(inNote).length ? without(rich, (id) => rich.objects[id]?.kind === 'note') : rich;
+  const form = rich && state.facet(inNote).length ? without(rich, (id) => /^(?:note|image)$/.test(rich.objects[id]?.kind ?? '')) : rich;
   let text = form?.text ?? written(state, clip, spot, inside);
   if (form && !spot.lines) {
     const [first, last] = alone(clip, form, { ...placeOf(state, spot), inside });
@@ -142,15 +144,16 @@ function link(view: EditorView, { from, to }: TextRange, address: string): boole
   return true;
 }
 
-/** Puts something in the text, in place of what is marked, or where one is. Somebody who was writing goes on writing, and nobody else begins to. */
-export function put(view: EditorView, clip: Clip): void {
+/** Puts something in the text, in place of what is marked, or where one is, or `there`. Somebody who was writing goes on writing, and nobody else begins to. */
+export function put(view: EditorView, clip: Clip, there?: Spot): void {
   const { state } = view;
   const { doc, selection } = state;
   if (state.readOnly || !(clip.text || clip.form)) return;
   const writing = /insert|replace/.test(modeOf(view));
-  const marked = selection.ranges.some((range) => !range.empty);
+  const marked = !there && selection.ranges.some((range) => !range.empty);
   let spots: Spot[] = selection.ranges.filter((range) => !marked || !range.empty).map(({ from, to }) => ({ from, to: to > from + 1 && state.sliceDoc(to - 1, to) === '\n' ? to - 1 : to }));
-  if (!writing && !marked) {
+  if (there) spots = [there];
+  else if (!writing && !marked) {
     const { head } = selection.main;
     const line = doc.lineAt(head);
     // On the last letter of a line there is no way to stand after it, but that is where one wants to go on.

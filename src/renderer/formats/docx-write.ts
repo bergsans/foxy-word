@@ -5,9 +5,10 @@ import { locale } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
 import { BODY, OBJECT, PAGE_BREAK, SOFT_BREAK, startsWithIndent, type Mark, type Para, type Span } from '../../shared/rich';
 import { tongueIn } from '../../shared/tongue';
-import { bytes, FIRST_INDENT, FIRST_LINE, INLINE_CODE, INLINE_CODE_NAMES, ordered, PARA_ORDER, RUN_ORDER, STEP, text, WORD_NAME } from './docx-common';
+import { alignmentOf, bytes, FIRST_INDENT, FIRST_LINE, INLINE_CODE, INLINE_CODE_NAMES, JC, ordered, PARA_ORDER, RUN_ORDER, STEP, text, WORD_NAME } from './docx-common';
 import { mainPart, notePart, readStyles, relationships, resolvePath, type NoteKind, type Relationship } from './docx-read';
 import { noteKind, noteOf } from './notes';
+import { drawing, pictureKind } from './wordml';
 import { all, child, descend, encode, parseXml, type XmlElement } from './xml';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -60,7 +61,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
   else parts[stylesPart] = bytes(adjustNormal(text(parts[stylesPart]) || BARE_STYLES, meta));
   addRel('styles', stylesPart.slice(folder.length));
   let stylesXml = text(parts[stylesPart]);
-  const { styles } = readStyles(stylesXml);
+  const { styles, defaults } = readStyles(stylesXml);
   const missing: string[] = [];
   const idOf = (name: string, type: 'paragraph' | 'character' = 'paragraph'): string => {
     const names = name === INLINE_CODE ? INLINE_CODE_NAMES : [name.toLowerCase()];
@@ -94,14 +95,31 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     return id;
   };
 
-  const styleFirstLine = (id: string): number => {
+  /** What a style says about its paragraphs, or the one that it is based on. */
+  const fromStyle = (id: string | undefined, name: string, key: string): string | undefined => {
     const seen = new Set<string>();
-    for (let style = styles.get(id); style && !seen.has(style.id); style = style.basedOn ? styles.get(style.basedOn) : undefined) {
+    for (let style = styles.get(id ?? ''); style && !seen.has(style.id); style = style.basedOn ? styles.get(style.basedOn) : undefined) {
       seen.add(style.id);
-      const ind = child(child(style.element, 'w:pPr'), 'w:ind');
-      if (ind?.attrs['w:firstLine'] !== undefined) return Number(ind.attrs['w:firstLine']);
+      const value = child(child(style.element, 'w:pPr'), name)?.attrs[key];
+      if (value !== undefined) return value;
     }
-    return 0;
+    return child(child(child(defaults, 'w:pPrDefault'), 'w:pPr'), name)?.attrs[key];
+  };
+  const styleFirstLine = (id: string): number => Number(fromStyle(id, 'w:ind', 'w:firstLine') ?? 0);
+
+  // ---- pictures that have been put in here
+  const media = new Map<Uint8Array, string>();
+  let lastPicture = Math.max(0, ...[...text(parts[main]).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(([, id]) => Number(id)));
+  const pictureXml = ({ data, width = 200, height = 150, label }: DocObject, relate: typeof addRel): string => {
+    let name = media.get(data!);
+    if (!name) {
+      const kind = pictureKind(data!) ?? 'png';
+      let n = 1;
+      while (parts[`${folder}media/picture${n}.${kind}`]) n++;
+      media.set(data!, (name = `media/picture${n}.${kind}`));
+      parts[folder + name] = data!;
+    }
+    return `<w:r>${drawing(relate('image', name), ++lastPicture, width, height, label)}</w:r>`;
   };
 
   // ---- the text, and what the notes say
@@ -148,26 +166,30 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
       const indented = para.style === 'body' && !para.list && startsWithIndent(paras, (i) => lines[i].length, index, paragraphs);
       let xml = para.rest ?? '';
       let styleIndent = false;
+      const normal = [...styles.values()].find((s) => s.isDefault && s.type === 'paragraph');
+      let used = normal?.id;
+      const use = (id: string) => (xml += `<w:pStyle w:val="${encode((used = id))}"/>`);
       if (para.styleId && styles.has(para.styleId)) {
-        if (!styles.get(para.styleId)!.isDefault) xml += `<w:pStyle w:val="${encode(para.styleId)}"/>`;
+        if (!styles.get(para.styleId)!.isDefault) use(para.styleId);
         styleIndent = styleFirstLine(para.styleId) > 0;
       } else if (para.style !== 'body' && para.style !== 'block') {
-        xml += `<w:pStyle w:val="${idOf(WORD_NAME[para.style])}"/>`;
+        use(idOf(WORD_NAME[para.style]));
       } else if (para.list) {
-        xml += `<w:pStyle w:val="${idOf('List Paragraph')}"/>`;
+        use(idOf('List Paragraph'));
       } else if (note) {
-        if (note.style) xml += `<w:pStyle w:val="${encode(note.style)}"/>`;
+        if (note.style) use(note.style);
         styleIndent = !!note.style && styleFirstLine(note.style) > 0;
       } else {
-        const normal = [...styles.values()].find((s) => s.isDefault && s.type === 'paragraph');
         styleIndent = !!normal && styleFirstLine(normal.id) > 0;
         if (indented && !styleIndent && (ours || [...styles.values()].some((s) => s.name === FIRST_INDENT))) {
-          xml += `<w:pStyle w:val="${idOf('Body Text First Indent')}"/>`;
+          use(idOf('Body Text First Indent'));
           styleIndent = true;
         }
       }
       xml += properties;
-      if (para.align) xml += `<w:jc w:val="${{ left: 'left', center: 'center', right: 'right', justify: 'both' }[para.align]}"/>`;
+      // To the left is also a way to stand, when the style says something else.
+      const usual = alignmentOf(fromStyle(styles.has(used ?? '') ? used : normal?.id, 'w:jc', 'w:val')) ?? 'left';
+      if ((para.align ?? 'left') !== usual && !/<w:jc\b/.test(xml)) xml += `<w:jc w:val="${JC[para.align ?? 'left']}"/>`;
       if (!para.list) {
         const left = para.level ? ` w:left="${Math.round(para.level * STEP)}"` : '';
         const first = para.style === 'body' && indented !== styleIndent ? ` w:firstLine="${indented ? (meta.firstLine ?? FIRST_LINE) : 0}"` : '';
@@ -208,7 +230,7 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
         change({ link: value('link'), ins: value('ins') });
         const object = marks.find((m) => m.mark === 'object');
         const it = object && objects[object.value];
-        if (object) xml += it?.kind === 'note' ? (note ? '' : noteMark(it)) : (it?.xml ?? '');
+        if (object) xml += it?.kind === 'note' ? (note ? '' : noteMark(it)) : it?.data ? pictureXml(it, relate) : (it?.xml ?? '');
         else xml += run(all.slice(point, end), marks);
       });
       change({});
@@ -296,6 +318,15 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     parts[main] = bytes(`${HEAD}<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${out.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`);
   }
 
+  // A picture that nobody can see any more goes out of the file as well.
+  const now = text(parts[main]);
+  for (const { id, target } of rels.filter(({ id, type, external }) => type === 'image' && !external && before.includes(`"${id}"`) && !now.includes(`"${id}"`))) {
+    rels.splice(rels.findIndex((rel) => rel.id === id), 1);
+    const path = resolvePath(main, target);
+    const others = Object.keys(parts).filter((part) => part.endsWith('.rels') && part !== relsOf(main)).some((part) => text(parts[part]).includes(path.slice(path.lastIndexOf('/') + 1)));
+    if (!others && !rels.some((rel) => !rel.external && resolvePath(main, rel.target) === path)) delete parts[path];
+  }
+
   for (const kind of ['footnote', 'endnote'] as const) {
     const marks = (source: string) => new Set([...source.matchAll(new RegExp(`${kind}Reference\\b[^<>]*:id="([^"]*)"`, 'g'))].map((found) => found[1]));
     const [had, has] = [marks(before), marks(text(parts[main]))];
@@ -333,9 +364,9 @@ export function writeParts(document: RichDocument, fonts: Record<string, FontFil
     addRel('settings', 'settings.xml');
     parts[`${folder}settings.xml`] = bytes(`${HEAD}<w:settings xmlns:w="${W}">${embedded ? '<w:embedTrueTypeFonts/>' : ''}<w:defaultTabStop w:val="${STEP}"/><w:characterSpacingControl w:val="doNotCompress"/>${(['footnote', 'endnote'] as const).filter((kind) => parts[`${folder}${kind}s.xml`]).map((kind) => `<w:${kind}Pr><w:${kind} w:id="-1"/><w:${kind} w:id="0"/></w:${kind}Pr>`).join('')}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="${tongue}"/></w:settings>`);
     parts['docProps/app.xml'] = bytes(`${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${APP}</Application></Properties>`);
-    const now = new Date().toISOString().replace(/\.\d+/, '');
-    const created = /<dcterms:created[^>]*>([^<]+)</.exec(text(parts['docProps/core.xml']))?.[1] ?? now;
-    parts['docProps/core.xml'] = bytes(`${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
+    const today = new Date().toISOString().replace(/\.\d+/, '');
+    const created = /<dcterms:created[^>]*>([^<]+)</.exec(text(parts['docProps/core.xml']))?.[1] ?? today;
+    parts['docProps/core.xml'] = bytes(`${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${today}</dcterms:modified></cp:coreProperties>`);
     parts['_rels/.rels'] = bytes(`${HEAD}<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="${main}"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="${R}/extended-properties" Target="docProps/app.xml"/></Relationships>`);
   }
   parts[relsOf(main)] = bytes(mergeRels(text(parts[relsOf(main)]), rels));
@@ -465,6 +496,8 @@ function contentTypes(source: string, parts: Record<string, Uint8Array>, where: 
   override(`${where.folder}fontTable.xml`, `${CONTENT}.fontTable+xml`);
   override('docProps/core.xml', 'application/vnd.openxmlformats-package.core-properties+xml');
   override('docProps/app.xml', 'application/vnd.openxmlformats-officedocument.extended-properties+xml');
+  for (const kind of ['png', 'jpeg', 'gif']) if (Object.keys(parts).some((part) => part.endsWith(`.${kind}`)) && !new RegExp(`Extension="${kind}"`, 'i').test(xml))
+    xml = xml.replace(/(<Types[^>]*>)/, `$1<Default Extension="${kind}" ContentType="image/${kind}"/>`);
   if (Object.keys(parts).some((p) => p.endsWith('.odttf')) && !/Extension="odttf"/i.test(xml))
     xml = xml.replace(/(<Types[^>]*>)/, '$1<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/>');
   // A part that is gone may not be mentioned.

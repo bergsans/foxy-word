@@ -7,11 +7,10 @@ const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const CONTENT = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
-const NAMESPACES = [
-  ['w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'], ['r', OFFICE],
-  ['wp', 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'],
-  ['a', 'http://schemas.openxmlformats.org/drawingml/2006/main'], ['pic', 'http://schemas.openxmlformats.org/drawingml/2006/picture'],
-].map(([prefix, address]) => ` xmlns:${prefix}="${address}"`).join('');
+const DRAWING: Record<string, string> = {
+  wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', a: 'http://schemas.openxmlformats.org/drawingml/2006/main', pic: 'http://schemas.openxmlformats.org/drawingml/2006/picture',
+};
+const NAMESPACES = Object.entries({ w: 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', r: OFFICE, ...DRAWING }).map(([prefix, address]) => ` xmlns:${prefix}="${address}"`).join('');
 
 /** What a format cannot hold, or we cannot read. Their names are in locales, under `lost`. */
 export type Lost = 'comments' | 'changes' | 'shapes' | 'formulas' | 'pictures' | 'objects' | 'macros';
@@ -84,6 +83,16 @@ export function table(rows: Cell[][]): string {
     + `<w:tblGrid>${grid.map((edge, i) => `<w:gridCol w:w="${edge - (grid[i - 1] ?? 0)}"/>`).join('')}</w:tblGrid>${rows.map((row, r) => `<w:tr>${row.map((each, c) => cell(each, r, c)).join('')}</w:tr>`).join('')}</w:tbl>`;
 }
 
+/** A picture that stands in the text like a letter. Width and height in points, `n` a number that no other picture has, and `about` what it shows, for somebody who cannot see it. */
+export function drawing(relation: string, n: number, width: number, height: number, about = ''): string {
+  const [cx, cy] = [width, height].map((points) => Math.max(1, Math.round(points * 12700)));
+  const names = `id="${n}" name="Picture ${n}"${about && ` descr="${encode(about)}"`}`;
+  const space = (prefix: string) => ` xmlns:${prefix}="${DRAWING[prefix]}"`;
+  return `<w:drawing><wp:inline${space('wp')} distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr ${names}/><wp:cNvGraphicFramePr><a:graphicFrameLocks${space('a')} noChangeAspect="1"/></wp:cNvGraphicFramePr>`
+    + `<a:graphic${space('a')}><a:graphicData uri="${DRAWING.pic}"><pic:pic${space('pic')}><pic:nvPicPr><pic:cNvPr ${names}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${relation}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+}
+
 export class WordPackage {
   private readonly parts: Record<string, Uint8Array> = {};
   private readonly rels: string[] = [];
@@ -112,11 +121,7 @@ export class WordPackage {
     const n = ++this.pictures;
     const name = `media/image${n}.${kind}`;
     this.parts[`word/${name}`] = data;
-    const [cx, cy] = [width, height].map((points) => Math.max(1, Math.round(points * 12700)));
-    const id = this.relation('image', name);
-    return `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>`
-      + `<pic:nvPicPr><pic:cNvPr id="${n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
-      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+    return drawing(this.relation('image', name), n, width, height);
   }
 
   /** Whole paragraphs at the foot of the page or at the end. Gives the mark that stands in the text. */

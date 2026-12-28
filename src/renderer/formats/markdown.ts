@@ -4,12 +4,14 @@ import type { SyntaxNode } from '@lezer/common';
 import type { MarkdownConfig, MarkdownParser } from '@lezer/markdown';
 import { t } from '../../shared/i18n';
 import type { DocMeta, DocObject, NoteText, RichDocument } from '../../shared/document';
-import { BLOCK, BODY, nextPara, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, tidyPara, tidySpans, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
+import { BLOCK, BODY, nextPara, OBJECT, PAGE_BREAK, parted, SOFT_BREAK, tidyPara, tidySpans, without, type Align, type Mark, type Para, type ParaStyle, type Span } from '../../shared/rich';
 import { footnotes, frontmatter } from '../editor/markdown';
+import { alignedAt, alignedIn, alignTag } from './aligned';
 import { objectId } from './docx-read';
 import { formulaAt } from './formula';
-import { runs } from './html';
+import { attribute, fromHtml, inAddress, runs, sizedTo, type FindPicture } from './html';
 import { newNote, noteNumbers, noteOf } from './notes';
+import { fitting, lineWidth, measure, pictureData } from './pictures';
 import { encode } from './xml';
 
 // ---------------------------------------------------------------- Markdown → formatted text
@@ -35,7 +37,8 @@ function entity(source: string): string {
   return new DOMParser().parseFromString(source, 'text/html').body.textContent ?? source;
 }
 
-export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
+/** `picture` finds what the text only says where it is. Without it, those places become links. */
+export function fromMarkdown(source: string, meta: DocMeta, picture?: FindPicture): RichDocument {
   const tree = parser.parse(source);
   let text = '';
   let lines: Para[] = [];
@@ -55,6 +58,8 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
   const notes = new Map<string, SyntaxNode>();
   const wanted = new Set<string>();
   let inNote = false;
+  let inCell = false;
+  const find: FindPicture = (address) => picture?.(address) ?? inAddress(address);
   tree.iterate({
     enter(node) {
       if (node.name === 'NoteReference') wanted.add(slice(node).slice(2, -1));
@@ -78,12 +83,29 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
     return said;
   };
 
+  const aligned = alignedIn(source);
+  /** How everything stands that is written now. */
+  let align: Align | undefined;
   const start = (para: Parameters<typeof tidyPara>[0]) => {
     if (lines.length) text += '\n';
-    lines.push(tidyPara(para));
+    lines.push(tidyPara(align && align !== 'left' ? { align, ...para } : para));
   };
   const span = (mark: Mark, from: number, value = '') => {
     if (text.length > from) spans.push({ from, to: text.length, mark, value });
+  };
+
+  /** A picture where one is said to be. Otherwise it is a link to it. */
+  const show = (address: string, label: string, width?: string) => {
+    const from = text.length;
+    const found = inNote || inCell ? undefined : find(address);
+    if (!found) {
+      text += label || t('word.picture');
+      return span('link', from, address);
+    }
+    const id = objectId();
+    objects[id] = { kind: 'image', xml: '', data: found.data, label, address, ...fitting(sizedTo(found, width), lineWidth(meta)) };
+    text += OBJECT;
+    span('object', from, id);
   };
 
   /** Writes what lies between two positions, with the nodes inside it understood. */
@@ -115,9 +137,10 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         const words = source.slice(marks[0].to, close?.from ?? node.to);
         const address = url ? slice(url).replace(/^<|>$/g, '') : references.get(((label && slice(label).slice(1, -1)) || words).toLowerCase());
         if (address === undefined) raw(node.to);
+        else if (name === 'Image') show(address, words.replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/\s+/g, ' '));
         else {
           inline(node, marks[0].to, close.from);
-          if (text.length === began) text += name === 'Image' ? t('word.picture') : address;
+          if (text.length === began) text += address;
           span('link', began, address);
         }
       } else if (name === 'Autolink' || name === 'URL') {
@@ -141,6 +164,7 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         const [, closing, tag] = /^<(\/?)([a-z0-9]+)/i.exec(slice(node)) ?? [];
         const known = TAGS[tag?.toLowerCase()];
         if (tag?.toLowerCase() === 'br') text += SOFT_BREAK;
+        else if (tag?.toLowerCase() === 'img') show(attribute(slice(node), 'src'), attribute(slice(node), 'alt'), attribute(slice(node), 'width'));
         else if (known && !closing) opened.push({ mark: known, from: text.length });
         else if (known) {
           const index = opened.findLastIndex((o) => o.mark === known);
@@ -175,7 +199,10 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
         text += /x/i.test(slice(task)) ? '☑ ' : '☐ ';
         from = task.to + 1;
       }
+      const began = text.length;
       inline(node, from, node.to);
+      // Pictures by themselves do not begin further in, as the first line of a paragraph would.
+      if (!task && !lines[lines.length - 1].list && new RegExp(`^[${OBJECT} ]+$`).test(text.slice(began)) && spans.some((each) => each.from >= began && objects[each.value]?.kind === 'image')) lines.push(tidyPara({ ...lines.pop()!, first: false }));
       return;
     }
     if (name === 'BulletList' || name === 'OrderedList') {
@@ -237,7 +264,25 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
     // One that nothing in the text leads to stays where it is, as it is written.
     if (name === 'NoteDefinition' && wanted.has(nameOf(node)) && notes.get(nameOf(node))?.from === node.from) return;
     if (/^(LinkReference|CommentBlock|ProcessingInstructionBlock)$/.test(name)) return;
+    if (name === 'HTMLBlock' && (/<img\b/i.test(slice(node)) || aligned.some(({ open, close }) => open.from >= node.from && close.to <= node.to))) {
+      // Everything is HTML until the next empty line.
+      const told = fromHtml(slice(node), find);
+      const across = lineWidth(meta);
+      for (const [id, object] of Object.entries(told.objects)) if (object.data) objects[id] = { ...object, ...fitting({ width: object.width!, height: object.height! }, across) };
+      const { text: words, lines: paras, spans: marks } = without(told, (id) => !objects[id]);
+      words.split('\n').forEach((line, i) => {
+        start(line === OBJECT ? { ...paras[i], first: false } : paras[i]);
+        text += line;
+      });
+      const at = text.length - words.length;
+      spans.push(...marks.map((each) => ({ ...each, from: each.from + at, to: each.to + at })));
+      return;
+    }
+    let at = node.from;
     for (const line of slice(node).split('\n')) {
+      const from = at;
+      at += line.length + 1;
+      if (aligned.some(({ open, close }) => open.from === from || close.from === from)) continue;
       start({ style });
       text += line;
     }
@@ -247,14 +292,19 @@ export function fromMarkdown(source: string, meta: DocMeta): RichDocument {
   const cellText = (cell: SyntaxNode): string => {
     const [keptText, keptSpans] = [text, spans.length];
     text = '';
+    inCell = true;
     inline(cell, cell.from, cell.to);
+    inCell = false;
     const said = text.replaceAll(SOFT_BREAK, ' ').trim();
     text = keptText;
     spans.length = keptSpans;
     return said;
   };
 
-  for (const node of nodes(tree.topNode)) block(node, 'body');
+  for (const node of nodes(tree.topNode)) {
+    align = alignedAt(aligned, node.from, node.to)?.align;
+    block(node, 'body');
+  }
   if (!lines.length) lines.push(BODY);
   return { ...parted(text, lines, afterGap), spans: tidySpans(spans), meta: { ...meta, objects } };
 }
@@ -310,7 +360,7 @@ export interface Exported {
 }
 
 /** `picture` says where a picture can be found, seen from the new file. */
-export function toMarkdown(document: RichDocument, picture: (object: DocObject, id: string) => string | undefined = () => undefined): Exported {
+export function toMarkdown(document: RichDocument, picture: (object: DocObject, id: string) => string | undefined = ({ address }) => address): Exported {
   const { meta } = document;
   const { text, lines } = parted(document.text, document.lines, afterGap);
   const lost = new Set<string>();
@@ -323,18 +373,34 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
   let pos = 0;
   let previous: 'list' | 'quote' | 'code' | 'other' | undefined;
 
+  const across = lineWidth(meta);
+  /** How wide a picture is, when somebody has given it another size than it comes with. */
+  const sized = (object: DocObject): string | undefined => {
+    const data = object.width ? pictureData(meta, object) : undefined;
+    const own = data && measure(data);
+    if (!own) return undefined;
+    const { width } = fitting(own, across);
+    if (Math.abs(object.width! - width) < width * 0.03) return undefined;
+    return object.width! < 48 ? String(Math.round(object.width! / 0.75)) : `${Math.round((object.width! / across) * 100)}%`;
+  };
   const objectText = (id: string): string => {
     const object = meta.objects[id];
     if (!object) return '';
     if (object.kind === 'image') {
       const src = picture(object, id);
-      if (!src) lost.add(t('say.lostPictures'));
-      return src ? `![${object.label ?? t('word.picture')}](${/[\s()]/.test(src) ? `<${src}>` : src})` : object.label ?? '';
+      const label = object.label ?? t('word.picture');
+      if (!src) {
+        lost.add(t('say.lostPictures'));
+        return object.label ?? '';
+      }
+      // Markdown has no words for how large it is, but HTML has.
+      const width = sized(object);
+      return width ? `<img src="${encode(src.replace(/ /g, '%20'))}" alt="${encode(label)}" width="${width}">` : `![${label.replace(/[[\]\\]/g, '\\$&')}](${/[\s()]/.test(src) ? `<${src}>` : src})`;
     }
     if (object.kind === 'note') {
       const name = noteNames.get(id)!;
       const { objects, ...note } = noteOf(meta, object);
-      const said = toMarkdown({ ...note, meta: { ...meta, objects } }, picture);
+      const said = toMarkdown({ ...note, lines: note.lines.map((para) => ({ ...para, align: undefined })), meta: { ...meta, objects } }, picture);
       said.lost.forEach((what) => lost.add(what));
       // The rest of its paragraphs stand further in.
       notes.set(name, said.text.trim().replace(/\n(?=[^\n])/g, '\n    '));
@@ -391,7 +457,18 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     return line.replaceAll(SOFT_BREAK, `\\\n${indent}`);
   };
 
+  /** How this paragraph stands, and the ones before it. Those that stand the same way share their tags. */
+  let align: Align | undefined;
+  let open: Align | undefined;
+  const turn = (next: Align | undefined) => {
+    if (next === open) return;
+    if (open) out.push('\n\n</div>');
+    if (next) out.push(`${out.length ? '\n\n' : ''}${alignTag(next)}`);
+    if (next || open) previous = 'other';
+    open = next;
+  };
   const add = (kind: NonNullable<typeof previous>, content: string, tight = false) => {
+    turn(align);
     if (previous) out.push(tight && previous === kind ? '\n' : previous === 'quote' && kind === 'quote' ? '\n>\n' : '\n\n');
     out.push(content);
     previous = kind;
@@ -402,7 +479,8 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     const para = lines[i];
     const [from, to] = [pos, pos + all[i].length];
     pos = to + 1;
-    if (para.align && para.align !== 'left' && all[i].trim() !== SCENE_BREAK) lost.add(t('say.lostAlignment'));
+    align = (para.align === 'center' || para.align === 'right') && all[i].trim() !== SCENE_BREAK ? para.align : undefined;
+    if (para.align === 'justify') lost.add(t('say.lostAlignment'));
 
     if (para.style === 'code') {
       const code = [all[i]];
@@ -452,7 +530,9 @@ export function toMarkdown(document: RichDocument, picture: (object: DocObject, 
     else if (para.style === 'quote') add('quote', `> ${inlineText(from, to, '> ')}`);
     else add('other', inlineText(from, to, ''));
   }
+  align = undefined;
   for (const [name, said] of notes) add('other', `[^${name}]: ${said}`);
+  turn(undefined);
   return { text: out.length ? `${out.join('')}\n` : '', lost: [...lost] };
 }
 

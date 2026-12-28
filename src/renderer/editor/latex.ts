@@ -2,6 +2,7 @@
 import { Facet, RangeSetBuilder, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { t } from '../../shared/i18n';
+import { inHeading, latexAligned } from '../formats/aligned';
 import type { BlockStyle, Formatter, InlineStyle } from './format';
 import type { TextRange } from './richtext';
 
@@ -69,11 +70,23 @@ function build(view: EditorView, hint: string): DecorationSet {
         found.push({ from: at, to: at + whole.length, look: whole[0] === '$' ? math : whole[0] === '\\' ? command : mark });
         if (!name) continue;
         const open = match.index + whole.length;
-        if (HEADS[name] && text[open] === '{' && match.index === text.search(/\S/)) found.push({ from: line.from, to: line.from, look: Decoration.line({ class: HEADS[name] }), line: true });
+        if (HEADS[name] && text[open] === '{' && match.index === text.search(/\S/)) {
+          const { align } = inHeading(text) ?? {};
+          found.push({ from: line.from, to: line.from, look: Decoration.line({ class: `${HEADS[name]}${align ? ` p-${align}` : ''}` }), line: true });
+        }
         const end = LOOKS[name] && text[open] === '{' ? closing(text, open) : -1;
         if (end > open + 1) found.push({ from: line.from + open + 1, to: line.from + end, look: Decoration.mark({ class: LOOKS[name] }) });
       }
       pos = line.to + 1;
+    }
+  }
+  for (const { align, open, close } of latexAligned(view.state.doc)) {
+    // The rows of a table and the name of a picture are easier to read where they are.
+    if (/\\(?:begin|includegraphics)\b/.test(view.state.sliceDoc(open.to, close.from))) continue;
+    const [first, last] = [view.state.doc.lineAt(open.to).number, view.state.doc.lineAt(close.from).number];
+    for (let n = first + 1; n < last; n++) {
+      const { from, to } = view.state.doc.line(n);
+      if (view.visibleRanges.some((visible) => visible.from <= to && visible.to >= from)) found.push({ from, to: from, look: Decoration.line({ class: `p-${align}` }), line: true });
     }
   }
   const builder = new RangeSetBuilder<Decoration>();

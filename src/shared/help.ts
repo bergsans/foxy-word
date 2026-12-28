@@ -114,8 +114,10 @@ export const HELP: HelpEntry[] = [
   entry('quote', 'format', ['<Space>q']),
   entry('font', 'format', ['<Space>f']),
   entry('font-size', 'format', ['+', '-', '<Space>f'], 'docx'),
-  entry('align', 'format', ['<Space>al', '<Space>ac', '<Space>ar', '<Space>aj'], 'docx'),
+  entry('align', 'format', ['<Space>al', '<Space>ac', '<Space>ar', '<Space>aj']),
   entry('note', 'format', ['<Space>N', '<Mod-A-f>', ':note<CR>']),
+  entry('picture', 'format', ['<Space>P', ':picture {{picture}}<CR>']),
+  entry('picture-size', 'format', ['+', '-', ':picture 50%<CR>']),
   entry('link', 'format', ['[{{text}}]({{address}})']),
 
   // paragraphs

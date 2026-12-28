@@ -25,6 +25,7 @@ export async function readDocument(path: string): Promise<OpenedFile> {
   return { path, name: basename(path), bytes: new Uint8Array(bytes), modified: info.mtimeMs, writable };
 }
 
+export const modified = (path: string): Promise<number | undefined> => stat(path).then((info) => info.mtimeMs, () => undefined);
 export const look = (path: string): Promise<'file' | 'folder' | undefined> => stat(path).then((info) => (info.isDirectory() ? 'folder' : 'file'), (error: NodeJS.ErrnoException) => (/^ENO(ENT|TDIR)$/.test(error.code ?? '') ? undefined : 'file'));
 
 /** Writes beside the file and then changes places, so that there is always a whole file on disk. */
@@ -131,7 +132,7 @@ function changeRecent(change: (list: Recent[]) => Recent[]): Promise<void> {
 
 // ---------------------------------------------------------------- folders
 
-export async function listFolder(folder: string): Promise<TreeEntry[]> {
+export async function listFolder(folder: string, endings = OPENABLE): Promise<TreeEntry[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   const byName = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
   const out: TreeEntry[] = [];
@@ -142,7 +143,7 @@ export async function listFolder(folder: string): Promise<TreeEntry[]> {
     const isFolder = entry.isDirectory() || (entry.isSymbolicLink() && (await stat(path).catch(() => undefined))?.isDirectory() === true);
     // On a Mac, some folders are programs or documents of other programs.
     if (isFolder && /\.(app|bundle|photoslibrary|framework|pages|key|numbers|rtfd)$/i.test(entry.name)) continue;
-    if (isFolder || OPENABLE.includes(extname(entry.name).toLowerCase())) out.push({ name: entry.name, path, folder: isFolder });
+    if (isFolder || endings.includes(extname(entry.name).toLowerCase())) out.push({ name: entry.name, path, folder: isFolder });
   }
   return out.sort((a, b) => Number(b.folder) - Number(a.folder) || byName.compare(a.name, b.name));
 }

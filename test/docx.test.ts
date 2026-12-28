@@ -101,6 +101,30 @@ describe('empty rows in somebody else’s file', () => {
   });
 });
 
+describe('how a paragraph stands', () => {
+  /** A file where the title stands in the middle because its style says so, and everything else is straight on both sides. */
+  const styled = () => {
+    const parts = unzipSync(open('js'));
+    const change = (part: string, how: (xml: string) => string) => (parts[part] = new TextEncoder().encode(how(new TextDecoder().decode(parts[part]))));
+    const style = (id: string, name: string, jc: string, more = '') => `<w:style w:type="paragraph" w:styleId="${id}"${more}><w:name w:val="${name}"/>${more ? '' : '<w:basedOn w:val="Base"/>'}<w:pPr><w:jc w:val="${jc}"/></w:pPr></w:style>`;
+    change('word/styles.xml', () => `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${style('Base', 'Normal', 'both', ' w:default="1"')}${style('Top', 'Title', 'center')}</w:styles>`);
+    const line = (text: string, about = '') => `<w:p>${about && `<w:pPr>${about}</w:pPr>`}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    change('word/document.xml', (xml) => xml.replace(/<w:body>.*<\/w:body>/s, `<w:body>${line('Hats', '<w:pStyle w:val="Top"/>')}${line('A fox.')}${line('A badger.', '<w:jc w:val="left"/>')}${line('A weasel.', '<w:jc w:val="end"/>')}</w:body>`));
+    return readDocx(zipSync(parts));
+  };
+  const paragraphs = (doc: RichDocument) => xml(writeDocx(doc)).match(/<w:p>.*?<\/w:p>/gs)!.map((each) => /<w:jc w:val="(\w+)"/.exec(each)?.[1]);
+  it('is what its style says, unless it says something else itself', () => {
+    const doc = styled();
+    expect(doc.lines.map(({ align }) => align)).toEqual(['center', 'justify', undefined, 'right']);
+    // What the style says already is not said again, and to the left is something to say here.
+    expect(paragraphs(doc)).toEqual([undefined, undefined, 'left', 'right']);
+    expect(paragraphs({ ...doc, lines: doc.lines.map((para) => ({ ...para, align: undefined })) })).toEqual(['left', 'left', 'left', 'left']);
+    expect(readDocx(writeDocx(doc)).lines).toEqual(doc.lines);
+    // A style that the file did not have leans on the one that it had.
+    expect(paragraphs({ ...doc, lines: [{ style: 'h1' }, { style: 'h1', align: 'justify' }, ...doc.lines.slice(2)] })).toEqual(['left', undefined, 'left', 'right']);
+  });
+});
+
 describe('editing somebody else’s file', () => {
   const edit = (name: string, change: (doc: RichDocument) => Partial<RichDocument>) => {
     const doc = readDocx(open(name));

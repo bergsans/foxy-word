@@ -3,13 +3,15 @@ import type { Draft, FoxyApi, FoxState, OpenedFile, Script, TreeEntry } from '..
 import { answerWithoutModel } from '../shared/fox-brain';
 import { starterRc } from '../shared/foxyrc';
 import { language, languageOf, setLanguage, t, type Language } from '../shared/i18n';
-import { newMeta } from '../shared/document';
+import { newMeta, OPENABLE } from '../shared/document';
 import { above, resolveName } from '../shared/paths';
 import type { Hit } from '../shared/grep';
+import hat from './assets/the-hat.svg?raw';
 import { aboutText } from './document';
 import { readDocx } from './formats/docx-read';
 import { writeDocx } from './formats/docx-write';
 import { fromMarkdown } from './formats/markdown';
+import { isPicture } from './formats/pictures';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -119,6 +121,7 @@ export function pretend(): void {
   const folders = new Set([home, `${home}/${shelf.novel}`, `${home}/${shelf.novel}/${shelf.chapters}`, blog]);
   const put = (path: string, text: string) => files.set(path, { bytes: /\.docx$/.test(path) ? writeDocx(fromMarkdown(text, newMeta('EB Garamond', 'indent'))) : encode(text), modified: 1 });
   for (const [name, text] of Object.entries(shelf.files)) put(`${home}/${name}`, text);
+  put(`${home}/${shelf.novel}/the-hat.svg`, hat);
   // A chapter in the other language, to have beside this one.
   const [theirs, there] = language() === 'sv' ? [SHELVES.en, 'På engelska'] : [SHELVES.sv, 'In Swedish'];
   folders.add(`${home}/${shelf.novel}/${there}`);
@@ -140,10 +143,11 @@ export function pretend(): void {
     if (!file) throw new Error(t('error.missing', { path }));
     return { path, name: path.split('/').pop()!, ...file, writable: true };
   };
-  const list = async (folder: string): Promise<TreeEntry[]> => {
+  const list = async (folder: string, pictures = false): Promise<TreeEntry[]> => {
     const inside = (path: string) => above(path) === folder;
+    const wanted = (path: string) => inside(path) && (pictures ? isPicture(path) : OPENABLE.some((ending) => path.endsWith(ending)));
     const entry = (path: string, isFolder: boolean) => ({ path, name: path.split('/').pop()!, folder: isFolder });
-    return [...[...folders].filter(inside).sort().map((path) => entry(path, true)), ...[...files.keys()].filter(inside).sort().map((path) => entry(path, false))];
+    return [...[...folders].filter(inside).sort().map((path) => entry(path, true)), ...[...files.keys()].filter(wanted).sort().map((path) => entry(path, false))];
   };
   let brain: FoxState = { state: (query.get('fox') as 'absent') ?? 'absent', model: 'gemma-4-e2b', size: 3_349_516_256 };
   const scripts: Script[] = [
@@ -155,7 +159,7 @@ export function pretend(): void {
     async start() {
       const open = query.get('open');
       return {
-        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.5.3', files: open ? [`${home}/${open}`] : [],
+        system, fullscreen: true, rc: new TextDecoder().decode(files.get(rcPath)!.bytes), rcPath, words: '', version: '0.6.0', files: open ? [`${home}/${open}`] : [],
         recent: query.has('empty') ? [] : [
           { path: `${home}/${first}`, name: first.split('/').pop()!, opened: 1, ...aboutText(shelf.files[first]) },
           { path: `${blog}/hagoromo-chalks-and-vim.md`, name: 'hagoromo-chalks-and-vim.md', opened: 1, ending: 'And even if we were making constant progress, we would have to invent failure – just to do even better.', words: 1007 },
@@ -174,9 +178,12 @@ export function pretend(): void {
       return { ok: true, hits, more: false };
     },
     openDialog: async () => `${home}/${notes}`,
+    pictureDialog: async () => [...files.keys()].filter(isPicture).slice(0, 1),
+    picture: read,
     saveDialog: async (name) => `${home}/${name.split('/').pop()}`,
     read,
     find: (path) => read(path).catch(() => undefined),
+    modified: async (path) => files.get(path)?.modified,
     look: async (path) => (files.has(path) ? 'file' : folders.has(path) ? 'folder' : undefined),
     keepPlace: () => {},
     async save({ path, bytes, mustBeNew }) {

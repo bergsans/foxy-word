@@ -50,6 +50,7 @@
       "bullet": "Lista",
       "number": "Numrerad",
       "note": "Not",
+      "picture": "Bild",
       "indent-style": "Indrag",
       "align-left": "Vänster",
       "align-center": "Centrera",
@@ -293,6 +294,14 @@
     "lostPageBreaks": "sidbrytningar",
     "pictures": "{{name}}-bilder",
     "picture": "bild-{{number}}",
+    "noPicture": "{{name}} är ingen bild som kan visas här.",
+    "noPictureCopied": "Bilden går inte att visa här.",
+    "isPicture": "{{name}} är en bild. Öppna en text och dra den dit, eller skriv :picture där.",
+    "pictureShare": "{{share}} % av radens bredd",
+    "pictureFixed": "Den bilden går inte att göra större eller mindre här.",
+    "pictureWhich": "Ställ dig på bilden först.",
+    "noPictureInNote": "Bilder kan inte stå i en not.",
+    "saveFirst": "Spara texten först, så att bilden kan läggas bredvid den.",
     "exists": "{{name}} finns redan. Lägg till ! för att skriva över den.",
     "readOnly": "Filen är skrivskyddad. Spara den med ett annat namn om du ändrar något.",
     "unreadable": "{{name}}: {{reason}}",
@@ -402,6 +411,9 @@
   },
   "dialog": {
     "close": "Stäng",
+    "picture": "Välj en bild",
+    "pictures": "Bilder",
+    "insert": "Lägg in",
     "cancel": "Avbryt",
     "none": "Inget passar.",
     "open": "Öppna",
@@ -459,6 +471,7 @@
     "bulletList": "Punktlista",
     "numberedList": "Numrerad lista",
     "note": "Fotnot",
+    "picture": "Bild …",
     "font": "Typsnitt …",
     "indentStyle": "Indrag eller blankrad",
     "pageBreak": "Sidbrytning",
@@ -822,7 +835,8 @@
       "topic": "fetstil",
       "text": "text",
       "address": "adress",
-      "script": "till-pdf"
+      "script": "till-pdf",
+      "picture": "hatten.jpg"
     },
     "entries": {
       "start": {
@@ -1168,6 +1182,16 @@
         "more": "Siffran hamnar efter ordet du står på, och sedan skriver du noten. Samma tangenter går tillbaka till texten, och från en siffra till dess not. I DOC skrivs noten längst ned på sidan, och i MD och LaTeX i själva texten.",
         "words": "fotnot fotnoter slutnot not noter källa källor källhänvisning referens siffra"
       },
+      "picture": {
+        "title": "Lägga in en bild",
+        "more": "Du kan också dra in bilden i texten, eller klistra in den. Den får en egen rad. I DOC ligger bilden i själva filen. I MD och LaTeX säger texten var den finns, och om den inte ligger i samma mapp som texten kopieras den till en mapp bredvid.",
+        "words": "bild bilder foto fotografi infoga sätta in figur illustration image picture jpg png dra klistra"
+      },
+      "picture-size": {
+        "title": "Göra en bild större eller mindre",
+        "more": "Ställ dig på bilden först. Storleken är en del av radens bredd. I DOC kan du också klicka på bilden och dra i hörnet. I övrigt är den som vilket stycke som helst.",
+        "words": "bildstorlek ändra storlek bild förstora förminska skala bredd procent"
+      },
       "font": {
         "title": "Byta typsnitt",
         "more": "Med markerad text i DOC gäller valet bara den, annars hela dokumentet. I MD ändras bara hur det ser ut på skärmen.",
@@ -1180,7 +1204,8 @@
       },
       "align": {
         "title": "Vänster, centrerat, höger eller raka kanter",
-        "words": "justera centrera högerställ marginaljustera raka kanter mitten"
+        "more": "Gäller stycket du står på eller det du har markerat, och bilder också. Samma tangenter en gång till tar bort det. På en Mac går det även med ⌘L, ⌘E och ⌘R. I MD skrivs det som en HTML-tagg före stycket och en efter, som syns när du står på dem.",
+        "words": "justera centrera centrerar centrerad vänsterställ vänsterställd högerställ högerställd marginaljustera raka kanter mitten mittställ rubrik bild"
       },
       "link": {
         "title": "Länk",

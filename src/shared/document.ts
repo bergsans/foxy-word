@@ -47,7 +47,11 @@ export interface DocObject {
   /** Stands on its own, instead of inside a paragraph. */
   block?: boolean;
   label?: string;
-  /** Pictures: where the data is, and the size in points. */
+  /** A picture that has been put in here, which has no XML yet. The others are in the file that the document came from. */
+  data?: Uint8Array;
+  /** Where a picture is, in a text that only says so. */
+  address?: string;
+  /** Pictures: an address for the window, and the size in points. */
   src?: string;
   width?: number;
   height?: number;

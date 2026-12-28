@@ -9,3 +9,5 @@ const rect = { x: 0, y: 0, left: 0, right: 0, top: 0, bottom: 0, width: 0, heigh
 Range.prototype.getBoundingClientRect ??= () => rect as DOMRect;
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 document.getSelection ??= () => null;
+// Nor does it show any pictures.
+URL.createObjectURL = () => 'blob:picture';

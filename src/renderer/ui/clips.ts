@@ -1,10 +1,13 @@
 // What has been copied and cut, the latest first. The marked one is what `p` puts in, and what
 // other programs get when you paste there.
 import { t } from '../../shared/i18n';
-import type { Clip } from '../formats/clip';
+import { pictureIn, type Clip } from '../formats/clip';
+import { addressOf } from '../formats/pictures';
 import { h } from './dom';
 
 const LIMIT = 12;
+/** What tells one from another: the words, or the picture when there are none. */
+const saying = (clip: Clip): string | Uint8Array | undefined => pictureIn(clip) ?? clip.text.replace(/\n$/, '');
 
 export class Clips {
   readonly dom: HTMLElement;
@@ -12,7 +15,7 @@ export class Clips {
   private clips: Clip[] = [];
   private at = 0;
 
-  constructor(private readonly host: { choose(clip: Clip): void; current(): string; leave(): void; paste(): void }) {
+  constructor(private readonly host: { choose(clip: Clip): void; current(): Clip; leave(): void; paste(): void }) {
     this.dom = h('aside.clips', { hidden: true },
       h('header.tree-tag', null, h('span.tree-title', null, t('clips.title')), h('button.word', { tabIndex: -1, onclick: () => this.toggle() }, h('kbd', null, 'esc'), t('dialog.close'))),
       this.list,
@@ -28,8 +31,8 @@ export class Clips {
 
   /** Single letters that were only deleted are not worth remembering. */
   add(clip: Clip, kept = true): void {
-    if (!clip.text.trim() || (!kept && clip.text.trim().length < 2)) return;
-    const same = (other: Clip) => other.text.replace(/\n$/, '') === clip.text.replace(/\n$/, '');
+    if (!pictureIn(clip) && (!clip.text.trim() || (!kept && clip.text.trim().length < 2))) return;
+    const same = (other: Clip) => saying(other) === saying(clip);
     // Formatting that is already known is kept, when the same text comes back without it.
     const known = this.clips.find(same);
     this.clips = [clip.form || clip.markdown || !known ? clip : known, ...this.clips.filter((other) => !same(other))].slice(0, LIMIT);
@@ -49,8 +52,8 @@ export class Clips {
   }
 
   private marked(): number {
-    const now = this.host.current().replace(/\n$/, '');
-    return this.clips.findIndex((clip) => clip.text.replace(/\n$/, '') === now);
+    const now = saying(this.host.current());
+    return this.clips.findIndex((clip) => saying(clip) === now);
   }
 
   private choose(at: number): void {
@@ -66,7 +69,7 @@ export class Clips {
     const marked = this.marked();
     this.list.replaceChildren(...(this.clips.length
       ? this.clips.map((clip, i) => h('button.clip', { role: 'option', tabIndex: -1, 'aria-selected': String(i === marked), onmousedown: (event: Event) => event.preventDefault(), onclick: () => { this.choose(i); this.host.leave(); } },
-          h('kbd', null, i < 9 ? String(i + 1) : ''), h('span.clip-text', null, clip.text.trim().slice(0, 400))))
+          h('kbd', null, i < 9 ? String(i + 1) : ''), pictureIn(clip) ? h('img.clip-picture', { src: addressOf(pictureIn(clip)!), alt: t('word.picture') }) : h('span.clip-text', null, clip.text.trim().slice(0, 400))))
       : [h('p.tree-empty', null, t('clips.empty'))]));
     this.mark();
   }

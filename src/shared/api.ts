@@ -145,11 +145,17 @@ export interface FoxyApi {
   start(): Promise<StartInfo>;
 
   openDialog(): Promise<string | undefined>;
+  /** Asks for pictures to put into a text. */
+  pictureDialog(): Promise<string[]>;
+  /** A picture as a file that the window can show. A Mac has kinds of its own, and makes them over itself. */
+  picture(path: string): Promise<{ path: string; name: string; bytes: Uint8Array }>;
   saveDialog(name: string, kind: FileKind): Promise<string | undefined>;
   /** `aside` is for something that lies beside the text, and not for a file that somebody has opened. */
   read(path: string, aside?: boolean): Promise<OpenedFile>;
   /** The same for a file that may not be there. */
   find(path: string): Promise<OpenedFile | undefined>;
+  /** When the file at a place was written last, if there is one. */
+  modified(path: string): Promise<number | undefined>;
   /** What there is at a place, if there is anything. */
   look(path: string): Promise<'file' | 'folder' | undefined>;
   /** Where somebody is in a text, for the next time. */
@@ -167,8 +173,8 @@ export interface FoxyApi {
   note(path: string, about: Pick<Recent, 'ending' | 'words'>): void;
 
   openFolderDialog(): Promise<string | undefined>;
-  /** Folders and the files Foxy Word can open, folders first. */
-  list(folder: string): Promise<TreeEntry[]>;
+  /** Folders and the files Foxy Word can open, folders first. `pictures`: the pictures that are there instead. */
+  list(folder: string, pictures?: boolean): Promise<TreeEntry[]>;
   /** The folder above, or nothing at the top. */
   above(folder: string): string | undefined;
   change(change: FileChange): Promise<FileChangeResult>;
@@ -202,11 +208,11 @@ export interface FoxyApi {
   openScriptFolder(): void;
 
   /** What is on the computer's clipboard. It is there at once, since the next key may be waiting for it. */
-  readClipboard(): { text: string; html: string };
+  readClipboard(): { text: string; html: string; picture?: Uint8Array; id?: string };
   /** The same when nobody has asked for it yet. It says nothing when it is a password, or when the computer would have to ask somebody first. */
   glanceAtClipboard(): Promise<{ text: string; html: string }>;
-  /** Whether it got there. */
-  writeClipboard(content: { text: string; html?: string }): Promise<boolean>;
+  /** Whether it got there. `picture`: as PNG, and `id` comes back with it. */
+  writeClipboard(content: { text: string; html?: string; picture?: Uint8Array; id?: string }): Promise<boolean>;
   openLink(url: string): void;
 
   foxState(model: string): Promise<FoxState>;

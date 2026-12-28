@@ -13,7 +13,7 @@ import { inNote } from './clipboard';
 import { currentLine, focusOn, typewriterScroll } from './focus';
 import { askedAbout } from './grammar';
 import { latexMode } from './latex';
-import { markdownMode, setConceal } from './markdown';
+import { markdownMode, seePicture, setConceal, type SeePicture } from './markdown';
 import { lineNumbering } from './numbers';
 import { richText } from './richtext';
 import { spellcheck } from './spelling';
@@ -50,6 +50,8 @@ export interface EditorHooks {
   /** Keys that work in every mode, such as saving. Returns true when it was one of them. */
   key: (event: KeyboardEvent) => boolean;
   changed: (docChanged: boolean) => void;
+  /** What a text without form says that it wants to show. */
+  picture?: SeePicture;
   /** It shows a text that has an editor already, which knows what can be undone. */
   twin?: boolean;
 }
@@ -70,6 +72,7 @@ export function createEditor(parent: HTMLElement, content: Content, hooks: Edito
     EditorState.tabSize.of(4),
     rich ? richText(content.rich ?? plain(1), content.meta!) : content.tex ? latexMode(content.hint) : content.code ? [] : markdownMode(settings.conceal),
     rich || content.code ? [] : onlyLines,
+    hooks.picture ? seePicture.of(hooks.picture) : [],
     // LaTeX has ways of its own to write dashes and quotation marks.
     content.code || content.tex ? [] : typography(hooks.settings),
     placeholder(content.hint ?? ''),

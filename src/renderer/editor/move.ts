@@ -7,6 +7,8 @@ import type { EditorState, StateEffect, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { swapped } from '../../shared/rich';
+import { alignedAt } from '../formats/aligned';
+import { wideIn } from './align';
 import { isTex } from './latex';
 import { notesIn } from './notes';
 import { headingsOf } from './outline';
@@ -121,17 +123,35 @@ function inLatex({ doc }: EditorState, from: number, to: number, times: number):
   }
 }
 
+/** What stands in the middle, or to the right, with the tags around it. */
+interface Group extends Piece {
+  name: 'HTMLBlock';
+  inside: SyntaxNode[];
+}
 /** In Markdown, items in a list change places with each other, and otherwise whole paragraphs, lists and tables. */
 function inMarkdown(state: EditorState, from: number, to: number, times: number): Pair | undefined {
   const { doc } = state;
-  const children = (node: SyntaxNode): SyntaxNode[] => {
+  const children = (node: SyntaxNode | Group): SyntaxNode[] => {
+    if ('inside' in node) return node.inside;
     const found: SyntaxNode[] = [];
     for (let child = node.firstChild; child; child = child.nextSibling) if (!/Mark$|^Frontmatter$/.test(child.name)) found.push(child);
     return found;
   };
+  const wide = wideIn(state);
+  const grouped = (nodes: SyntaxNode[]): (SyntaxNode | Group)[] => {
+    const found: (SyntaxNode | Group)[] = [];
+    const groups = new Map<object, Group>();
+    for (const node of nodes) {
+      const around = wide.find(({ open, close }) => open.from <= node.from && close.to >= node.to);
+      if (!around) found.push(node);
+      else if (!groups.has(around)) found.push(groups.set(around, { name: 'HTMLBlock', from: around.open.from, to: around.close.to, inside: [] }).get(around)!);
+      if (around && node.from > around.open.from && node.to < around.close.to) groups.get(around)!.inside.push(node);
+    }
+    return found;
+  };
   /** The number or the dash stays where it is, so that a list goes on counting from the beginning. */
-  const piece = (node: SyntaxNode, top: boolean): Piece => {
-    if (node.name === 'ListItem') {
+  const piece = (node: SyntaxNode | Group, top: boolean): Piece => {
+    if (node.name === 'ListItem' && !('inside' in node)) {
       const mark = node.getChild('ListMark');
       const start = mark ? mark.to + /^[ \t]*/.exec(doc.sliceString(mark.to, node.to))![0].length : node.from;
       return { from: Math.min(start, node.to), to: node.to, name: node.name };
@@ -140,14 +160,15 @@ function inMarkdown(state: EditorState, from: number, to: number, times: number)
   };
   const tree = ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state);
   let found: Pair | undefined;
-  for (let node: SyntaxNode | undefined = tree.topNode, inside = false; node; inside = true) {
-    let all = children(node);
+  for (let node: SyntaxNode | Group | undefined = tree.topNode, inside = false; node; inside = true) {
+    let all: (SyntaxNode | Group)[] = children(node);
     if (!inside) {
       // What the notes at the end say belongs to the whole text, so the rest of it stays above them.
       const notes = all.findLastIndex(({ name }) => name !== 'NoteDefinition') + 1;
       const end = notes ? doc.lineAt(all[notes - 1].to).to : -1;
       if (to <= end) all = all.slice(0, notes);
       else if (from > end) all = all.slice(notes);
+      all = grouped(all as SyntaxNode[]);
     }
     const first = all.findIndex((child) => doc.lineAt(child.to).to >= from);
     const last = all.findLastIndex((child) => doc.lineAt(child.from).from <= to);
@@ -156,7 +177,7 @@ function inMarkdown(state: EditorState, from: number, to: number, times: number)
     if (all.length > last - first + 1 || !inside) found = pair(all.map((child) => piece(child, !inside)), first, last, times);
     if (first !== last) break;
     const within = /^(?:BulletList|OrderedList|Blockquote)$/;
-    node = within.test(all[first].name) ? all[first] : all[first].name === 'ListItem' ? children(all[first]).find((child) => within.test(child.name) && doc.lineAt(child.from).from <= from && doc.lineAt(child.to).to >= to) : undefined;
+    node = 'inside' in all[first] || within.test(all[first].name) ? all[first] : all[first].name === 'ListItem' ? children(all[first]).find((child) => within.test(child.name) && doc.lineAt(child.from).from <= from && doc.lineAt(child.to).to >= to) : undefined;
   }
   return found;
 }
@@ -188,7 +209,13 @@ function bySections(state: EditorState, at: number, times: number): Pair | null 
   const own = all.findIndex(({ at: from }) => from === line.from || (/^\s*(?:=+|-+)\s*$/.test(line.text) && doc.lineAt(from).to + 1 === line.from));
   if (own < 0) return undefined;
   const { level } = all[own];
-  const start = (i: number) => all[i]?.at ?? endOfSections(state, all[all.length - 1].at);
+  const wide = isRich(state) ? [] : wideIn(state);
+  /** A heading that stands in the middle begins with the tag before it. */
+  const start = (i: number): number => {
+    if (!all[i]) return endOfSections(state, all[all.length - 1].at);
+    const around = alignedAt(wide, all[i].at);
+    return around && !doc.sliceString(around.open.to, all[i].at).trim() ? around.open.from : all[i].at;
+  };
   /** The next heading that is as large as this one, or larger. */
   const next = (i: number): number => {
     let n = i + 1;
@@ -215,7 +242,10 @@ function bySections(state: EditorState, at: number, times: number): Pair | null 
   }
   if (to === (times > 0 ? after : own)) return null;
   const section = piece(start(own), start(after));
-  return { own: section, other: times > 0 ? piece(start(after), start(to)) : piece(start(to), start(own)) };
+  const other = times > 0 ? piece(start(after), start(to)) : piece(start(to), start(own));
+  // What several sections share cannot be cut in two.
+  const cuts = ({ from, to }: Piece) => wide.some(({ open, close }) => (open.from < from && close.to > from) || (open.from < to && close.to > to));
+  return cuts(section) || cuts(other) ? null : { own: section, other };
 }
 
 // ----------------------------------------------------------------

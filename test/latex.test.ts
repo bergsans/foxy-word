@@ -123,9 +123,9 @@ describe('a document as LaTeX', () => {
   it('brings the pictures of a Word file', () => {
     const { latex, pictures } = documentToLatex(readDocx(new Uint8Array(readFileSync('test/fixtures/libre.docx'))), { folder: 'pictures' });
     expect(latex).toMatch(/\\end\{document\}\n$/);
-    for (const { name, part } of pictures) {
+    for (const { name, bytes } of pictures) {
       expect(latex).toContain(`{pictures/${name}}`);
-      expect(part).toMatch(/^word\/media\//);
+      expect(bytes.length).toBeGreaterThan(50);
     }
   });
 });

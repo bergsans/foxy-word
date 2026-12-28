@@ -14,15 +14,17 @@ import { defaults } from '../shared/options';
 import type { Place } from '../shared/place';
 import { BODY } from '../shared/rich';
 import { writeDocx, writeParts } from '../renderer/formats/docx-write';
+import { PICTURES } from '../renderer/formats/pictures';
 import { writeRtf } from '../renderer/formats/rtf-write';
 import { capsOff } from './caps';
 import { configFolder, rcPath, rcSaved, readRc, readWords, settings, watchConfig, writeRc, writeWords } from './config';
-import { changeFiles, drafts, FolderWatch, listFolder, look, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
+import { changeFiles, drafts, FolderWatch, listFolder, look, modified, noteRecent, readDocument, readDraft, recent, remember, removeDraft, saveDocument, writeDraft } from './files';
 import { Fox } from './fox';
 import { grep } from './grep';
 import { cleanUp, typeset } from './latex';
 import { closeMemory, forgetWindow, isRefused, keepOpen, keepPlace, movePlaces, openIn, openLastTime, placeOf, refuse } from './memory';
 import { buildMenu } from './menu';
+import { readPicture } from './pictures';
 import { run, scriptFolder, scripts, searchPath, stop } from './shell';
 
 const mac = process.platform === 'darwin';
@@ -188,7 +190,9 @@ let writing: Promise<unknown> = Promise.resolve();
 let slow = false;
 /** How the programs that keep passwords say that something is not to be collected. */
 const SECRET = ['org.nspasteboard.ConcealedType', 'x-kde-passwordManagerHint', 'ExcludeClipboardContentFromMonitorProcessing'];
-const NOTHING = { text: '', html: '' };
+const NOTHING: { text: string; html: string; picture?: Uint8Array; id?: string } = { text: '', html: '' };
+/** Beside a picture that comes from here. */
+const OURS = 'electron application/osclipboard;format="se.claesmagnusberg.foxy-word"';
 const within = <T>(ms: number, work: Promise<T>, otherwise: T): Promise<T> => Promise.race([work, new Promise<T>((done) => setTimeout(done, ms, otherwise))]);
 const holds = (type: string): Promise<boolean> => clipboard.has(type).catch(() => false);
 
@@ -198,10 +202,16 @@ async function onClipboard(idly: boolean): Promise<typeof NOTHING> {
   if (idly && (slow || (await Promise.all(SECRET.map((name) => holds(`electron application/osclipboard;format="${name}"`)))).includes(true))) return NOTHING;
   const began = performance.now();
   const text = await clipboard.readText().catch(() => '');
-  const items = (await holds('text/html')) ? await clipboard.read().catch(() => []) : [];
-  const html = await items.find(({ types }) => types.includes('text/html'))?.getType('text/html').then((blob) => blob.text()).catch(() => '');
+  // Programs that copy text often put a picture of it there as well. One by itself is fetched when somebody pastes it.
+  const drawn = !text.trim() && (await holds('image/png'));
+  if (drawn && idly) return NOTHING;
+  const items = drawn || (await holds('text/html')) ? await clipboard.read().catch(() => []) : [];
+  const get = async (type: string) => (await items.find(({ types }) => types.includes(type))?.getType(type).catch(() => undefined)) as Blob | undefined;
+  const html = await (await get('text/html'))?.text();
+  const picture = drawn ? await (await get('image/png'))?.arrayBuffer().then((data) => new Uint8Array(data)) : undefined;
+  const id = picture && (await (await get(OURS))?.text());
   slow ||= performance.now() - began > 600;
-  return { text, html: html ?? '' };
+  return { text, html: html ?? '', ...(picture && { picture, id }) };
 }
 
 // ---------------------------------------------------------------- what the page may ask for
@@ -259,6 +269,11 @@ function listen(): void {
     });
     return filePaths[0];
   });
+  answer('pictureDialog', async ({ window }) => {
+    const { filePaths } = await dialog.showOpenDialog(window, { title: t('dialog.picture'), buttonLabel: t('dialog.insert'), properties: ['openFile', 'multiSelections'], filters: [{ name: t('dialog.pictures'), extensions: PICTURES }] });
+    return filePaths;
+  });
+  answer('picture', (_open, file: string) => readPicture(path(file)));
   answer('saveDialog', async ({ window }, name: string, kind: FileKind) => {
     const kinds = [
       { name: 'Markdown', extensions: ['md'] }, { name: t('dialog.word'), extensions: ['docx'] }, { name: t('dialog.oldWord'), extensions: ['doc'] }, { name: 'RTF', extensions: ['rtf'] },
@@ -278,6 +293,7 @@ function listen(): void {
     return { ...opened, place: placeOf(opened.path) };
   });
   answer('look', (_open, file: string) => look(path(file)));
+  answer('modified', (_open, file: string) => modified(path(file)));
   obey('keepPlace', (_open, file: string, { at, near, before }: Place) => keepPlace(path(file), { at: Number(at), near: String(near).slice(0, 100), before: Number(before) }));
   answer('find', (_open, file: string) => readDocument(path(file)).catch(() => undefined));
   answer('save', async (open, request: SaveRequest) => {
@@ -310,7 +326,7 @@ function listen(): void {
 
   // The file panel
   answer('openFolderDialog', async ({ window }) => (await dialog.showOpenDialog(window, { title: t('dialog.chooseFolder'), buttonLabel: t('dialog.choose'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0]);
-  answer('list', (_open, folder: string) => listFolder(path(folder)));
+  answer('list', (_open, folder: string, pictures = false) => listFolder(path(folder), pictures ? PICTURES.map((ending) => `.${ending}`) : OPENABLE));
   answer('change', async (_open, change: FileChange) => {
     path('path' in change ? change.path : change.folder);
     const result = await changeFiles(change, emptyWord);
@@ -390,8 +406,10 @@ function listen(): void {
     }
   });
   answer('glanceAtClipboard', () => onClipboard(true));
-  answer('writeClipboard', (_open, { text, html }: { text: string; html?: string }) => {
-    const done = writing.then(() => clipboard.write([new ClipboardItem({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })]))
+  answer('writeClipboard', (_open, { text, html, picture, id }: Parameters<FoxyApi['writeClipboard']>[0]) => {
+    const drawn = picture && new Blob([picture as Uint8Array<ArrayBuffer>], { type: 'image/png' });
+    const write = (what: ConstructorParameters<typeof ClipboardItem>[0]) => clipboard.write([new ClipboardItem(what)]);
+    const done = writing.then(() => (drawn ? write({ 'image/png': drawn, [OURS]: String(id) }).catch(() => write({ 'image/png': drawn })) : write({ 'text/plain': text, ...(html ? { 'text/html': html } : {}) })))
       .catch(() => clipboard.writeText(text)).then(() => true, () => false);
     writing = done;
     return done;

@@ -52,6 +52,8 @@ export interface VimHost {
     /** To a place in another text. */
     jump(view: EditorView, at: number): void;
     read(name: string): void;
+    /** Puts in a picture from a file, or one that somebody chooses when there is no name. `50%` is how wide the one at the cursor is to be. */
+    picture(name: string): void;
     set(args: string): void;
     /** Lines are counted from 1. Without lines the command stands on its own. */
     shell(command: string, use: 'replace' | 'show' | 'insert', lines?: { first: number; last: number }): void;
@@ -185,6 +187,14 @@ export const mouseModes = (clickInserts: () => boolean): Extension => {
     const moved = Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 5;
     if (moved || event.detail > 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || !clickInserts()) return;
     const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    // Nobody can write in a picture, so a click on one marks it, with its line when there is nothing else on that.
+    const picture = isRich(view.state) ? (event.target as Element).closest?.('.fw-object-image') : null;
+    if (picture) {
+      const start = view.posAtDOM(picture);
+      rest(view);
+      view.dispatch({ selection: { anchor: start }, userEvent: 'select.pointer' });
+      return press(view, view.state.doc.lineAt(start).length === 1 ? 'V' : 'v');
+    }
     if (modeOf(view) !== 'normal' && modeOf(view) !== 'insert') press(view, '<Esc>');
     enterInsert(view);
     // In normal mode the cursor cannot stand after the last character of a line. Now it can.
@@ -668,8 +678,8 @@ export interface MenuKey {
 function menu(keys: MenuKey[]): void {
   Vim.unmap('<Space>', undefined as never); // The space bar would otherwise be `l`.
   for (const { id, key } of keys) {
-    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar|headings|grep|changes|note|split)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
-    Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number)$/.test(id) });
+    Vim.defineAction(`fox-menu-${id}`, () => (/^(?:other|new|grammar|headings|grep|changes|note|picture|split)$/.test(id) ? afterwards(() => host.act(id)) : host.act(id)));
+    Vim.mapCommand(`<Space>${key}`, 'action', `fox-menu-${id}`, {}, { isEdit: /^(h[1-3]|body|quote|bullet|number|align-\w+)$/.test(id) });
   }
   // What is marked can be made bold with B and italic with I, and stays marked for the next
   // thing. In a marked column, I still writes in front of it, and in normal mode both of them
@@ -787,6 +797,7 @@ function commands(): void {
   for (const [name, short] of [['wqall', 'wqa'], ['xall', 'xa']]) define(name, short, () => void command.writeAll().then((ok) => ok && command.quit(false, true)));
   for (const [name, short] of [['qall', 'qa'], ['quitall', 'quita']]) define(name, short, (_cm, params) => afterwards(() => command.quit(read(params).force, true)));
   define('note', 'note', () => afterwards(() => host.act('note')));
+  define('picture', 'pic', (_cm, params) => afterwards(() => command.picture((params.argString ?? '').trim())));
   define('read', 'r', (cm, params) => {
     const { doc, selection } = viewOf(cm).state;
     const at = lines(params, cm)?.last ?? doc.lineAt(selection.main.head).number;

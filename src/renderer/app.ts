@@ -10,21 +10,26 @@ import { language, languageOf, locale, t } from '../shared/i18n';
 import { VIM_NEEDS } from '../shared/help';
 import { asLookedUp, lookUp } from '../shared/lookup';
 import { choiceLabel, defaults, findOption, readSet, splitArgs, writeSet, type OptionName, type OptionValue, type Settings } from '../shared/options';
+import { typedName } from '../shared/paths';
 import { findPlace, placeIn, type Place as InText } from '../shared/place';
 import { cut, PAGE_BREAK, type Align, type Rich } from '../shared/rich';
 import { Beside, laterFrom, originIn, originOf, simpleName, takeText, type Made, type Original, type Taken } from './beside';
 import { Copies } from './copies';
-import { aboutText, countWords, fileName, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
+import { aboutText, countWords, dataAddress, fileName, loadDocument, readable, stemOf, suggestName, writeDocument, type Loaded } from './document';
+import { align, alignmentAt } from './editor/align';
 import { changesIn, compareWith } from './editor/changes';
 import { clipOf, forRegister, put, takeAway, taken, textClip } from './editor/clipboard';
 import { applySettings, createEditor, type Content } from './editor/editor';
 import { margins } from './editor/focus';
 import { formatterFor, targetRanges, type BlockStyle, type InlineStyle } from './editor/format';
 import { isTex, latexFormatter } from './editor/latex';
+import { picturesCame } from './editor/markdown';
 import { isOnHeading, movePast } from './editor/move';
 import { insertNote, noteAt, noteStep, type Here } from './editor/notes';
 import { headingsOf, partOf } from './editor/outline';
-import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, setParas, withSlice } from './editor/richtext';
+import { edgeOf, insertPictures, onPicture, resizePicture, type Putting, type Where as Spot } from './editor/pictures';
+import { activeMarks, clearLooks, isRich, metaField, remember, richField, sameRich, setMark, setMeta, withSlice } from './editor/richtext';
+import { PULLED, type Pulled } from './editor/shown';
 import { allWrong, around, mainTongue, putRight, respell, wordAt } from './editor/spelling';
 import { join, part, undoIn } from './editor/twins';
 import {
@@ -33,12 +38,14 @@ import {
 } from './editor/vim';
 import { complete } from './complete';
 import { fontStack, HOUSE_FONTS, installedFonts } from './fonts';
-import { clipFrom, forOthers, isLines, type Clip, type Content as Copied } from './formats/clip';
+import { clipFrom, forOthers, isLines, pictureIn, type Clip, type Content as Copied } from './formats/clip';
 import { beginningOf, isWhole, newLatex } from './formats/latex';
 import { latexToMarkdown } from './formats/latex-read';
 import { sameNotes } from './formats/notes';
+import { endingOf, isPicture, LINE, samePictures, shows, typeOf } from './formats/pictures';
 import { installCapsLock } from './keys';
 import { openPdf, type Pdf } from './pdfjs';
+import { Album, asPng, pictureFrom } from './pictures';
 import { Proof } from './grammar';
 import { Search } from './grep';
 import { Checker, type Tongue } from './spelling';
@@ -105,6 +112,8 @@ const THEMES: Settings['theme'][] = ['acme', 'ember', 'slate', 'auto'];
 /** To measure how wide a character is, on average. */
 const SAMPLE = 'Det var en gång en räv som skrev så långa meningar att bläcket tog slut mitt i dem, och då fick han börja om från början nästa dag. ';
 
+/** Where a text is, or where it will be. What it refers to is found from there. */
+const placeOf = ({ path, original }: Partial<OpenDocument>): string | undefined => path ?? original?.path;
 /** The PDF that is made from a LaTeX file. */
 const pdfOf = (path: string): string => `${stemOf(path)}.pdf`;
 /** Macs and Windows take `Räv.pdf` and `räv.pdf` for the same file, however the dots are written. */
@@ -145,7 +154,7 @@ export class App {
   private readonly root = document.getElementById('app')!;
   private readonly page = h('div.page');
   private readonly wild = new Wild((line) => complete(line, {
-    list: async (folder) => this.api.list(await this.where(folder || '.')), open: () => this.docs.map(({ name }) => name),
+    list: async (folder, pictures) => this.api.list(await this.where(folder || '.'), pictures), open: () => this.docs.map(({ name }) => name),
     scripts: async () => (await this.api.scripts()).map(({ file }) => file),
   }));
   private readonly status = new StatusBar((id) => this.act(id), this.wild.dom);
@@ -158,7 +167,7 @@ export class App {
   private readonly tree: Tree;
   private readonly clips = new Clips({
     // Something from the box becomes what `p` puts in, here and in other programs.
-    choose: (clip) => this.copies.out(clip, { first: true }), current: () => this.copies.known?.text ?? registerText(),
+    choose: (clip) => this.copies.out(clip, { first: true }), current: () => this.copies.known ?? { text: registerText() },
     leave: () => this.focus(), paste: () => this.view && press(this.view, 'p'),
   });
   private readonly copies = new Copies({
@@ -167,6 +176,8 @@ export class App {
   });
   private readonly fox: FoxWindow;
   private readonly beside: Beside;
+  /** The pictures that the texts without form say that they want. */
+  private readonly album: Album;
   private readonly checker = new Checker(() => [...this.docs.flatMap(({ view, twin }) => (twin ? [view, twin.view] : [view])), ...(this.foot.view ? [this.foot.view] : [])].forEach((view) => view.dispatch({ effects: respell.of(null) })));
   private readonly suggestions = new Suggestions(() => this.focus());
   private readonly proof: Proof;
@@ -216,7 +227,8 @@ export class App {
         return () => this.view === view && !openModal() && (!view || (modeOf(view) === 'normal' && view.state.selection.main.head === head && document.activeElement === view.contentDOM));
       },
     });
-    this.beside = new Beside({ api, settings: () => this.settings, current: () => this.doc, say: (message, lasting) => this.status.say(message, lasting), leave: () => this.focus(), alone: () => this.unsplit(this.half, true), moved: () => this.half.view?.requestMeasure() });
+    this.album = new Album(api, () => this.docs.forEach(({ format, code, view, twin }) => format === 'md' && !code && [view, twin?.view].forEach((each) => each?.dispatch({ effects: picturesCame.of(null) }))));
+    this.beside = new Beside({ api, album: this.album, settings: () => this.settings, current: () => this.doc, say: (message, lasting) => this.status.say(message, lasting), leave: () => this.focus(), alone: () => this.unsplit(this.half, true), moved: () => this.half.view?.requestMeasure() });
     this.foot = new Foot({
       settings: () => this.settings, checker: this.checker, key: (event) => this.shortcut(event), changed: () => this.refresh(),
       equip: (view) => {
@@ -426,6 +438,7 @@ export class App {
       checker: this.checker,
       key: (event) => this.shortcut(event),
       changed: (changed) => doc && this.changed(doc, changed),
+      picture: content.format === 'md' && !content.tex ? (address) => this.album.see(address, doc ? placeOf(doc) : placeOf(about)) : undefined,
     });
     const { state } = view;
     doc = {
@@ -472,6 +485,14 @@ export class App {
       const id = noteAt(view.state, { head: at, onLetter: true });
       if (id) this.foot.show(view, id, { writing });
     }, true);
+    // A picture is made larger or smaller by its corner.
+    view.contentDOM.addEventListener(PULLED, (event) => {
+      const { id, share, done } = (event as CustomEvent<Pulled>).detail;
+      if (!done) return this.status.say(t('say.pictureShare', { share }));
+      // It is still marked, but the next key may well be the one that takes this back.
+      rest(view);
+      this.sizePicture(view, { share }, id);
+    });
     // Whichever key or menu it was, the computer asks for what is copied here, and gives what is pasted.
     // The engine has a way of its own to paste, which puts it beside what is marked and begins to write.
     let middle = false;
@@ -483,6 +504,10 @@ export class App {
       if (!data) return;
       if (kind === 'paste') {
         const content = { text: data.getData('text/plain'), html: data.getData('text/html') };
+        const pictures = picturesIn(data);
+        if (pictures.length) return void this.addPictures(pictures, { view });
+        // Word and others keep what is in a copied text in files of their own.
+        if (/<img\b[^>]*\bsrc="file:/i.test(content.html)) return void this.withFiles(content.html).then((html) => this.put(view, this.copies.pasted({ ...content, html })));
         // On Linux the middle button gives what is marked in another window, which nobody has copied.
         return this.put(view, middle ? clipFrom(content) : this.copies.pasted(content));
       }
@@ -504,33 +529,105 @@ export class App {
       const { dataTransfer: data, clientX: x, clientY: y } = event;
       const { dragged } = this;
       this.dragged = undefined; // What was dragged is not where it was, so nobody says that it is over.
-      if (!data || dragged?.view === view) return;
+      if (!data) return;
+      const still = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      // A picture has a line of its own, also where it goes.
+      const spot = this.spotAt(view, x, y);
+      if (dragged && isLines(dragged.clip) && pictureIn(dragged.clip)) {
+        still();
+        if (dragged.view !== view) {
+          if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
+          view.focus();
+          return this.put(view, dragged.clip, spot);
+        }
+        const { doc, selection: { main } } = view.state;
+        const [own, other] = [doc.lineAt(main.from).number, doc.lineAt(spot.at).number];
+        // The steps are past what is written, and an empty line is nothing to go past.
+        const written = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => doc.line(from + i)).filter(({ length }) => length).length;
+        const steps = other > own ? written(own + 1, spot.above ? other - 1 : other) : -written(spot.above ? other : other + 1, own - 1);
+        if (steps) movePast(view, steps);
+        return;
+      }
+      if (dragged?.view === view) return;
+      const pictures = dragged ? [] : picturesIn(data);
+      if (pictures.length) {
+        still();
+        return void this.addPictures(pictures, { view, spot });
+      }
       const clip = dragged?.clip ?? clipFrom({ text: data.getData('text/plain'), html: data.getData('text/html') });
       if (!(clip.text || clip.form)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      still();
       if (modeOf(view).startsWith('visual')) press(view, '<Esc>');
       view.focus();
       view.dispatch({ selection: { anchor: view.posAtCoords({ x, y }, false) } });
-      put(view, clip);
+      this.put(view, clip);
     }, true);
   }
   private dragged: { view: EditorView; clip: Clip } | undefined;
   /** Where to put what is copied, as long as the computer waits for it. */
   private asked: DataTransfer | undefined;
-  private handOver({ text, html }: Copied): void {
+  private handOver({ text, html, picture, id }: Copied): void {
+    // There is only one kind that all programs know.
+    if (picture) return void asPng(picture).then((png) => this.api.writeClipboard({ text, picture: png, id })).then((done) => done || this.status.say(t('say.notCopied')));
     if (!this.asked) return void this.api.writeClipboard({ text, html }).then((done) => done || this.status.say(t('say.notCopied')));
     this.asked.setData('text/plain', text);
     if (html) this.asked.setData('text/html', html);
   }
-  private put(view: EditorView, clip: Clip | undefined): void {
-    if (clip?.text || clip?.form) put(view, clip);
-    else this.status.say(t('say.nothingCopied'));
+  private put(view: EditorView, clip: Clip | undefined, spot?: Spot): void {
+    const picture = clip && this.picture(view, clip);
+    if (picture) return void this.addPictures([picture], { view, spot });
+    if (!clip?.text && !clip?.form) return this.status.say(t('say.nothingCopied'));
+    // In a text a paragraph can be several lines.
+    const line = spot && (isRich(view.state) ? view.state.doc.lineAt(spot.at) : edgeOf(view.state, spot.at, spot.above));
+    const there = () => line && { from: spot!.above ? line.from : line.to, to: spot!.above ? line.from : line.to, lines: spot!.above ? 'above' as const : 'below' as const };
+    const housed = this.house(view, clip);
+    if (housed) void housed.then((ready) => ready && put(view, ready, there()));
+    else put(view, clip, there());
+  }
+  /** Something that has been copied and is only a picture, for a text that has no other way to take it. */
+  private picture(view: EditorView, clip: Clip): Found | undefined {
+    if (clip.picture) return { bytes: clip.picture };
+    const bytes = isTex(view.state) ? pictureIn(clip) : undefined;
+    const [object] = Object.values(clip.form?.objects ?? {});
+    return bytes && { bytes, name: object.label, share: object.width && Math.min(100, (object.width / LINE) * 100) };
+  }
+  /**
+   * A text that does not hold its pictures needs them beside it before it can say where they are.
+   * Gives nothing when there is nothing to do, and otherwise the same thing with the pictures in place.
+   */
+  private house(view: EditorView, clip: Clip): Promise<Clip | undefined> | undefined {
+    const doc = this.docs.find((each) => each.view === view || each.twin?.view === view);
+    const wanting = Object.entries(clip.form?.objects ?? {}).filter(([, { kind, data }]) => kind === 'image' && data);
+    if (!doc || doc.code || isRich(view.state) || isTex(view.state) || clip.markdown || !wanting.length || this.housed.get(clip) === placeOf(doc)) return undefined;
+    return (async () => {
+      if (!(await this.hasPlace(doc)) || !this.docs.includes(doc)) return undefined;
+      const objects = { ...clip.form!.objects };
+      for (const [id, object] of wanting) {
+        // What it shows is often what its file was called, but it may also be a whole sentence.
+        const address = await this.keepBeside(doc, object.data!, { name: /^[\p{L}\p{N} _-]{1,40}$/u.test(object.label ?? '') ? object.label : undefined }, false);
+        if (address) objects[id] = { ...object, address };
+      }
+      // The same thing as before, so that nobody takes it for a new one.
+      Object.assign(clip.form!, { objects });
+      this.housed.set(clip, placeOf(doc)!);
+      void this.album.again();
+      return clip;
+    })();
+  }
+  private readonly housed = new WeakMap<Clip, string>();
+  /** Whether a text is a file somewhere, or becomes one now. */
+  private async hasPlace(doc: OpenDocument): Promise<boolean> {
+    if (placeOf(doc)) return true;
+    this.status.say(t('say.saveFirst'), true);
+    return this.write('?', false, false, doc);
   }
   /** Vim has copied or cut something. The computer gets it too, when it is something that other programs may want. */
   private took({ view, text, slice, whole, block, kept, aside }: VimTook): void {
     if (!text) return;
-    const clip: Clip = !view || block ? { text, block } : slice ? clipOf(view.state, slice, whole) : textClip(view.state, text, view.state.selection.main.from);
+    const clip: Clip = !view || block ? { text, block } : slice ? clipOf(view.state, slice, whole) : textClip(view.state, text, view.state.selection.main.from, whole);
     if (!aside) return this.copies.out(clip, { kept });
     this.copies.aside();
     this.clips.add(clip, kept);
@@ -686,6 +783,7 @@ export class App {
     this.half.place.append(frame);
     const view = createEditor(frame, { format: doc.format, code: doc.code, tex: isTex(state), text: state.doc.toString(), rich: state.field(richField, false), meta: state.field(metaField, false), hint: state.doc.length ? undefined : t('say.write') }, {
       settings: () => this.settings, checker: this.checker, key: (event) => this.shortcut(event), changed: () => this.refresh(), twin: true,
+      picture: doc.format === 'md' && !isTex(state) ? (address) => this.album.see(address, placeOf(doc)) : undefined,
     });
     join(doc.view, view);
     doc.twin = { view, frame };
@@ -785,6 +883,7 @@ export class App {
     doc.view.destroy();
     doc.frame.remove();
     doc.urls.forEach((url) => URL.revokeObjectURL(url));
+    if (!this.docs.some((each) => each !== doc && each.format === 'md')) this.album.clear();
   }
   /** Closes one of them. What has not been saved is asked about first, unless somebody has said that it can go. */
   private async leave(doc: OpenDocument | undefined, force = false): Promise<boolean> {
@@ -974,6 +1073,8 @@ export class App {
         const doc = this.freshAt(path, beside);
         return beside ? turn(doc) : doc;
       }
+      // One that is written in letters can be read as well.
+      if (isPicture(path) && !/\.svg$/i.test(path)) return void this.complain(t('say.isPicture', { name: fileName(path) }));
       const file = await this.api.read(path);
       // Somebody may have asked for it twice.
       if (there()) return turn();
@@ -1118,7 +1219,16 @@ export class App {
     try {
       const old = tex && moves ? await this.keepOldPdf(doc, target) : undefined;
       state = doc.view.state;
-      const written = await writeDocument(state, kind, this.settings, { crlf: doc.crlf, folder: tex ? folder : encodeURI(folder), tex });
+      const used = new Set<string>();
+      const written = await writeDocument(state, kind, this.settings, {
+        crlf: doc.crlf, folder: tex ? folder : encodeURI(folder), tex, gather: (addresses) => this.album.gather(addresses, near),
+        choose: async (name, bytes) => {
+          const first = Number(/\d+(?=\.\w+$)/.exec(name));
+          const free = await this.nameFor(`${folder}/`, target, (n) => name.replace(/\d+(?=\.\w+$)/, String(first + n)), bytes, used);
+          used.add(free.name);
+          return free.name;
+        },
+      });
       // What has a name but has never been a file must not take the place of one that has come there since.
       const result = await this.api.save({ path: target, bytes: written.bytes, modified: same && !force ? doc.modified : undefined, mustBeNew: (same ? doc.modified === undefined : !asked) && !force });
       if (!result.ok) {
@@ -1348,7 +1458,7 @@ export class App {
     const { doc, view } = this;
     if (!doc || !view || doc.code) return new Set();
     const formatter = formatterFor(view.state);
-    return new Set<string>([...formatter.activeInline(view.state), formatter.activeBlock(view.state)]);
+    return new Set<string>([...formatter.activeInline(view.state), formatter.activeBlock(view.state), `align-${alignmentAt(view.state) ?? ''}`]);
   }
 
   // -------------------------------------------------------------- what the menu, the keys and the system's own menu do
@@ -1444,9 +1554,8 @@ export class App {
         return this.status.say(t(paragraphs === 'indent' ? 'say.indent' : 'say.blankLine'));
       }
       case 'align-left': case 'align-center': case 'align-right': case 'align-justify': {
-        if (!onlyDoc()) return;
-        const align = id.slice(6) as Align;
-        return setParas(view, view.state.selection.ranges.map(({ from, to }) => ({ from, to })), (para) => ({ ...para, align: align === 'left' ? undefined : align }));
+        if (doc.code) return this.status.say(t('say.plainText'));
+        return align(view, view.state.selection.ranges.map(({ from, to }) => ({ from, to })), id.slice(6) as Align);
       }
       case 'page-break':
         if (onlyDoc()) view.dispatch(view.state.replaceSelection(PAGE_BREAK), { scrollIntoView: true, userEvent: 'input' });
@@ -1464,6 +1573,7 @@ export class App {
         return commandLine(view, `grep ${marked.includes('\n') ? '' : marked}`);
       }
       case 'note': return this.toNote();
+      case 'picture': return void this.api.pictureDialog().then((paths) => this.addFiles(paths, view));
       case 'move-up': case 'move-down': return this.move(id === 'move-up' ? -1 : 1);
       case 'look-up': return void this.lookUp(this.wordFor());
       case 'look-up-there': return void this.lookUp(this.wanted);
@@ -1638,6 +1748,7 @@ export class App {
   private resize(by: 1 | -1): void {
     const { view } = this;
     const main = view?.state.selection.main;
+    if (view && !this.doc?.code && onPicture(view.state)) return this.sizePicture(view, by);
     if (!view || !main || main.empty || !isRich(view.state) || !modeOf(view).startsWith('visual')) return this.zoom(by);
     const { size } = view.state.field(metaField);
     const now = Number(activeMarks(view.state).find((m) => m.mark === 'size')?.value ?? size);
@@ -1646,6 +1757,11 @@ export class App {
     if (!next) return;
     setMark(view, [{ from: main.from, to: main.to }], 'size', next === size ? '' : String(next));
     this.status.say(t('say.points', { size: next }));
+  }
+  /** The picture that somebody is on. */
+  private sizePicture(view: EditorView, to: 1 | -1 | { share: number }, id?: string): void {
+    const share = resizePicture(view, to, id);
+    this.status.say(share === undefined ? t('say.pictureFixed') : t('say.pictureShare', { share }));
   }
   private search(view: EditorView): void {
     leaveInsert(view);
@@ -1696,7 +1812,11 @@ export class App {
       if (shifted) return run(shifted);
       if (mac) return false;
     }
-    const id = { s: 'save', o: 'open', n: 'new', k: 'menu', z: 'undo', b: 'bold', i: 'italic', u: 'underline', a: 'select-all', f: 'search', c: 'copy', v: 'paste', x: 'cut', p: undefined, t: mac ? 'new' : undefined }[key];
+    const id = {
+      s: 'save', o: 'open', n: 'new', k: 'menu', z: 'undo', b: 'bold', i: 'italic', u: 'underline', a: 'select-all', f: 'search', c: 'copy', v: 'paste', x: 'cut', p: undefined,
+      // The same as in Word. Elsewhere these are keys that Vim needs.
+      ...(mac && { t: 'new', l: 'align-left', e: 'align-center', r: 'align-right', j: 'align-justify' }),
+    }[key];
     if (!id) return false;
     if (!mac && !event.shiftKey && VIM_NEEDS.has(key)) {
       // Without Shift these belong to Vim, except the ones that a writer expects while writing.
@@ -1706,6 +1826,98 @@ export class App {
     // Copying and pasting is left to the browser on a Mac, which knows the formats.
     if (mac && /^[cvx]$/.test(key)) return false;
     return run(id);
+  }
+
+  // -------------------------------------------------------------- pictures
+
+  private async addFiles(paths: string[], view: EditorView, as?: string): Promise<void> {
+    await this.addPictures(paths.map((path) => ({ path, name: fileName(path), as })), { view });
+  }
+  /** Which line is under the pointer, and whether it is the upper half of it. */
+  private spotAt(view: EditorView, x: number, y: number): Spot {
+    const at = view.posAtCoords({ x, y }, false);
+    const { top, bottom } = view.lineBlockAt(at);
+    return { at, above: y - view.documentTop < (top + bottom) / 2 };
+  }
+
+  /** A Word document gets the pictures in it. Any other text says where they are, and they go into a folder beside it if they are somewhere else. */
+  private async addPictures(found: Found[], { view, spot }: { view: EditorView; spot?: Spot }): Promise<void> {
+    const doc = this.docs.find((each) => each.view === view || each.twin?.view === view);
+    if (view === this.foot.view) return this.status.say(t('say.noPictureInNote'));
+    if (!doc || !found.length) return;
+    if (doc.code) return this.status.say(t('say.plainText'));
+    const rich = isRich(view.state);
+    if (!rich && !(await this.hasPlace(doc))) return;
+    // It may have become a Word document on the way.
+    if (!this.docs.includes(doc)) return this.view && this.addPictures(found, { view: this.view });
+    const pictures: Putting[] = [];
+    for (const one of found) {
+      try {
+        // The computer may know kinds that the window does not.
+        const { bytes, name } = one.path ? await this.api.picture(one.path) : { bytes: one.bytes ?? new Uint8Array(await one.file!.arrayBuffer()), name: one.name };
+        const picture = await pictureFrom(bytes, name);
+        if (!picture) this.status.say(name ? t('say.noPicture', { name }) : t('say.noPictureCopied'), true);
+        else if (rich) pictures.push(picture);
+        else {
+          // A text shows more kinds than a document can hold, and they are left as they are. LaTeX only knows two.
+          const data = !isTex(view.state) && shows(bytes) ? bytes : /^image\/(?:png|jpeg)$/.test(typeOf(picture.data)!) ? picture.data : await asPng(picture.data);
+          // The same file, unless it had to be made over.
+          const address = one.as ?? (await this.keepBeside(doc, data, data === bytes && name === one.name ? one : { name }, isTex(view.state)));
+          if (address) pictures.push({ ...picture, address, share: one.share });
+        }
+      } catch (error) {
+        this.status.say((error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true);
+      }
+    }
+    const { main } = view.state.selection;
+    const instead = !spot && !main.empty && pictures.length > 0;
+    if (instead) {
+      // It takes the place of what is marked, and that is one thing to take back.
+      view.dispatch({ changes: { from: main.from, to: main.to }, userEvent: 'delete.selection' });
+      if (modeOf(view).startsWith('visual')) rest(view);
+    }
+    insertPictures(view, pictures, spot && { ...spot, at: Math.min(spot.at, view.state.doc.length) }, instead);
+    if (!rich) void this.album.again();
+    view.focus();
+  }
+  /** Where a picture is, seen from a text. One that is not in the same folder, or in one of those under it, is copied to a folder that belongs to the text. */
+  private async keepBeside(doc: OpenDocument, bytes: Uint8Array, { path, name }: Found, tex: boolean): Promise<string | undefined> {
+    const from = placeOf(doc)!;
+    const folder = this.api.above(from)!;
+    // Macs and Windows take a name for the same one, however the dots are written, and whatever is a capital letter.
+    const [file, near] = [path ?? '', folder].map((each) => (this.api.platform === 'linux' ? each : each.normalize('NFC')));
+    const rest = file.slice(near.length);
+    const inside = /^[\\/]/.test(rest) && (this.api.platform === 'linux' ? file.startsWith(near) : sameFile(file.slice(0, near.length), near)) ? rest.slice(1).replace(/\\/g, '/') : undefined;
+    if (inside && !(tex && (/[^\x21-\x7e]|[#%&$_~^{}]/.test(inside) || !/\.(?:png|jpe?g)$/i.test(inside)))) return inside;
+    const beside = t('say.pictures', { name: stemOf(fileName(from)) });
+    const own = tex ? simpleName(beside) : beside;
+    const stem = name && (tex ? simpleName(stemOf(name)) : stemOf(name));
+    const free = await this.nameFor(`${own}/`, from, (n) => `${!stem ? t('say.picture', { number: n + 1 }) : n ? `${stem}-${n + 1}` : stem}.${endingOf(bytes)}`, bytes);
+    const result = free.there ? undefined : await this.api.save({ path: this.api.resolve(`${own}/${free.name}`, from), bytes, mustBeNew: true });
+    if (!result || result.ok) return `${own}/${free.name}`;
+    this.status.say(result.message, true);
+    return undefined;
+  }
+  /** The first name that no other picture has in a folder. `there`: this one is there already, with that name. */
+  private async nameFor(folder: string, from: string, named: (n: number) => string, bytes: Uint8Array, used: ReadonlySet<string> = new Set()): Promise<{ name: string; there: boolean }> {
+    for (let n = 0; ; n++) {
+      const name = named(n);
+      const known = used.has(name) ? undefined : await this.api.find(this.api.resolve(folder + name, from));
+      if (!used.has(name) && (!known || sameBytes(known.bytes, bytes))) return { name, there: !!known };
+    }
+  }
+  /** The pictures in something from another program, in the text itself instead of where they are. */
+  private async withFiles(html: string): Promise<string> {
+    const found = new Map<string, string>();
+    for (const [, address] of html.matchAll(/<img\b[^>]*\bsrc="(file:[^"]+)"/gi)) {
+      const path = decodeURIComponent(new URL(address).pathname).replace(/^\/+(?=[a-z]:)/i, '').replace(/^[\\/]{2,}/, '/');
+      // Word puts them where temporary files are. A web page can write any place it likes, and nobody goes there.
+      if (found.has(address) || !/\/(?:te?mp|TemporaryItems|msohtmlclip\d*|var\/folders)\//i.test(path)) continue;
+      const file = await this.api.find(path);
+      const picture = file && (await pictureFrom(file.bytes, file.name));
+      if (picture) found.set(address, dataAddress(picture.data));
+    }
+    return html.replace(/(<img\b[^>]*\bsrc=")(file:[^"]+)"/gi, (whole, before: string, address: string) => (found.has(address) ? `${before}${found.get(address)}"` : whole));
   }
 
   // -------------------------------------------------------------- typefaces and scripts
@@ -2002,6 +2214,10 @@ export class App {
       provide: (view, computers, spot, lines) => {
         const clip = computers ? this.copies.now() : this.copies.forFirst();
         if (!clip) return;
+        // A picture may have to be read or written first, and then the same key is pressed once more.
+        const picture = this.picture(view, clip);
+        const housed = picture ? this.addPictures([picture], { view }) : this.house(view, clip)?.then((ready) => void (ready && press(view, `${computers ? '"+' : ''}${lines?.lines === 'above' ? 'P' : 'p'}`)));
+        if (housed) return fillRegister('', { computers });
         const whole = isLines(clip) || (!!clip.apart && !!lines && view.state.doc.lineAt(lines.from).length > 0);
         fillRegister(forRegister(view.state, clip, (whole && lines) || spot, whole), { computers, whole, block: clip.block });
       },
@@ -2056,7 +2272,7 @@ export class App {
           else this.turnTo(this.docs.find((each) => each.view === view));
           view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) }, scrollIntoView: true });
         },
-        read: withText((name) => void this.where(name).then((path) => this.api.read(path)).then(async (file) => {
+        read: withText((name) => isPicture(name) ? this.vim.command.picture(name) : void this.where(name).then((path) => this.api.read(path)).then(async (file) => {
           const view = this.view!;
           if (kindOf(file.bytes, file.name) === 'pdf') {
             const pdf = await openPdf(file.bytes);
@@ -2070,6 +2286,17 @@ export class App {
             view.dispatch({ changes: { from: at, insert: text }, annotations: withSlice.of({ text, lines: [view.state.field(richField).lines[view.state.doc.lineAt(at).number - 1], ...content.rich.lines], spans: content.rich.spans.filter((s) => s.mark !== 'object' && s.mark !== 'anchor').map((s) => ({ ...s, from: s.from + 1, to: s.to + 1 })) }), userEvent: 'input.paste' });
           } else this.insertAfter(content.text.replace(/\n$/, ''));
         }).catch((error: Error) => this.status.say(error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))),
+        picture: withText((name) => {
+          const view = this.view!;
+          const [, share] = /^(\d+(?:[.,]\d+)?)\s*%$/.exec(name) ?? [];
+          if (share) return onPicture(view.state) ? this.sizePicture(view, { share: Number(share.replace(',', '.')) }) : this.status.say(t('say.pictureWhich'));
+          if (!name) return this.act('picture');
+          // Whoever writes where it is, seen from the text, has decided that it stays there.
+          const windows = this.api.platform === 'windows';
+          const typed = typedName(name, windows);
+          const as = /^(?:[\\/~]|[a-z]:)/i.test(typed) ? undefined : windows ? typed.replace(/\\/g, '/') : typed;
+          void this.where(name).then((path) => this.addFiles([path], view, as));
+        }),
         set: (args) => this.set(args),
         shell: withText((command, use, lines) => void this.shell(command, use, lines)),
         script: withText((name, lines) => {
@@ -2119,6 +2346,7 @@ export class App {
     window.addEventListener('focus', () => {
       this.copies.away();
       void this.glance();
+      void this.album.again();
     });
     navigator.clipboard?.addEventListener('clipboardchange', () => void (this.copies.heard() && this.glance()));
     // Somebody has copied something that is not in a text, such as what the fox said.
@@ -2135,6 +2363,9 @@ export class App {
       if (!files(event)) return;
       event.preventDefault();
       event.stopPropagation();
+      const pictures = picturesIn(event.dataTransfer!);
+      const view = (event.target as Element).closest('.half, .page') ? this.halves.find(({ dom }) => dom.contains(event.target as Node))?.view ?? this.view : this.view;
+      if (pictures.length && this.doc && view) return void this.addPictures(pictures, { view, spot: this.spotAt(view, event.clientX, event.clientY) });
       const paths = [...event.dataTransfer!.files].map((file) => api.pathOf(file)).filter(Boolean);
       void (async () => {
         for (const path of paths) await this.open(path, { fresh: true }); // It may be a folder.
@@ -2155,5 +2386,28 @@ export class App {
   }
 }
 
-const sameLook = (a: DocMeta, b: DocMeta | undefined, { spans }: Rich): boolean => !!b && a.font === b.font && a.size === b.size && a.paragraphs === b.paragraphs && a.gap === b.gap && sameNotes(spans, a, b);
+/** A picture from somewhere else: from a file, or from another program. `as`: how somebody has written where it is. */
+interface Found {
+  bytes?: Uint8Array;
+  file?: File;
+  name?: string;
+  path?: string;
+  as?: string;
+  /** How much of the width of the lines it is to take, in percent. */
+  share?: number;
+}
+/** The pictures that somebody drags or pastes. Programs that copy text often send a picture of it along, and then it is the text that counts. */
+function picturesIn(data: DataTransfer): Found[] {
+  const files = [...data.files].filter(({ type, name }) => type.startsWith('image/') || isPicture(name));
+  const text = data.getData('text/plain').trim();
+  const words = new DOMParser().parseFromString(data.getData('text/html'), 'text/html').body.textContent!.trim();
+  // A Mac gives the name of a file as text, and a browser the address of a picture.
+  if (!files.length || files.length !== data.files.length || words || (text && !files.some(({ name }) => text.includes(name)) && !/^\S+$/.test(text))) return [];
+  return files.map((file) => {
+    const path = window.foxy.pathOf(file);
+    // What has no path has been given a name by the browser, which says nothing.
+    return { file, path: path || undefined, name: path ? file.name : undefined };
+  });
+}
+const sameLook = (a: DocMeta, b: DocMeta | undefined, { spans }: Rich): boolean => !!b && a.font === b.font && a.size === b.size && a.paragraphs === b.paragraphs && a.gap === b.gap && sameNotes(spans, a, b) && samePictures(spans, a, b);
 const quote = (path: string, platform: FoxyApi['platform']): string => (platform === 'windows' ? `"${path.replace(/"/g, '')}"` : `'${path.replace(/'/g, `'\\''`)}'`);
